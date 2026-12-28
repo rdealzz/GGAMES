@@ -19,7 +19,7 @@ export async function start(root, exit) {
   await Promise.all([loadCars(), document.fonts.load("800 20px 'Archivo Variable'")]);
   const shell = new Shell(root, 'mare');
   const { renderer, camera, input, audio, hud, post } = shell;
-  Object.assign(post.look, { exposure: 0.92, contrast: 1.3, saturation: 1.1, bloom: 0.055, vignette: 0.32, adapt: 0.35 });
+  Object.assign(post.look, { exposure: 0.9, contrast: 1.27, saturation: 0.98, bloom: 0.055, vignette: 0.32, adapt: 0.35 });
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
   const world = new World(scene);
@@ -49,7 +49,7 @@ export async function start(root, exit) {
   }
   shell.onLevel = () => body?.model.detail(shell.detail);
   setCar(carIdx);
-  const spawn = () => { const p = world.coast[840], q = world.coast[842]; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
+  const spawn = () => { const p = world.coast[(world.lugares.largada.i - 14 + world.coast.length) % world.coast.length], q = world.lugares.largada; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
   spawn();
 
   // ── Conchas escondidas ──
@@ -404,7 +404,7 @@ export async function start(root, exit) {
     conchas.forEach((c) => (c.rotation.y = t * 1.6));
     markers.forEach((m) => (m.visible = !race && mode !== 'menu'));
     updateCamera(dt, t);
-    world.update(t, body.pos);
+    if (import.meta.env.DEV && window.__game?.fixo) { const { P, L, f } = window.__game.fixo; camera.position.set(...P); camera.lookAt(...L); camera.fov = f; camera.updateProjectionMatrix(); post.cutBlur(); world.update(t, tmp.set(...P).lerp(look.set(...L), Math.min(1, 40 / Math.hypot(P[0] - L[0], P[2] - L[2])))); } else world.update(t, body.pos);
     sound(t, throttle);
 
     if (toast > 0 && (toast -= dt) <= 0) ui.big.classList.remove('show');

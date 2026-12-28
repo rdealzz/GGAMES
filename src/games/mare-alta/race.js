@@ -34,14 +34,28 @@ export class Route {
   }
 }
 
+// Junta trechos de rua numa linha só e arredonda as esquinas
+function juntar(trechos, fechada, w = 7) {
+  const p = trechos.flat(), n = p.length, at = (i) => p[fechada ? (i + n) % n : clamp(i, 0, n - 1)];
+  return p.map((_, i) => { let x = 0, z = 0; const k = fechada ? w : Math.min(w, i, n - 1 - i); for (let a = -k; a <= k; a++) { const q = at(i + a); x += q.x; z += q.z; } return new THREE.Vector3(x / (2 * k + 1), 0, z / (2 * k + 1)); });
+}
+
 export function makeRaces(world) {
-  const { coast, serra, sand, cutA, cutB } = world;
-  const serraLoop = [...serra.slice(4, -4), ...coast.slice(cutB + 3), ...coast.slice(0, cutA - 2)];
-  const rot = [...coast.slice(900 % coast.length), ...coast.slice(0, 900 % coast.length)];
+  const { anel, sand, marcos } = world, rua = (n) => world.ruas.find((r) => r.nome === n).pts, n = anel.length, perto = (l, x, z) => world.perto(l, x, z);
+  const L = world.lugares.largada.i, volta = (a, b) => (a <= b ? anel.slice(a, b + 1) : [...anel.slice(a), ...anel.slice(0, b + 1)]), rev = (l) => [...l].reverse();
+  const serra = rua('Estrada da Serra'), morro = rua('Ladeira do Morro'), br = rua('BR-101');
+  const brE = perto(br, 640, -60), brO = perto(br, -620, -60), leste = rua('Avenida do Porto'), oeste = rua('Avenida Beira-Rio'), topo = perto(serra, 95, -826);
+  const orla = rua('Avenida da Orla'), oE = perto(orla, 188, orla[0].z), oO = perto(orla, -188, orla[0].z);
+  // a partida fica 40 m antes do pórtico
+  const de = (L - 26 + n) % n, vista = br.slice(brE, brO + 1);
+  const def = (id, name, note, pts, fechada, o) => ({ id, name, note, route: new Route(pts, fechada), width: 7, rivals: 5, pace: 0.93, ...o });
   return [
-    { id: 'orla', name: 'Volta da Orla', note: 'Uma volta inteira na avenida da praia', route: new Route(rot, true), width: 7, rivals: 5, pace: 0.93 },
-    { id: 'serra', name: 'Subida da Serra', note: 'Curvas fechadas morro acima e volta pela praia', route: new Route(serraLoop, true), width: 7, rivals: 4, pace: 0.92 },
-    { id: 'areia', name: 'Rali da Areia', note: 'Beira do mar, rampas e areia fofa', route: new Route(sand, false), width: 11, rivals: 4, pace: 0.95, sand: true },
+    def('orla', 'Volta da Orla', 'Praia, Pontal, BR e descida do Costão', volta(de, (de - 1 + n) % n), true, { local: 'Pórtico da Avenida da Orla' }),
+    def('serra', 'Subida da Serra', 'Curvas fechadas até o mirante e volta pela BR', juntar([rev(vista).slice(-260), serra, rev(vista).slice(0, -260)], true, 5), true, { rivals: 4, pace: 0.92, local: 'BR-101, antes da serra' }),
+    def('areia', 'Rali da Areia', 'Beira do mar, do Costão ao Pontal', sand, false, { width: 11, rivals: 4, pace: 0.95, sand: true, local: 'Areia, ponta oeste da praia' }),
+    def('reta', 'Retão da BR', 'Dois quilômetros de reta: quem tem mais motor?', br.slice(40, -40), false, { rivals: 5, pace: 0.96, local: 'BR-101, trevo leste' }),
+    def('descida', 'Descida do Morro', 'Do mirante até a praia, só ladeira abaixo', juntar([serra.slice(topo), rev(morro)], false, 5), false, { rivals: 4, pace: 0.92, local: 'Mirante da serra' }),
+    def('centro', 'Circuito do Centro', 'Esquinas do bairro, duas avenidas e a orla', juntar([orla.slice(Math.round((oO + oE) / 2), oE), rev(leste), br.slice(perto(br, 188, -60), perto(br, -188, -60)), oeste, orla.slice(oO, Math.round((oO + oE) / 2))], true, 8), true, { width: 6, rivals: 4, pace: 0.9, local: 'Avenida da Orla, no centro' }),
   ];
 }
 
@@ -60,7 +74,7 @@ export class Race {
     this.rivals = [];
     this.results = [];
     const grid = (i) => {
-      const d = 6 + (def.rivals - i) * 8, p = r.at(d), hd = r.heading(d), s = i % 2 ? 2.6 : -2.6;
+      const d = 4 + (def.rivals - i) * 8, p = r.at(d), hd = r.heading(d), s = i % 2 ? 2.6 : -2.6;
       return [p.x + Math.cos(hd) * s, p.z - Math.sin(hd) * s, hd, d, s];
     };
     const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id).sort(() => Math.random() - 0.5);
@@ -189,10 +203,10 @@ export function makeMarker(def, world) {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 16, 40, 1, true), new THREE.ShaderMaterial({
     ...m, blending: THREE.AdditiveBlending,
     vertexShader: 'varying float y; void main(){y=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'varying float y; void main(){gl_FragColor=vec4(vec3(1.,.55,.1)*pow(1.-y,2.)*.8,1.);}',
+    fragmentShader: 'varying float y; void main(){gl_FragColor=vec4(vec3(1.,.55,.1)*pow(1.-y,3.)*.28,1.);}',
   }));
   beam.position.y = 8;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.12, 8, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc21a, toneMapped: false }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.07, 8, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc21a, toneMapped: false }));
   ring.position.y = 0.4;
   g.add(beam, ring);
   g.position.set(p.x, world.height(p.x, p.z), p.z);

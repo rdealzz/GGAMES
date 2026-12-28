@@ -1,15 +1,9 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../../shared/util.js';
+import { Esqueleto, basis, v3 } from '../../shared/esqueleto.js';
 import { clothMaterial, dress, loadMeshes } from '../../shared/malha.js';
 import url from '../../assets/malhas/combatente.bin?url';
 import { buildGun, GUN_INFO } from './models.js';
-
-// Mesmas medidas de tools/esculpir.mjs. Frente em +Z.
-const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-const J = { hips: [null, 0, 0.96, 0], spine: ['hips', 0, 1.08, 0], chest: ['spine', 0, 1.24, 0], neck: ['chest', 0, 1.48, -0.01], head: ['neck', 0, 1.56, 0], upperL: ['chest', 0.18, 1.43, -0.01], foreL: ['upperL', 0.357, 1.207, -0.01], handL: ['foreL', 0.515, 1.007, 0.01], thighL: ['hips', 0.095, 0.93, 0], shinL: ['thighL', 0.108, 0.505, 0.012], footL: ['shinL', 0.115, 0.09, -0.02] };
-const ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperL', 'foreL', 'handL', 'thighL', 'shinL', 'footL', 'upperR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'];
-for (const n of ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot']) { const [p, x, y, z] = J[n + 'L']; J[n + 'R'] = [p.replace(/L$/, 'R'), -x, y, z]; }
-const rest = (n) => v3(J[n][1], J[n][2], J[n][3]);
 
 let geos = null;
 const mats = {}, dressed = {};
@@ -19,28 +13,13 @@ export async function loadBodies() {
   for (const t of ['mare', 'brasa']) dressed[t] = [dress(g.soldier, t), dress(g.soldierFar, t)];
 }
 
-const A = v3(), B = v3(), C = v3(), D = v3(), E = v3(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-const X = v3(1, 0, 0), Y = v3(0, 1, 0);
-// Rotação que leva a base (direção, dobra) de repouso para a nova
-function basis(dir, pole, out) {
-  const y = A.copy(dir).normalize(), x = B.crossVectors(y, pole).normalize(), z = C.crossVectors(x, y);
-  return out.setFromRotationMatrix(m4.makeBasis(x, y, z));
-}
+const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), X = v3(1, 0, 0);
 
-export class Corpo {
+export class Corpo extends Esqueleto {
   constructor(team, scene, looks = null) {
+    super();
     this.looks = looks;
-    this.root = new THREE.Group();
-    this.bones = {};
-    for (const n of ORDER) {
-      const b = (this.bones[n] = new THREE.Bone()), [p] = J[n];
-      b.position.copy(rest(n));
-      if (p) { b.position.sub(rest(p)); this.bones[p].add(b); } else this.root.add(b);
-      b.userData.q = new THREE.Quaternion();
-    }
-    const skel = new THREE.Skeleton(ORDER.map((n) => this.bones[n]));
-    this.root.updateMatrixWorld(true);
-    skel.calculateInverses();
+    const skel = this.skel;
     mats[0] ??= clothMaterial();
     this.lods = dressed[team].map((g, i) => {
       const m = new THREE.SkinnedMesh(g, mats[0]);
@@ -57,11 +36,6 @@ export class Corpo {
     this.shadow.boundingSphere = this.lods[0].boundingSphere;
     this.shadow.castShadow = true;
     this.root.add(this.shadow);
-    this.chain = {};
-    for (const s of ['L', 'R']) for (const [k, a, b, c, pole] of [['arm', 'upper', 'fore', 'hand', [0, 0, -1]], ['leg', 'thigh', 'shin', 'foot', [0, 0, 1]]]) {
-      const pa = rest(a + s), pb = rest(b + s), pc = rest(c + s), P = v3(...pole);
-      this.chain[k + s] = { a: a + s, b: b + s, c: c + s, l1: pa.distanceTo(pb), l2: pb.distanceTo(pc), r1: basis(D.subVectors(pb, pa), P, new THREE.Quaternion()).clone().invert(), r2: basis(D.subVectors(pc, pb), P, new THREE.Quaternion()).clone().invert() };
-    }
     this.gun = new THREE.Group();
     this.root.add(this.gun);
     this.phase = 0; this.crouch = 0; this.air = 0; this.lean = 0; this.recoil = 0; this.dead = 0; this.dip = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3();
@@ -73,28 +47,6 @@ export class Corpo {
     this.gun.clear();
     this.gun.add(buildGun(id, true, this.looks?.(id)));
   }
-  // Orientação global → local do osso
-  set(n, q) {
-    const b = this.bones[n], p = J[n][0];
-    b.userData.q.copy(q);
-    if (p) b.quaternion.copy(this.bones[p].userData.q).invert().multiply(q); else b.quaternion.copy(q);
-  }
-  where(n, out) { // posição da junta no espaço do corpo
-    const p = J[n][0];
-    if (!p) return out.copy(this.bones[n].position);
-    const off = this.bones[n].position, pq = this.bones[p].userData.q;
-    const o = this.where(p, v3());
-    return out.copy(off).applyQuaternion(pq).add(o);
-  }
-  ik(k, target, pole) {
-    const c = this.chain[k], a = this.where(c.a, D.clone()), to = v3().subVectors(target, a), L = clamp(to.length(), 0.08, (c.l1 + c.l2) * 0.998);
-    to.normalize();
-    const cs = clamp((c.l1 * c.l1 + L * L - c.l2 * c.l2) / (2 * c.l1 * L), -1, 1), side = v3().copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
-    const mid = v3().copy(a).addScaledVector(to, c.l1 * cs).addScaledVector(side, c.l1 * Math.sqrt(1 - cs * cs)), end = v3().copy(a).addScaledVector(to, L);
-    this.set(c.a, basis(v3().subVectors(mid, a), side, q1).multiply(c.r1).clone());
-    this.set(c.b, basis(v3().subVectors(end, mid), side, q1).multiply(c.r2).clone());
-  }
-
   /** s: { speed, vx, vz (no espaço do corpo), crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
   update(dt, s) {
     const e = (x, y, z, o = 'YXZ') => q2.setFromEuler(new THREE.Euler(x, y, z, o)).clone();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // Lê as malhas compactadas que `npm run esculpir` gera.
 export async function loadMeshes(url) {
@@ -12,7 +13,9 @@ export async function loadMeshes(url) {
   if (new Uint8Array(buf, 0, 2)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const hl = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
   const out = {};
+  await MeshoptDecoder.ready;
   for (const [k, m] of Object.entries(head)) {
+    if (m.v2) { out[k] = aberta(m, buf, base); continue; }
     const g = new THREE.BufferGeometry(), q = new Int16Array(buf, base + m.pos, m.n * 3), pos = new Float32Array(m.n * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = (q[i] / (m.fino ? 32764 : 32767)) * m.R;
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -26,6 +29,24 @@ export async function loadMeshes(url) {
     out[k] = g;
   }
   return out;
+}
+
+// Formato comprimido de tools/compacta.mjs
+function aberta(m, buf, base) {
+  const V = ([o, l], s) => { const t = new Uint8Array(m.n * s); MeshoptDecoder.decodeVertexBuffer(t, m.n, s, new Uint8Array(buf, base + o, l)); return t; };
+  const A = V(m.a, 8), a16 = new Int16Array(A.buffer), pos = new Float32Array(m.n * 3), mat = new Uint8Array(m.n), ao = new Uint8Array(m.n), k = m.R / 32767, ix = new Uint32Array(m.tri);
+  for (let i = 0; i < m.n; i++) { pos[i * 3] = a16[i * 4] * k; pos[i * 3 + 1] = a16[i * 4 + 1] * k; pos[i * 3 + 2] = a16[i * 4 + 2] * k; mat[i] = A[i * 8 + 6]; ao[i] = A[i * 8 + 7]; }
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), m.tri, 4, new Uint8Array(buf, base + m.i[0], m.i[1]));
+  const g = new THREE.BufferGeometry(), nb = V(m.b, m.fino ? 8 : 4);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.fino ? new Int16Array(nb.buffer) : new Int8Array(nb.buffer), 4, true));
+  if (m.c) {
+    const w = V(m.d, 4); // os pesos vêm arredondados: a soma volta a dar exatamente 1
+    for (let i = 0; i < w.length; i += 4) { const t = w[i] + w[i + 1] + w[i + 2] + w[i + 3] || 1; let r = 255; for (let k = 1; k < 4; k++) r -= w[i + k] = Math.round((w[i + k] * 255) / t); w[i] = r; }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(V(m.c, 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
+  }
+  g.setIndex(new THREE.BufferAttribute(m.n > 65535 ? ix : new Uint16Array(ix), 1));
+  g.userData = { mat, ao };
+  return g;
 }
 
 // [cor, rugosidade, metal, tecido] na mesma ordem de `M` em tools/esculpir.mjs

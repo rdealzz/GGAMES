@@ -90,7 +90,9 @@ export class CarBody {
     p.x += v.x * dt;
     p.z += v.z * dt;
     this.impact *= Math.exp(-6 * dt);
-    for (const o of w.near(p.x, p.z)) this.hitCircle(o.x, o.z, o.r + 1.05);
+    this.bater(w);
+    const lim = w.limite; // borda do mapa
+    if (Math.abs(p.x) > lim) { p.x = clamp(p.x, -lim, lim); v.x *= -0.2; } if (p.z < -lim) { p.z = -lim; v.z *= -0.2; }
 
     let gy = w.ground(p.x, p.z);
     if (gy - p.y > 0.7) { // parede da rampa
@@ -105,6 +107,7 @@ export class CarBody {
       if (!was) this.heaveV += v.y * 0.09;
       if (!was && v.y < -5) { this.landed = -v.y; this.pitch += 0.05; }
       v.y = was ? clamp((gy - this.lastGround) / dt, -14, 16) : 0;
+      if (was && Math.abs(gy - this.lastGround) > 0.05) this.degrau = clamp((this.degrau || 0) + gy - this.lastGround, -0.3, 0.3); // meio-fio: a mola absorve
       p.y = gy;
       this.onGround = true;
     } else this.onGround = false;
@@ -115,16 +118,28 @@ export class CarBody {
     }
   }
 
-  hitCircle(x, z, r) {
-    const dx = this.pos.x - x, dz = this.pos.z - z, d = Math.hypot(dx, dz);
-    if (d >= r || d < 1e-4) return;
-    const nx = dx / d, nz = dz / d, vn = this.vel.x * nx + this.vel.z * nz;
-    this.pos.x = x + nx * r;
-    this.pos.z = z + nz * r;
-    if (vn < 0) {
-      this.vel.x -= nx * vn * 1.35;
-      this.vel.z -= nz * vn * 1.35;
-      this.impact = Math.max(this.impact, Math.min(1, -vn / 14));
+  // O carro é um par de círculos (frente e traseira) contra postes redondos e paredes retas
+  bater(w) {
+    const L = this.base * 0.47, R = 0.98;
+    for (const e of [L, -L]) {
+      const sin = Math.sin(this.heading), cos = Math.cos(this.heading), ex = sin * e, ez = cos * e;
+      for (const o of w.near(this.pos.x + ex, this.pos.z + ez)) {
+        const cx = this.pos.x + ex, cz = this.pos.z + ez; let nx, nz, f;
+        if (o.r !== undefined) { const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz); f = o.r + R - d; if (f <= 0 || d < 1e-4) continue; nx = dx / d; nz = dz / d; }
+        else {
+          const dx = cx - o.x, dz = cz - o.z, a = dx * o.c - dz * o.s, b = dx * o.s + dz * o.c, qa = clamp(a, -o.hw, o.hw), qb = clamp(b, -o.hd, o.hd); let la = a - qa, lb = b - qb; const d = Math.hypot(la, lb);
+          if (d >= R) continue;
+          if (d > 1e-4) { la /= d; lb /= d; f = R - d; } else { const pa = o.hw - Math.abs(a), pb = o.hd - Math.abs(b); if (pa < pb) { la = Math.sign(a) || 1; lb = 0; f = pa + R; } else { la = 0; lb = Math.sign(b) || 1; f = pb + R; } }
+          nx = la * o.c + lb * o.s; nz = -la * o.s + lb * o.c;
+        }
+        this.pos.x += nx * f; this.pos.z += nz * f;
+        const vn = this.vel.x * nx + this.vel.z * nz;
+        if (vn < 0) {
+          this.vel.x -= nx * vn * 1.3; this.vel.z -= nz * vn * 1.3;
+          this.heading = wrapAngle(this.heading + clamp((ez * nx - ex * nz) * -vn * 0.012, -0.05, 0.05)); // raspar no muro alinha o carro
+          this.impact = Math.max(this.impact, Math.min(1, -vn / 14));
+        }
+      }
     }
   }
 
@@ -163,7 +178,8 @@ export class CarBody {
     const g = this.model.group;
     g.quaternion.copy(quat.setFromRotationMatrix(mat));
     g.position.copy(p);
-    g.position.y += 0.075;
+    this.degrau = damp(this.degrau || 0, 0, 16, dt);
+    g.position.y += 0.075 - this.degrau;
     this.model.blob.visible = this.onGround;
     // Inclinação da carroceria: visual, dá sensação de peso
     this.roll = damp(this.roll, clamp((this.yawRate || 0) * this.speed * 0.0042, -0.09, 0.09), 7, dt);
