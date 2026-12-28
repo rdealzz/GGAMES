@@ -83,7 +83,7 @@ export function buildMoto(spec, look = {}, { perto = 22, px = 1024 } = {}) {
   });
   const espelhos = new Espelhos(spec.id, spec.id === 'costeira' ? frente : shell);
   const troca = (l) => { api.nivel = l; espelhos.raiz.visible = !l; for (const m of cheias) if (m) m.visible = !l; for (const m of leves) if (m) m.visible = !!l; for (const w of wheels) if (w.q) w.a.geometry = w.q[l]; };
-  const olho = new THREE.Vector3(), meu = new THREE.Vector3(), lod = new THREE.LOD(); lod.update = (cam) => { const d = olho.setFromMatrixPosition(cam.matrixWorld).distanceTo(meu.setFromMatrixPosition(group.matrixWorld)) / (cam.zoom || 1), l = d > perto * (api.nivel ? 0.92 : 1) ? 1 : 0; if (l !== api.nivel) troca(l); }; shell.add(lod);
+  const olho = new THREE.Vector3(), meu = new THREE.Vector3(), lod = new THREE.LOD(); lod.userData.versao = (l) => { for (const w of wheels) if (w.q) w.a.geometry = w.q[l ?? api.nivel]; }; lod.update = (cam) => { const d = olho.setFromMatrixPosition(cam.matrixWorld).distanceTo(meu.setFromMatrixPosition(group.matrixWorld)) / (cam.zoom || 1), l = d > perto * (api.nivel ? 0.92 : 1) ? 1 : 0; if (l !== api.nivel) troca(l); }; shell.add(lod);
   const api = {
     moto: true, medidas: D, group, inclina, shell, direcao, frente, wheels, blob, lod, painel, espelhos, vidro, paint: mat, nivel: 1, look: null, altura: 0,
     setLook(novo) {

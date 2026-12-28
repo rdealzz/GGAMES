@@ -23,7 +23,7 @@ export class Relva {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('lugar', new THREE.InstancedBufferAttribute(lugar, 4)); g.setIndex(idx);
     // Onde nasce: só no mato, longe de rua, calçada, quadra e lote. Vizinho sem capim também corta, para não vazar pela borda
     const pode = new Uint8Array(M * M), masc = new Uint8Array(M * M * 4);
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF; if (world.solo[k * 4 + 1] < 70 || world.D[k] < 0.4 || world.H[k] < 1 || world.quadraEm(x, z) || world.calcadao(x, z) || world.piso(x, z) !== null) continue; pode[k] = 1; }
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF; if (world.solo[k * 4 + 1] < 70 || world.D[k] < 0.4 || world.H[k] < 1 || world.quadraEm(x, z) || world.calcadao(x, z) || world.piso(x, z) !== null || world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3])) continue; pode[k] = 1; }
     for (let j = 1; j < N; j++) for (let i = 1; i < N; i++) { const k = j * M + i; if (!pode[k]) continue; const cheio = world.D[k] > 9 || (pode[k - 1] && pode[k + 1] && pode[k - M] && pode[k + M]); masc[k * 4] = cheio ? world.solo[k * 4 + 1] : 0; masc[k * 4 + 1] = Math.min(255, Math.max(0, world.D[k]) * 25); masc[k * 4 + 3] = 255; }
     const tM = (this.tM = new THREE.DataTexture(masc, M, M)); tM.magFilter = tM.minFilter = THREE.LinearFilter; tM.needsUpdate = true;
     const tH = (this.tH = new THREE.DataTexture(world.H, M, M, THREE.RedFormat, THREE.FloatType)); tH.needsUpdate = true;

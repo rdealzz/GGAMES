@@ -34,7 +34,7 @@ export class Visao {
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
-  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); r.render(this.scene, this.cam); this.root.clear(); for (const o of l) this.root.add(o); }
+  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F); r.render(this.scene, this.cam); F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
   inspect() { if (this.shot > 0.3) this.look = 0; }
   use(map) {

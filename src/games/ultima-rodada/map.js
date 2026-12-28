@@ -363,22 +363,17 @@ export class GameMap {
   // ── Colisão e linha de visão ──
   // Devolve a distância até a primeira parede (ou `max`), com a normal da face.
   ray(o, d, max = 200) {
-    let best = max, normal = null;
-    for (const { min, max: mx, vaza } of this.solids) {
-      if (vaza) continue;
-      let t0 = 0, t1 = best, ax = -1;
-      for (const [i, k] of AX) {
-        if (Math.abs(d[k]) < 1e-9) { if (o[k] < min[k] || o[k] > mx[k]) { t0 = 1; t1 = 0; break; } continue; }
-        let a = (min[k] - o[k]) / d[k], b = (mx[k] - o[k]) / d[k];
-        if (a > b) { const q = a; a = b; b = q; }
-        if (a > t0) { t0 = a; ax = i; }
-        if (b < t1) t1 = b;
-        if (t0 > t1) break;
-      }
-      if (t0 <= t1 && ax >= 0 && t0 < best) { best = t0; normal = [ax, -Math.sign(d.getComponent(ax))]; }
+    // Conta tudo com números soltos: isto roda centenas de vezes por quadro e não pode deixar lixo na memória
+    const ox = o.x, oy = o.y, oz = o.z, ix = Math.abs(d.x) < 1e-9 ? 0 : 1 / d.x, iy = Math.abs(d.y) < 1e-9 ? 0 : 1 / d.y, iz = Math.abs(d.z) < 1e-9 ? 0 : 1 / d.z, S = this.solids; let best = max, eixo = -1;
+    for (let n = 0; n < S.length; n++) {
+      const s = S[n], A = s.min, B = s.max; if (s.vaza) continue; let t0 = 0, t1 = best, ax = -1, a, b;
+      if (ix) { a = (A.x - ox) * ix; b = (B.x - ox) * ix; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 0; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (ox < A.x || ox > B.x) continue;
+      if (iy) { a = (A.y - oy) * iy; b = (B.y - oy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 1; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oy < A.y || oy > B.y) continue;
+      if (iz) { a = (A.z - oz) * iz; b = (B.z - oz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 2; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oz < A.z || oz > B.z) continue;
+      if (ax >= 0 && t0 < best) { best = t0; eixo = ax; }
     }
-    if (d.y < 0) { const t = -o.y / d.y; if (t < best) { best = t; normal = [1, 1]; } }
-    return { dist: best, normal };
+    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1] };
+    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))] };
   }
   clear(a, b) {
     const d = new THREE.Vector3().subVectors(b, a), l = d.length();
@@ -478,4 +473,3 @@ export class GameMap {
     return c;
   }
 }
-const AX = [[0, 'x'], [1, 'y'], [2, 'z']];

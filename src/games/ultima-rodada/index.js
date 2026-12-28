@@ -11,7 +11,7 @@ import { Corpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadHands } from './models.js';
+import { GUN_INFO, MIRA, brass, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
@@ -299,6 +299,12 @@ export async function start(root, exit) {
     if (lobby.parada !== 'base') lobby.vai('base');
   }
   function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
+  // Uma peça de cada efeito: vai para a placa de vídeo ao abrir a partida, não no primeiro tiro
+  function efeitos() {
+    const g = new THREE.Group(), traco = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })), new THREE.Sprite(vm.flashMat), new THREE.Mesh(tracerGeo, traco), new THREE.Mesh(holeGeo, holeMat), new THREE.Mesh(caseGeo, caseMat), ...Object.values(nadeMat).map((m) => new THREE.Mesh(nadeGeo, m)));
+    return g;
+  }
   function newGame() {
     drop();
     clearFx();
@@ -311,7 +317,9 @@ export async function start(root, exit) {
       bodies.set(f, new Corpo(f.team, scene, f.skins, bodies.size));
     }
     game.begin();
-    shell.enviar(scene, camera, [(r) => vm.aquece(r)]);
+    const tudo = efeitos(); // e as armas de todo mundo
+    for (const f of game.fighters) if (!f.isPlayer) for (const id of Object.keys(GUN_INFO)) tudo.add(buildGun(id, true, f.skins(id)));
+    scene.add(tudo); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); tudo.removeFromParent();
     resume();
   }
   function novaHorda() {
@@ -322,7 +330,7 @@ export async function start(root, exit) {
     game.begin(); palco.update(0.016, game);
     // Um de cada tipo entra só para a placa de vídeo compilar tudo agora, e não no meio da horda
     const amostra = ['comum', 'corredor', 'soldado', 'bruto'].map((t) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
-    shell.enviar(scene, camera, [(r) => vm.aquece(r)]);
+    const fx0 = efeitos(); scene.add(fx0); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); fx0.removeFromParent();
     for (const c of amostra) c.dispose(); for (const i of itens) i.fim = true;
     resume();
   }

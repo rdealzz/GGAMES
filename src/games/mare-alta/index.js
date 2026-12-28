@@ -470,7 +470,7 @@ export async function start(root, exit) {
   // GPS: acompanha a rota e só recalcula quando a pessoa sai dela
   const lugares = () => {
     const p = onde(), W = world.lugares, L = [], poe = (id, nome, nota, q, cor) => L.push({ id, nome, nota, x: q.x, z: q.z, cor, d: Math.hypot(q.x - p.x, q.z - p.z) });
-    races.forEach((r, i) => poe('corrida:' + r.id, r.name, 'Corrida', markers[i].position, '#f09a1a')); poe('oficina', 'Oficina Maré Alta', 'Peças, pintura e rodas', W.oficina.entrada, '#17323a'); poe('loja', 'Loja de veículos', 'Carros à venda', { x: W.concessionaria.x, z: W.concessionaria.z }, '#e0452f'); poe('mirante', 'Mirante da Serra', 'A vista mais alta', W.mirante, '#8b52d6'); poe('pier', 'Píer', 'Praia central', W.pier, '#0e8c93');
+    races.forEach((r, i) => poe('corrida:' + r.id, r.name, 'Corrida', markers[i].position, '#f09a1a')); poe('oficina', 'Oficina Maré Alta', 'Peças, pintura e rodas', W.oficina.entrada, '#17323a'); poe('loja', 'Loja de veículos', 'Carros à venda', { x: W.concessionaria.x, z: W.concessionaria.z }, '#e0452f'); poe('mirante', 'Mirante da Serra', 'A vista mais alta', W.mirante, '#8b52d6'); poe('pier', 'Píer', 'Praia central', W.pier, '#0e8c93'); for (const q of W.pontos) poe(q.id, q.nome, q.nota, q, q.cor);
     for (const c of CASAS) { const meu = save.casas.includes(c.id); poe('casa:' + c.id, c.nome, meu ? 'Sua casa' : 'À venda', W.casas[c.id].porta, meu ? '#2fb45a' : '#0a6cff'); } if (aPe) poe('carro', (body.spec.moto ? 'Sua ' : 'Seu ') + body.spec.name, 'Onde você deixou', body.pos, '#5b6066'); return L.sort((a, b) => a.d - b.d);
   };
   function tracar(l) { const p = onde(), q = world.rota(p.x, p.z, l.x, l.z); gps = { id: l.id, nome: l.nome, x: l.x, z: l.z, pts: q.pts, espera: 1.5 }; }

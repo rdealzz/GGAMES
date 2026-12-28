@@ -71,18 +71,18 @@ class Bosque {
 }
 
 // Onde a mata é fechada (0 a 1). O chão escurece junto com as árvores
-export const matagal = (x, z) => { const s = inland(x, z), ax = Math.abs(x); if (s < 100 || (ax < 520 && z > -30)) return 0; const v = fbm(x / 95 + 7, z / 95, 3), l = z < -90 ? 0.36 : ax > 560 ? 0.44 : 0.52; return clamp((v - l) / 0.09, 0, 1) * clamp((s - 100) / 30, 0, 1); };
+export const matagal = (x, z) => { const s = inland(x, z), ax = Math.abs(x); if (s < 100 || (ax < 578 && z > -30)) return 0; const v = fbm(x / 95 + 7, z / 95, 3), l = z < -90 ? 0.36 : ax > 560 ? 0.44 : 0.52; return clamp((v - l) / 0.09, 0, 1) * clamp((s - 100) / 30, 0, 1); };
 
 export function plantar(world) {
   const R = rng(41), scene = world.scene, bosque = new Bosque(scene), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }), pick = (a) => a[Math.floor(R() * a.length)];
-  const livre = (x, z, r) => { for (const o of world.near(x, z)) { if (o.r ? Math.hypot(o.x - x, o.z - z) < o.r + r : Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hw + r && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hd + r) return false; } return true; };
+  const livre = (x, z, r) => { if (world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3]) || world.piso(x, z) !== null) return false; for (const o of world.near(x, z)) { if (o.r ? Math.hypot(o.x - x, o.z - z) < o.r + r : Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hw + r && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hd + r) return false; } return true; };
 
   const estica = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
   // ── Coqueiros ──
   const cocos = [], coco = (x, z, forcar) => { if (world.naTrilha(x, z)) return; if (!forcar && (world.roadDist(x, z) < 1.6 || !livre(x, z, 1.6))) return; cocos.push({ x, y: world.ground(x, z) - 0.15, z, ry: R() * 6.28, rx: (R() - 0.4) * 0.13, s: 0.82 + R() * 0.5, c: pick(['#ffffff', '#f3ffe0', '#e6f2c8', '#fff3cf']) }); world.addSolid(x, z, 0.32); };
   for (let x = -930; x < 930; x += 11 + R() * 5) if (R() < 0.88) coco(x, costa(x) - 59 + R() * 3); // fila entre a areia e o calçadão
   for (let x = -930; x < 930; x += 17) if (R() < 0.35) coco(x, costa(x) - 47 + R() * 7);
-  for (let i = 0; i < 260; i++) { const x = (R() - 0.5) * 2300, s = 90 + R() * 160; if (Math.abs(x) > 490) coco(x, costa(x) - s); }
+  for (let i = 0; i < 260; i++) { const x = (R() - 0.5) * 2300, s = 90 + R() * 160; if (Math.abs(x) > 585) coco(x, costa(x) - s); }
   world.canteiros.forEach(([x, z, t]) => t === 'coco' && coco(x, z, true));
   const curva = (t) => [Math.sin(t * 1.35) * 1.5, t * 8.4];
   const tronco = (lados, seg) => { const g = new THREE.CylinderGeometry(0.115, 0.2, 1, lados, seg, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) + 0.5, [bx, by] = curva(t), k = (1 + 0.75 * Math.exp(-t * 16)) * (1 + 0.05 * Math.sin(t * 95)); p.setXYZ(i, p.getX(i) * k + bx, by, p.getZ(i) * k); } g.computeVertexNormals(); estica(g, 1, 4); return g; };
@@ -119,7 +119,7 @@ export function plantar(world) {
   bosque.add(mata, [{ geo: tr(8, 6), longe: tr(4, 1), mat: mM }, { geo: galhos(150, 1.55, 2.35, 8, 11), longe: galhos(34, 2.35, 2.25, 8, 11), mat: folhagem(ramoFolhas(0), 0.012) }], { perto: 95, longe: 1500 });
 
   // ── Moitas, capim e flores na beira das estradas ──
-  const moitas = []; for (let i = 0; i < 5200; i++) { const x = (R() - 0.5) * 2480, z = -1200 + R() * 1900, d = world.roadDist(x, z); if (d < 1.2 || d > 26 || inland(x, z) < 74 || world.quadraEm(x, z) || world.calcadao(x, z) || !livre(x, z, 0.4) || (Math.abs(x) < 480 && z > 60)) continue; const s = 0.35 + R() * 0.75; moitas.push({ x, y: world.height(x, z) - 0.1, z, ry: R() * 6, s: [s * 1.2, s, s * 1.2], c: pick(['#ffffff', '#e8f0b0', '#d5e0a0', '#ffe9a8']) }); }
+  const moitas = []; for (let i = 0; i < 5200; i++) { const x = (R() - 0.5) * 2480, z = -1200 + R() * 1900, d = world.roadDist(x, z); if (d < 1.2 || d > 26 || inland(x, z) < 74 || world.quadraEm(x, z) || world.calcadao(x, z) || !livre(x, z, 0.4) || (Math.abs(x) < 570 && z > 60)) continue; const s = 0.35 + R() * 0.75; moitas.push({ x, y: world.height(x, z) - 0.1, z, ry: R() * 6, s: [s * 1.2, s, s * 1.2], c: pick(['#ffffff', '#e8f0b0', '#d5e0a0', '#ffe9a8']) }); }
   world.canteiros.forEach(([x, z, t]) => t === 'moita' && moitas.push({ x, y: world.ground(x, z) - 0.05, z, ry: R() * 6, s: 0.5 + R() * 0.25, c: '#eaf4c8' }));
   bosque.add(moitas, [{ geo: galhos(30, 0.85, 0.6, 3, 4).translate(0, -4.25, 0), longe: galhos(8, 1.3, 0.5, 3, 2).translate(0, -4.25, 0), mat: folhagem(ramoFolhas(2), 0) }], { perto: 90, longe: 420, sombra: false });
 
