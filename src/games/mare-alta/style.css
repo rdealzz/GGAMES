@@ -20,7 +20,7 @@
 .m-big.small { font-size: clamp(24px, 3.4vw, 38px); }
 .m-big.show { opacity: 1; scale: 1; }
 .m-pausebtn { position: absolute; top: 18px; right: 20px; pointer-events: auto; background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 inherit; font-family: inherit; }
-.m-touch { display: none; }
+.m-touch, .m-cambtn { display: none; }
 
 .m-menu { position: absolute; inset: 0; overflow: auto; display: grid; }
 .m-menu button { font: 650 16px/1.25 'Archivo Variable', sans-serif; border: 0; border-radius: 10px; padding: 12px 16px; min-height: 46px; color: var(--noite); background: #fff; cursor: pointer; transition: background 0.12s; }
@@ -100,10 +100,10 @@
 
 /* A pé, celular e dinheiro */
 .m-alto { position: absolute; top: 18px; right: 20px; display: flex; align-items: center; gap: 10px; pointer-events: auto; } .m-alto .m-pausebtn { position: static; }
-.m-celbtn { background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 'Archivo Variable', sans-serif; cursor: pointer; } .m-pausebtn { cursor: pointer; } .m-alto button:hover { background: #0f3a42; } .m-alto button:focus-visible { outline: 3px solid var(--sol); outline-offset: 2px; }
+.m-celbtn, .m-cambtn { background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 'Archivo Variable', sans-serif; cursor: pointer; } .m-pausebtn { cursor: pointer; } .m-alto button:hover { background: #0f3a42; } .m-alto button:focus-visible { outline: 3px solid var(--sol); outline-offset: 2px; }
 .m-grana { font-size: 22px; font-weight: 780; font-variant-numeric: tabular-nums; margin-right: 6px; }
 .m-gps { position: absolute; left: 24px; bottom: 214px; font-size: 16px; font-weight: 680; background: #0a6cff; color: #fff; padding: 8px 13px; border-radius: 9px; text-shadow: none; }
-.m-hud.ape .m-speed, .m-hud.ape .m-touch { display: none; } .m-touch2 { display: none; }
+.m-hud.dentro .m-speed, .m-hud.ape .m-speed, .m-hud.ape .m-touch { display: none; } .m-touch2 { display: none; }
 .m-dupla { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .m-menu .m-dupla button { padding-inline: 6px; }
 .m-premio { font-weight: 760; font-size: 19px; }
 .m-op.tres { grid-template-columns: repeat(3, 1fr); } .m-op.tres button { padding: 9px 8px; font-size: 14px; text-align: center; min-height: 42px; } .m-abas.cinco { grid-template-columns: repeat(5, auto); } .m-faixa.linha { grid-template-columns: 138px 1fr; align-items: center; }
@@ -111,3 +111,4 @@
   .m-hud.ape .m-touch2 { position: absolute; inset: auto 18px 20px; display: flex; gap: 12px; align-items: end; pointer-events: none; } .m-touch2 > * { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; } .m-pad { width: 124px; height: 124px; border-radius: 50%; background: #0f3a4280; margin-right: auto; display: grid; place-items: center; } .m-pad i { width: 54px; height: 54px; border-radius: 50%; background: var(--areia); }
   .m-touch2 button { width: 76px; height: 76px; border: 0; border-radius: 50%; background: #0f3a4299; color: var(--areia); font: 700 15px 'Archivo Variable', sans-serif; } .m-touch2 [aria-pressed='true'] { background: var(--coral); } .m-gps { bottom: auto; top: 190px; left: 16px; } .m-grana { font-size: 17px; }
 }
+@media (pointer: coarse) { .m-cambtn { display: block; } }

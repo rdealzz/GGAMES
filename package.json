@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "carros": "node tools/carros.mjs",
-    "esculpir": "node tools/esculpir.mjs"
+    "esculpir": "node tools/esculpir.mjs",
+    "motos": "node tools/motos.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

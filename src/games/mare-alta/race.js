@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clamp, wrapAngle } from '../../shared/util.js';
 import { CARS } from './cars.js';
 import { buildCar } from './carModel.js';
-import { CarBody } from './physics.js';
+import { CarBody, corpoDe } from './physics.js';
+import { Piloto } from './piloto.js';
 
 // Transforma uma lista de pontos em rota com distâncias acumuladas.
 export class Route {
@@ -77,12 +78,13 @@ export class Race {
       const d = 4 + (def.rivals - i) * 8, p = r.at(d), hd = r.heading(d), s = i % 2 ? 2.6 : -2.6;
       return [p.x + Math.cos(hd) * s, p.z - Math.sin(hd) * s, hd, d, s];
     };
-    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id).sort(() => Math.random() - 0.5);
+    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id && !c.moto === !player.spec.moto).sort(() => Math.random() - 0.5);
     const LOOKS = [{}, { kit: 'pista', asa: 'gt' }, { kit: 'largo' }, { asa: 'baixa', roda: 'estrela' }, { kit: 'total', asa: 'gt', roda: 'malha' }];
     for (let i = 0; i < def.rivals; i++) {
-      const spec = pool[i % pool.length], tint = spec.colors[Math.floor(Math.random() * Math.min(3, spec.colors.length))], model = buildCar(spec, { ...LOOKS[i], cor: tint });
+      const spec = pool[i % pool.length], tint = spec.colors[Math.floor(Math.random() * Math.min(3, spec.colors.length))], model = buildCar(spec, spec.moto ? { cor: tint } : { ...LOOKS[i], cor: tint });
+      if (spec.moto) { model.piloto = new Piloto(null, 'longe', [tint, i % 2 ? '#101114' : '#f0f1f2']); model.shell.add(model.piloto.b.root); }
       scene.add(model.group);
-      const body = new CarBody(spec, model, world), g = grid(i);
+      const body = corpoDe(spec, model, world), g = grid(i);
       body.place(g[0], g[1], g[2]);
       const topRef = def.sand ? 48 : 60;
       this.rivals.push({ name: names[i], tint, body, d: g[3], lane: g[4], skill: def.pace + (def.rivals - i) * 0.018, base: (topRef + Math.max(0, player.stats.top - 74) * 0.45) / spec.stats.top, stuck: 0, done: false });

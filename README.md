@@ -14,7 +14,7 @@ npm run dev
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
-Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Seis carros próprios e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
+Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Seis carros e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
 
 | Tecla | Ação |
 | --- | --- |
@@ -23,9 +23,10 @@ Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta
 | X | segurar para câmera lenta |
 | V | olhar para trás |
 | Espaço | freio de mão (drift) |
-| F | descer e entrar no carro |
+| F | descer e entrar no veículo |
+| Shift | empinar a moto |
 | T | celular: mapa, imóveis, garagem, veículos, corridas, personagem, banco e ajustes |
-| C / R / H | câmera / voltar à pista / buzina |
+| C / R / H | câmera (perseguição, longe, primeira pessoa) / voltar à pista / buzina |
 | E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa |
 
 Também aceita controle (gamepad) e botões na tela do celular.
@@ -63,6 +64,7 @@ Carros, soldados e mãos são esculpidos por código e gravados em `src/assets/m
 
 ```bash
 npm run carros
+npm run motos
 npm run esculpir
 ```
 
@@ -79,7 +81,9 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/main.js` e `src/abertura.js`: abertura, tela inicial e lista de jogos
 - `src/shared/`: loop, imagem, teclado e mouse, som, gravação local
 - `src/games/mare-alta/formas.js` e `pintura.js`: forma e detalhes de cada carro
-- `src/games/mare-alta/cars.js`: nomes, cores e números dos carros
+- `tools/motos_formas.mjs`, `src/games/mare-alta/motos.js` e `motoPintura.js`: forma, medidas e grafismos de cada moto
+- `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
+- `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
 - `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
 - `src/games/mare-alta/race.js`: provas e rivais

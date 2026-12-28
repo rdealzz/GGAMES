@@ -13,18 +13,19 @@ export const RODAS = {
 };
 
 // Pinta a peça inteira com cor, aspereza e metal
-function tone(g, color, rough, metal) {
+export function tone(g, color, rough, metal) {
   g = g.index ? g : g; const n = g.attributes.position.count, c = new THREE.Color(color), col = new Float32Array(n * 3), rm = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { col.set([c.r, c.g, c.b], i * 3); rm.set([rough, metal], i * 2); }
   g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('rm', new THREE.BufferAttribute(rm, 2));
   return g.index ? g.toNonIndexed() : g;
 }
 const smooth = (g) => g;
+export const qualidade = (q) => { leve = q; };
 let leve = 1; // 1 = roda cheia; menor = versão para longe
-const lathe = (pts, seg) => { seg = Math.max(14, Math.round(seg * leve)); const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg); return g.rotateZ(-Math.PI / 2); }; // eixo da roda = x, fora = +x
+export const lathe = (pts, seg) => { seg = Math.max(14, Math.round(seg * leve)); const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg); return g.rotateZ(-Math.PI / 2); }; // eixo da roda = x, fora = +x
 
 // Barra lisa que acompanha uma curva: usada nos raios.
-function bar(path, half, thick, steps = 9, ring = 12) {
+export function bar(path, half, thick, steps = 9, ring = 12) {
   if (leve < 1) { steps = 2; ring = 5; }
   const pos = [], idx = [], P = new THREE.Vector3(), Q = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), N = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {

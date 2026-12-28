@@ -97,7 +97,7 @@ else if(tp<10.5){ // calçadão de ondas em pedra portuguesa
   float o=sin(U.x*.62+sin(U.y*1.05)*1.15);vec2 pd=U/.075;pd+=(rz(U*.4).rg-.5)*1.3;vec2 f=abs(fract(pd)-.5);float j=smoothstep(.36,.5,max(f.x,f.y))*(1.-smoothstep(.02,.08,px));
   float cl=smoothstep(-px*.9,px*.9,o*.8);C=mix(vec3(.045,.045,.05),vec3(.66,.63,.57),cl)*(.8+.3*rd(floor(pd))*(1.-longe)+.1*n1.r);C*=1.-.45*j;C*=.85+.25*n1.g;AL=-j*.006;R=.7;}
 else if(tp<11.5){C=texture2D(letras,U).rgb;R=.42;EM=C*oM.y;}
-else if(tp<12.5){float v=oM.y>.5?U.x/.12:U.y/.22;float f=abs(fract(v)-.5);C*=1.-.55*smoothstep(.38,.5,f)*(1.-longe);AL=-smoothstep(.36,.5,f)*.02;R=.5;ME=.35;C*=.88+.2*n2.r;}
+else if(tp<12.5){float v=oM.y>.5?U.x/.12:U.y/.22;float f=abs(fract(v)-.5),nit=1.-smoothstep(.1,.3,fwidth(oM.y>.5?U.x/.12:U.y/.22));C*=1.-.55*smoothstep(.38,.5,f)*(1.-longe)*nit-.08*(1.-nit);AL=-smoothstep(.36,.5,f)*.02*nit;R=.5;ME=.35;C*=.88+.2*n2.r;}
 else if(tp<19.5){ // ── Asfalto e pintura ──
   vec3 g1=rz(oP.xz*.8),g2=rz(oP.xz*.0115);float gr=texture2D(ruido,oP.xz*2.3).b;float h=oM.w,a=abs(U.x);
   C=vec3(.052,.053,.057)*(.72+.42*g2.r+.3*g1.r);C*=mix(.62+.75*gr,1.,smoothstep(.004,.04,px));AL=gr*.0035*(1.-smoothstep(.003,.02,px));R=.86-.12*g2.g;
