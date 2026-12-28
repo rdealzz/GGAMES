@@ -179,6 +179,8 @@ export class World extends Mapa {
     const px = 170 / this.sun.shadow.mapSize.x, f = foco.copy(focus), a = f.dot(LX), b = f.dot(LY); f.addScaledVector(LX, Math.round(a / px) * px - a).addScaledVector(LY, Math.round(b / px) * px - b);
     this.sun.position.copy(f).addScaledVector(SUN, 260);
     this.sun.target.position.copy(f);
+    const v = this.visto ??= { x: 1e9, z: 0, a: 0 }, vx = focus.x - v.x, vz = focus.z - v.z; if (vx * vx + vz * vz < 6 && v.a === this.bosque.alcance) return; // detalhe por distância só muda quando se anda
+    v.x = focus.x; v.z = focus.z; v.a = this.bosque.alcance;
     for (const c of this.chunks) { const d = Math.hypot(c.x - focus.x, c.z - focus.z), l = d < 270 ? 0 : d < 620 ? 1 : 2; c.l = l; c.m.geometry = c.gs[l]; }
     for (const b of this.blocos) { const v = b.cs.every((c) => c.l === 2); b.m.visible = v; for (const c of b.cs) c.m.visible = !v; }
     for (const { g, n } of this.cortes) { const s = g.boundingSphere, d = Math.hypot(s.center.x - focus.x, s.center.z - focus.z) - s.radius; g.setDrawRange(0, n[d < 170 ? 2 : d < 420 ? 1 : 0]); }

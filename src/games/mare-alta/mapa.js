@@ -188,10 +188,11 @@ export class Mapa {
     const s = Math.sin(ry), c = Math.cos(ry), ex = (Math.abs(c) * w + Math.abs(s) * d) / 2, ez = (Math.abs(s) * w + Math.abs(c) * d) / 2;
     this.guardaSolido({ x, z, hw: w / 2, hd: d / 2, s, c }, x - ex, x + ex, z - ez, z + ez);
   }
-  *near(x, z) {
-    const i = Math.floor(x / 16), j = Math.floor(z / 16);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.solids.get((i + a) * 4096 + j + b); if (l) yield* l; }
-    for (const o of this.soltos) if (Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9) yield o;
+  near(x, z) {
+    const r = [], i = Math.floor(x / 16), j = Math.floor(z / 16);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.solids.get((i + a) * 4096 + j + b); if (l) for (let n = 0; n < l.length; n++) r.push(l[n]); }
+    for (const o of this.soltos) if (Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9) r.push(o);
+    return r;
   }
 
   // Empurra um círculo (pessoa) para fora de paredes, postes e carros. Devolve quanto empurrou
