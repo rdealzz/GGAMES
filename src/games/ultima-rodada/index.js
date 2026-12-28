@@ -57,7 +57,7 @@ export async function start(root, exit) {
   // Os zumbis têm mapa próprio, com portões e janelas; o mapa escolhido para os outros modos continua guardado
   const mapaDaVez = () => (kind === 'zumbis' ? Object.keys(MAPS).find((k) => MAPS[k].horda) : mapId);
   // Luz e cor da imagem: cada mapa tem as suas, e o lobby também
-  const padrao = { vignette: shell.post.look.vignette, adapt: shell.post.look.adapt };
+  const { vignette, adapt, ao, raios, nitidez } = shell.post.look, padrao = { vignette, adapt, ao, raios, nitidez };
   function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
 
   // ── Efeitos ──

@@ -6,6 +6,20 @@ import { MAPS } from './maps.js';
 import { material } from './materiais.js';
 
 export const CELL = 2;
+// Folhagem dos canteiros: tufos de folhas dobradas no meio e flores de pétalas abertas. Quatro moldes de cada, reaproveitados
+let moldes;
+function planta(flor, i, s) {
+  moldes ??= [0, 1, 2, 3, 4, 5, 6, 7].map((m) => {
+    const r = rng(40 + m), P = [], N = [], T = [], f = m > 3, n = f ? 6 : 11, up = new THREE.Vector3(0, 1, 0), v = (a, t, o) => { P.push(a.x, a.y, a.z); N.push(o.x, o.y, o.z); T.push(t); };
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.283 + r() * (f ? 0.15 : 0.9), e = f ? 0.35 + r() * 0.12 : 0.1 + r() * 1.15, L = f ? 0.85 : 1.15 + r() * 0.6, d = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), q = new THREE.Vector3().crossVectors(d, up).normalize(), o = new THREE.Vector3().crossVectors(q, d).normalize(), w = L * (f ? 0.42 : 0.24);
+      const b = new THREE.Vector3().addScaledVector(up, f ? 0.25 : -0.3), c = b.clone().addScaledVector(d, L * 0.55).addScaledVector(o, -0.1), y = b.clone().addScaledVector(d, L * 0.6).addScaledVector(q, w), z = b.clone().addScaledVector(d, L * 0.6).addScaledVector(q, -w), t = b.clone().addScaledVector(d, L).addScaledVector(up, f ? 0.05 : -0.22), nn = o.lerp(d, 0.35).normalize();
+      for (const [g, h] of [[b, 0.45], [c, 0.95], [y, 1.1], [b, 0.45], [z, 1.1], [c, 0.95], [y, 1.1], [c, 0.95], [t, 1.25], [c, 0.95], [z, 1.1], [t, 1.25]]) v(g, h, nn);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(T.length * 2), 2)); g.setAttribute('tom', new THREE.Float32BufferAttribute(T, 1)); return g;
+  });
+  return moldes[(flor ? 4 : 0) + (i & 3)].clone().rotateX(Math.sin(i * 2.1) * 0.35).rotateY(i * 2.4).scale(s * 1.3, s * 1.3, s * 1.3);
+}
 const HEIGHT = { '#': 5.2, C: 2.6, c: 1.1, w: 1.05, p: 5 };
 
 export class GameMap {
@@ -110,8 +124,8 @@ export class GameMap {
   // ── Peças ──
   add(m, g, color) {
     g = g.index ? g.toNonIndexed() : g;
-    const c = new THREE.Color(color), n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    const c = new THREE.Color(color), n = g.attributes.position.count, col = new Float32Array(n * 3), t = g.attributes.tom; // tom: claro e escuro dentro da mesma peça
+    for (let i = 0; i < n; i++) { const k = t ? t.getX(i) : 1; col.set([c.r * k, c.g * k, c.b * k], i * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     for (const k in g.attributes) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     (this.parts[m] ??= []).push(g);
@@ -215,7 +229,7 @@ export class GameMap {
   }
   flowers(x, y, z, hx, hz, R) {
     this.box('liso', x - hx, y - 0.02, z - hz, x + hx, y + 0.16, z + hz, '#8a5236');
-    for (let i = 0; i < 26; i++) { const s = 0.05 + R() * 0.07, g = new THREE.IcosahedronGeometry(s, 0).translate(x + (R() * 2 - 1) * (hx + 0.05), y + 0.16 + R() * 0.24, z + (R() * 2 - 1) * (hz + 0.05)); this.add('folha', g, R() < 0.45 ? ['#c92f6a', '#e2578c', '#e8b13a'][i % 3] : ['#3f6b33', '#527f3b'][i % 2]); }
+    for (let i = 0; i < 26; i++) { const s = 0.05 + R() * 0.07, p = [x + (R() * 2 - 1) * (hx + 0.05), y + 0.16 + R() * 0.24, z + (R() * 2 - 1) * (hz + 0.05)], f = R() < 0.45; this.add('folha', planta(f, i, s).translate(...p), f ? ['#c92f6a', '#e2578c', '#e8b13a'][i % 3] : ['#3f6b33', '#527f3b'][i % 2]); }
   }
   tall(r, k, T) {
     const { x0, z0, x1, z1 } = r, H = HEIGHT.C;
@@ -252,7 +266,7 @@ export class GameMap {
       for (const y of [0, H - 0.13]) for (const s of [-1, 1]) { b(-e, y, s > 0 ? e - 0.06 : -e, e, y + 0.13, s > 0 ? e : -e + 0.06, '#b08e62'); b(s > 0 ? e - 0.06 : -e, y, -e, s > 0 ? e : -e + 0.06, y + 0.13, e, '#b08e62'); }
     } else {
       this.box('casario', x - e, 0, z - e, x + e, 0.82, z + e, '#d9cdb6', 3, 3); this.box('liso', x - e - 0.05, 0.82, z - e - 0.05, x + e + 0.05, 0.92, z + e + 0.05, '#9d9180'); this.box('liso', x - e + 0.08, 0.9, z - e + 0.08, x + e - 0.08, 0.95, z + e - 0.08, '#3c2b1e');
-      for (let i = 0; i < 70; i++) { const g = new THREE.IcosahedronGeometry(0.06 + R() * 0.09, 0).translate(x + (R() * 2 - 1) * e * 0.85, 0.96 + R() * 0.2, z + (R() * 2 - 1) * e * 0.85); this.add('folha', g, R() < 0.3 ? ['#d23f79', '#f0c04a', '#f2f0e8'][i % 3] : ['#355c2b', '#4a7a38', '#5c8f45'][i % 3]); }
+      for (let i = 0; i < 70; i++) { const s = 0.06 + R() * 0.09, p = [x + (R() * 2 - 1) * e * 0.85, 0.96 + R() * 0.2, z + (R() * 2 - 1) * e * 0.85], f = R() < 0.3; this.add('folha', planta(f, i, s).translate(...p), f ? ['#d23f79', '#f0c04a', '#f2f0e8'][i % 3] : ['#355c2b', '#4a7a38', '#5c8f45'][i % 3]); }
     }
   }
   fountain() { // chafariz no largo da Vila
@@ -327,7 +341,7 @@ export class GameMap {
           vec2 q=v.xz/(y+.16);float k=fb(q*1.2+2.),k2=fb((q+s.xz*.25)*1.2+2.);
           float m=smoothstep(.45,.75,k)*smoothstep(.02,.24,y)*cl;
           c=mix(c,mix(a*.8+b*.25,sc*mix(1.5,.12,night),clamp(.45+(k-k2)*3.2+sd*.3,0.,1.)),m);
-          if(night>.5){vec2 z=floor(v.xz/(y+.2)*170.);c+=vec3(.9,.95,1.)*step(.9975,h(z))*(1.-m)*smoothstep(.05,.3,y)*1.3;c+=vec3(.75,.85,1.)*smoothstep(.99935,.9996,dot(v,s))*7.*disc;}
+          if(night>.5){vec2 e=v.xz/(y+.2)*170.,z=floor(e);float t=h(z+7.3);c+=mix(vec3(1.,.86,.7),vec3(.8,.9,1.),h(z+3.1))*step(.9965,h(z))*(1.-smoothstep(.06,.24+t*.2,length(e-z-.5)))*(1.-m)*smoothstep(.05,.3,y)*(.5+t*t*3.2);c+=vec3(.75,.85,1.)*smoothstep(.99935,.9996,dot(v,s))*7.*disc;}
           else c+=sc*disc*(smoothstep(.9994,.9998,dot(v,s))*60.+pow(sd,350.)*3.);
           c=mix(g*mix(.7,.4,night),c,smoothstep(-.06,.02,v.y));
           gl_FragColor=vec4(c,1.);}`,
