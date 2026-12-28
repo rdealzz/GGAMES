@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import '../../shared/inter.css';
 import './style.css';
 import { Shell } from '../../shared/shell.js';
+import { tapaSombra } from '../../shared/post.js';
 import { store } from '../../shared/store.js';
 import { canvasTexture } from '../../shared/textures.js';
 import { clamp, damp, lerp } from '../../shared/util.js';
@@ -66,7 +67,7 @@ export async function start(root, exit) {
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
   const puffTex = canvasTexture(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, false);
   function puff(p, color, size, life, rise = 0.6, op = 0.7) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: op }));
+    const s = new THREE.Sprite(tapaSombra(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: op })));
     s.position.copy(p);
     const vx = (Math.random() - 0.5) * rise, vz = (Math.random() - 0.5) * rise;
     addFx(s, life, (k, dt) => { s.scale.setScalar(size * (0.35 + (1 - k) * 1.1)); s.material.opacity = k * op; s.position.x += vx * dt; s.position.y += rise * dt; s.position.z += vz * dt; });
@@ -204,7 +205,7 @@ export async function start(root, exit) {
       const sm = a[0], s = at(sm.pos, 45);
       audio.burst({ freq: 2400, gain: 0.5 * s.gain, dur: 1.8, pan: s.pan });
       for (let i = 0; i < 34; i++) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: i % 2 ? 0xd9dcdb : 0xc4c9c9, transparent: true, depthWrite: false }));
+        const sp = new THREE.Sprite(tapaSombra(new THREE.SpriteMaterial({ map: puffTex, color: i % 2 ? 0xd9dcdb : 0xc4c9c9, transparent: true, depthWrite: false })));
         const A = Math.random() * 6.283, R = Math.sqrt(Math.random()) * 2.5, y = Math.random() * 2.6 - 1, r0 = Math.random() * 6;
         addFx(sp, 16, (k, dt, age) => { const g = 1 - Math.exp(-age * 2.2); sp.position.set(sm.pos.x + Math.cos(A + age * 0.03) * R * g, sm.pos.y + y * g, sm.pos.z + Math.sin(A + age * 0.03) * R * g); sp.scale.setScalar(0.6 + 3.4 * g); sp.material.rotation = r0 + age * 0.05; sp.material.opacity = 0.96 * clamp((16 - age) / 2.5, 0, 1); });
       }
