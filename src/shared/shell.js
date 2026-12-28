@@ -82,7 +82,7 @@ export class Shell {
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
       // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
-      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : Math.max(1, devicePixelRatio)));
+      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1));
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
       this.post.samples = c.width * c.height > 4.2e6 ? Math.min(2, L.samples) : L.samples; // com imagem maior que a tela, 2 já bastam

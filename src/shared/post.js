@@ -9,6 +9,11 @@ const pass = (uniforms, fs, extra) => new THREE.ShaderMaterial({ uniforms, verte
 const FUNDO = 'uniform vec2 nf;float lin(float z){return nf.x*nf.y/(nf.y-z*(nf.y-nf.x));}';
 const RUIDO = 'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}';
 
+// Fumaça e poeira não gravam profundidade: sem aviso, a sombra de contato do que está atrás apareceria por cima delas,
+// desenhando até quem se esconde. O alfa da imagem cai de 1 até TAPA conforme a fumaça cobre, e a sombra some junto.
+const TAPA = 0.55;
+export const tapaSombra = (m) => Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, blendAlpha: TAPA });
+
 export class Post {
   constructor(renderer) {
     this.r = renderer;
@@ -66,10 +71,10 @@ export class Post {
         vec2 v=(s.xy-u)*min(1.,.62/max(L,1e-4))/24.,q=u+v*ign(gl_FragCoord.xy);float a=0.,w=1.,W=0.;
         for(int i=0;i<24;i++){a+=step(.99999,texture2D(d,q).r)*w;W+=w;w*=.955;q+=v;}
         gl_FragColor=vec4(vec3(a/W*h),1.);}`);
-    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, oc: { value: null }, ra: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 }, SAMP: { value: 9 }, px: { value: new THREE.Vector2() }, opx: { value: new THREE.Vector2() }, rpx: { value: new THREE.Vector2() }, nf: { value: this.nf }, fx: { value: 0 }, solCor: { value: new THREE.Color(1, 0.86, 0.66) } };
+    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, oc: { value: null }, ra: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 }, SAMP: { value: 9 }, px: { value: new THREE.Vector2() }, opx: { value: new THREE.Vector2() }, rpx: { value: new THREE.Vector2() }, nf: { value: this.nf }, nev: { value: new THREE.Vector3() }, fx: { value: 0 }, solCor: { value: new THREE.Color(1, 0.86, 0.66) } };
     for (const k in this.look) U['k_' + k] = { value: this.look[k] };
     this.final = pass(U, `
-      varying vec2 u;uniform sampler2D t,d,b,tiny,oc,ra;uniform mat4 re;uniform float amt,asp,bloom,time,fx;uniform int SAMP;uniform vec2 px,opx,rpx;uniform vec3 solCor;
+      varying vec2 u;uniform sampler2D t,d,b,tiny,oc,ra;uniform mat4 re;uniform float amt,asp,bloom,time,fx;uniform int SAMP;uniform vec2 px,opx,rpx;uniform vec3 solCor,nev;
       uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt,k_ao,k_raios,k_nitidez;uniform vec3 k_tint,k_shadow;${FUNDO}
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       vec3 film(vec3 x){ // curva ACES (Stephen Hill)
@@ -94,7 +99,8 @@ export class Post {
         for(int k=0;k<4;k++){vec2 o=vec2(k&1,k>>1),r=texture2D(oc,(i+o+.5)*opx).rg,g=mix(1.-f,f,o);float e=(g.x*g.y+.01)/(.004+abs(r.g-z)/max(z,.01));s+=r.r*e;w+=e;}return s/w;}
       void main(){
         vec4 c0=texture2D(t,u);float zb=texture2D(d,u).r;vec3 c=limpa(u,k_nitidez);
-        if(k_ao>0.&&zb>.02&&zb<.99999){float a=contato(lin(zb)),y=dot(c,vec3(.2126,.7152,.0722))*k_exposure;c*=mix(vec3(1.),mix(vec3(a),vec3(1.),.10*vec3(1.2,1.,.8)*(1.-a)),k_ao*(1.-.45*smoothstep(.35,1.6,y)));}
+        if(k_ao>0.&&zb>.02&&zb<.99999){float m=lin(zb),n=m*nev.z,a=contato(m); // some na névoa e atrás de fumaça
+          a=mix(1.,a,(1.-smoothstep(nev.x,nev.y,m))*exp(-n*n)*(c0.a<.25?1.:clamp((c0.a-${TAPA})/${(1 - TAPA).toFixed(2)},0.,1.)));float y=dot(c,vec3(.2126,.7152,.0722))*k_exposure;c*=mix(vec3(1.),mix(vec3(a),vec3(1.),.10*vec3(1.2,1.,.8)*(1.-a)),k_ao*(1.-.45*smoothstep(.35,1.6,y)));}
         if(amt>0.&&c0.a>.5){
           vec4 q=re*vec4(vec3(u,zb)*2.-1.,1.);
           vec2 v=(u-(q.xy/q.w*.5+.5))*amt;v.x*=asp;float l=length(v);v*=min(1.,.055/max(l,1e-5));v.x/=asp;
@@ -177,6 +183,7 @@ export class Post {
     }
     F.bloom.value = this.bloomOn ? 1 : 0;
     for (const k in this.look) F['k_' + k].value = this.look[k];
+    const nv = scene.fog; if (nv?.isFog) F.nev.value.set(nv.near, nv.far, 0); else F.nev.value.set(1e8, 1e9, nv?.density || 0);
     if (!ao) F.k_ao.value = 0; F.k_raios.value = raios; F.fx.value = this.samples ? 0 : 1;
     F.oc.value = this.oc[0].texture; F.ra.value = this.ra.texture; F.px.value.set(1 / this.w, 1 / this.h); F.opx.value.set(1 / this.oc[0].width, 1 / this.oc[0].height); F.rpx.value.set(1 / this.ra.width, 1 / this.ra.height);
     F.t.value = this.main.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;

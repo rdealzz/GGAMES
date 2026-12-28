@@ -37,6 +37,8 @@ export class World extends Mapa {
     this.mar();
     Object.assign(this, plantar(this));
     this.relva = new Relva(this);
+    // A sombra de longe só se refaz de tempos em tempos: nela entra o que já existe aqui e não sai do lugar. Carro e gente vêm depois e ficam de fora, senão a sombra deles ficaria para trás
+    this.solLonge.shadow.camera.layers.set(1); this.scene.traverse((o) => o.layers.enable(1));
   }
 
   // ── Terreno em pedaços, com menos triângulos longe ──
