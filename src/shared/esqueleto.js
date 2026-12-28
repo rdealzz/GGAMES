@@ -1,3 +1,4 @@
+import { dorme } from './shell.js';
 import * as THREE from 'three';
 import { clamp } from './util.js';
 
@@ -17,7 +18,7 @@ export function basis(dir, pole, out) {
 
 export class Esqueleto {
   constructor(juntas = J, ordem = ORDER) {
-    this.root = new THREE.Group();
+    this.root = dorme(new THREE.Group());
     this.bones = {}; this.J = juntas;
     const rest = (n) => v3(juntas[n][1], juntas[n][2], juntas[n][3]);
     for (const n of ordem) {

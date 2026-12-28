@@ -3,6 +3,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
 import { opt } from './opcoes.js';
+import { store } from './store.js';
 
 // Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo.
 const LEVELS = [
@@ -16,6 +17,8 @@ const LEVELS = [
 ];
 
 let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
+// Objeto escondido não gasta conta de posição (gente e carros longe têm dezenas de peças cada)
+export const dorme = (o) => { o.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; return o; };
 export const avisarQueda = (motivo) => dispatchEvent(new CustomEvent('ggames:queda', { detail: motivo }));
 // Solta da placa de vídeo tudo que a cena usa. Sem isso, o que fica guardado entre partidas segura o jogo antigo inteiro na memória
 export function soltar(raiz) {
@@ -53,8 +56,9 @@ export class Shell {
     this.max = LEVELS.length - 1;
     while (this.max > 4 && LEVELS[this.max].scale > devicePixelRatio) this.max--;
     this.max = Math.min(this.max, teto);
-    this.level = Math.min(4, this.max);
-    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0 };
+    const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) ? 2 : 4), this.max); // começa onde a última partida ficou firme
+    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
       const fit = Math.min(1, Math.sqrt(3.7e6 / (w * h * L.scale * L.scale))); // teto de pixels para telas enormes
@@ -81,10 +85,25 @@ export class Shell {
     this.input.trocaTela = performance.now() + 1500;
     el.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN']).then(() => { this.input.ctrlLivre = true; })).catch(() => {});
   }
+  /** Compila os materiais e manda tudo para a placa de vídeo antes de começar. Sem isso, cada peça nova que aparece dá um engasgo */
+  async aquecer(cena, cam, passes) {
+    this.renderer.setRenderTarget(this.post.main);
+    try { await Promise.race([this.renderer.compileAsync(cena, cam), new Promise((ok) => setTimeout(ok, 12000))]); } catch { /* sem compilação paralela: compila no primeiro quadro */ }
+    if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
+  }
+  enviar(cena, cam, passes = []) {
+    const r = this.renderer, alvo = this.post.main, mudou = [];
+    cena.traverse((o) => { if (o === cena || o.isLight || (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    alvo.viewport.set(0, 0, 16, 16); alvo.scissor.set(0, 0, 16, 16); alvo.scissorTest = true; r.setRenderTarget(alvo);
+    try { r.render(cena, cam); for (const p of passes) p(r); } finally {
+      alvo.viewport.set(0, 0, alvo.width, alvo.height); alvo.scissor.set(0, 0, alvo.width, alvo.height); alvo.scissorTest = false; r.setRenderTarget(null); this.post.cutBlur();
+      for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; }
+    }
+  }
   get detail() { return LEVELS[this.level].detail; }
   applyLevel() {
     const L = LEVELS[this.level], F = this.post.final;
-    if (F.defines.SAMP !== L.blur) { F.defines.SAMP = L.blur; F.needsUpdate = true; }
+    F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
     if (this.sun && this.sun.shadow.mapSize.x !== L.shadow) { this.sun.shadow.mapSize.set(L.shadow, L.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.resize();
     this.onLevel?.(L);
@@ -102,11 +121,16 @@ export class Shell {
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS`;
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0;
+    if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
     if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') { if (opt.quality !== 'auto') this.fix(); return; }
+    if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
+      this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 45; this.applyLevel(); return;
+    }
     if (fps < 57 && bad > 0.12) {
+      if (!g.antes) { g.antes = fps; g.nivel = this.level; g.inutil = 0; }
       if (this.level > 0) { this.level = Math.max(0, this.level - (fps < 38 ? 2 : 1)); this.applyLevel(); }
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
-    } else if (bad < 0.02 && ++g.good > 8 + g.up && this.level < this.max) { this.level++; g.good = 0; g.wait = 1.5; this.applyLevel(); }
+    } else if ((g.antes = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < this.max) { this.level++; g.good = 0; g.wait = 1.5; this.applyLevel(); }
   }
   fix() { const want = Math.min(this.max, { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4); if (want !== this.level) { this.level = want; this.applyLevel(); } }
   run(frame) {
@@ -117,7 +141,7 @@ export class Shell {
       const raw = Math.max(0.0001, (now - last) / 1000);
       last = now;
       this.govern(raw);
-      try { frame(Math.min(raw, 0.05), now / 1000); erros = 0; } catch (e) {
+      try { frame(import.meta.env.DEV && window.__dt || Math.min(raw, 0.05), now / 1000); erros = 0; } catch (e) {
         if (!erros++) console.error(e);
         if (erros === 45) avisarQueda(String(e?.stack || e).slice(0, 400));
       }

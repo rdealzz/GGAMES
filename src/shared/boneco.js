@@ -121,7 +121,7 @@ export function materialGente() {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMUM).replace('#include <color_fragment>', '#include <color_fragment>\n' + CORPO)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(RU,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=ME;')
       .replace('#include <normal_fragment_maps>', `vec3 TF=vec3(0.);{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);vec2 d1=dFdx(vU),d2=dFdy(vU);vec3 T=r1*d1.x+r2*d2.x,B=r1*d1.y+r2*d2.y;float iv=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));TF=normalize(B*iv+vec3(1e-6));
-        if(tp==4)normal=normalize(T*iv*NT.x+B*iv*NT.y+normal*NT.z);float de=dot(sx,r1);normal=normalize(abs(de)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));}`)
+        if(tp==4)normal=normalize(T*iv*NT.x+B*iv*NT.y+normal*NT.z);float de=dot(sx,r1);normal=normalize((abs(de)+1e-7)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
         {vec3 Ld=directionalLights[0].direction;float w=dot(normal,Ld);vec3 lc=directionalLights[0].color;

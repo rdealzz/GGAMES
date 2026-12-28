@@ -31,7 +31,7 @@ export class CarBody {
     this.vel.set(0, 0, 0);
     this.heading = heading;
     this.steer = this.speed = this.slip = 0;
-    this.lastGround = this.pos.y;
+    this.guia = this.world.guia(x, z); this.ar = 0;
     this.normal.set(0, 1, 0);
     this.updateModel(1);
   }
@@ -63,11 +63,13 @@ export class CarBody {
       if (vf > top) vf = damp(vf, top, 0.8, dt);
       // Ladeira puxa o carro
       vf += (this.normal.x * sin + this.normal.z * cos) * G * 0.45 * dt;
+      if (!ctl.throttle && !ctl.brake && Math.abs(vf) < 0.9) vf = 0; // parado, fica parado mesmo na ladeira
 
       const maxYaw = (stats.grip * grip * 17) / Math.max(abs, 4);
       const wanted = (vf / this.base) * Math.tan(this.steer);
       let yaw = clamp(wanted, -maxYaw, maxYaw);
       if (ctl.hand && abs > 6) yaw *= 1.55;
+      yaw = this.yawRate = damp(this.yawRate || 0, yaw, 14, dt); // massa: o carro não muda de rumo num estalo
       this.heading = wrapAngle(this.heading + yaw * dt);
       // A velocidade continua no rumo antigo: a diferença vira derrapagem
       const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
@@ -80,7 +82,6 @@ export class CarBody {
       vl = kept;
       v.x = s2 * vf + c2 * vl;
       v.z = c2 * vf - s2 * vl;
-      this.yawRate = yaw;
     }
     this.accel = damp(this.accel || 0, (vf - this.speed) / dt, 6, dt);
     this.speed = vf;
@@ -94,24 +95,24 @@ export class CarBody {
     const lim = w.limite; // borda do mapa
     if (Math.abs(p.x) > lim) { p.x = clamp(p.x, -lim, lim); v.x *= -0.2; } if (p.z < -lim) { p.z = -lim; v.z *= -0.2; }
 
-    let gy = w.ground(p.x, p.z);
-    if (gy - p.y > 0.7) { // parede da rampa
+    // Chão liso (sem o degrau da calçada) decide subida e salto. A calçada só mexe na suspensão
+    const gu = w.guia(p.x, p.z); let gl = w.liso(p.x, p.z);
+    if (gl + gu - p.y > 0.7) { // parede
       p.x = ox; p.z = oz; v.x *= -0.3; v.z *= -0.3;
-      this.impact = 1;
-      gy = w.ground(ox, oz);
+      this.impact = Math.max(this.impact, Math.min(1, abs / 14));
+      gl = w.liso(ox, oz);
     }
-    v.y -= G * dt;
-    p.y += v.y * dt;
-    const was = this.onGround;
-    if (p.y <= gy + (was && v.y < 1 ? 0.045 : 0)) {
-      if (!was) this.heaveV += v.y * 0.09;
-      if (!was && v.y < -5) { this.landed = -v.y; this.pitch += 0.05; }
-      v.y = was ? clamp((gy - this.lastGround) / dt, -14, 16) : 0;
-      if (was && Math.abs(gy - this.lastGround) > 0.05) this.degrau = clamp((this.degrau || 0) + gy - this.lastGround, -0.3, 0.3); // meio-fio: a mola absorve
-      p.y = gy;
-      this.onGround = true;
-    } else this.onGround = false;
-    this.lastGround = gy;
+    const gy = gl + gu, hv = Math.hypot(v.x, v.z);
+    if (this.onGround) {
+      const k = hv > 0.5 ? 1.6 / hv : 0, sobe = k ? ((gl - w.liso(p.x - v.x * k, p.z - v.z * k)) / 1.6) * hv : 0, frente = k ? ((w.liso(p.x + v.x * k, p.z + v.z * k) - gl) / 1.6) * hv : 0;
+      v.y = clamp(sobe, -14, 14);
+      if (hv > 8 && sobe - frente > 3.4 && frente < 0.5) { this.onGround = false; this.ar = 0; p.y += v.y * dt; } else p.y = gy; // só decola numa quina de verdade
+      if (Math.abs(gu - this.guiaAnt) > 0.02 && hv > 3) { this.heaveV += Math.sign(gu - this.guiaAnt) * 0.16; this.batida = 0.5; }
+    } else {
+      this.ar += dt; v.y -= G * dt; p.y += v.y * dt;
+      if (p.y <= gy) { this.heaveV += v.y * 0.09; if (v.y < -5) { this.landed = -v.y; this.pitch += 0.05; } v.y = 0; p.y = gy; this.onGround = true; }
+    }
+    this.guiaAnt = gu;
     if (p.y < -0.25) { // água freia
       const k = Math.exp(-2.6 * dt);
       v.x *= k; v.z *= k;
@@ -164,8 +165,8 @@ export class CarBody {
     const w = this.world, p = this.pos, sin = Math.sin(this.heading), cos = Math.cos(this.heading);
     if (this.onGround) {
       const L = 1.35, W = 0.85;
-      const f = w.ground(p.x + sin * L, p.z + cos * L), b = w.ground(p.x - sin * L, p.z - cos * L);
-      const r = w.ground(p.x + cos * W, p.z - sin * W), l = w.ground(p.x - cos * W, p.z + sin * W);
+      const f = w.liso(p.x + sin * L, p.z + cos * L), b = w.liso(p.x - sin * L, p.z - cos * L);
+      const r = w.liso(p.x + cos * W, p.z - sin * W), l = w.liso(p.x - cos * W, p.z + sin * W);
       fwd.set(sin * 2 * L, clamp(f - b, -1.6, 1.6), cos * 2 * L);
       right.set(cos * 2 * W, clamp(r - l, -1, 1), -sin * 2 * W);
       up.crossVectors(fwd, right).normalize();
@@ -178,8 +179,9 @@ export class CarBody {
     const g = this.model.group;
     g.quaternion.copy(quat.setFromRotationMatrix(mat));
     g.position.copy(p);
-    this.degrau = damp(this.degrau || 0, 0, 16, dt);
-    g.position.y += 0.075 - this.degrau;
+    // A carroceria sobe a calçada com atraso; cada roda sobe na hora dela
+    const gu = this.onGround ? w.guia(p.x, p.z) : 0; this.guia = damp(this.guia || 0, gu, 10, dt);
+    g.position.y += 0.075 - gu + this.guia;
     this.model.blob.visible = this.onGround;
     // Inclinação da carroceria: visual, dá sensação de peso
     this.roll = damp(this.roll, clamp((this.yawRate || 0) * this.speed * 0.0042, -0.09, 0.09), 7, dt);
@@ -196,6 +198,8 @@ export class CarBody {
     for (const wh of this.model.wheels) {
       wh.spin.rotation.x = this.spin;
       if (wh.front) wh.pivot.rotation.y = this.steer * 1.2;
+      if (this.detalhe === false) continue; const q = wh.pivot.position; wh.y0 = wh.R;
+      const alvo = this.onGround ? clamp(w.guia(p.x + q.z * sin + q.x * cos, p.z + q.z * cos - q.x * sin) - this.guia, -0.13, 0.13) : -0.07; q.y = damp(q.y, wh.y0 + alvo, 26, dt);
     }
   }
 }

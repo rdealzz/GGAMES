@@ -36,7 +36,8 @@ float ch(float d,float w){return 1.-smoothstep(-w,w,d);}
 vec3 rz(vec2 p){return texture2D(ruido,p).rgb;}
 // Quarto de mentira atrás do vidro: paredes, teto e chão em perspectiva
 vec3 quarto(vec2 p,vec2 s,vec3 d,float k){
-  float tz=(2.6+k*2.5)/max(d.z,.05),tx=(d.x>0.?s.x-p.x:-p.x)/(abs(d.x)<.001?.001:d.x),ty=(d.y>0.?s.y-p.y:-p.y)/(abs(d.y)<.001?.001:d.y),t=min(tz,min(tx,ty));
+  d.xy=mix(d.xy,vec2(d.x<0.?-.004:.004,d.y<0.?-.004:.004),1.-step(.004,abs(d.xy))); // olhar reto na altura dos olhos não pode dividir por zero
+  float tz=(2.6+k*2.5)/max(d.z,.05),tx=(d.x>0.?s.x-p.x:-p.x)/d.x,ty=(d.y>0.?s.y-p.y:-p.y)/d.y,t=min(tz,min(tx,ty));
   vec3 q=vec3(p,0.)+d*t,pa=mix(vec3(.62,.55,.45),vec3(.42,.52,.55),step(.5,fract(k*7.3)));
   vec3 c=t==ty?(d.y>0.?vec3(.7):vec3(.26,.16,.09)):pa;
   if(t==tz){float m=step(q.y,.9)*step(.25*s.x,q.x)*step(q.x,.8*s.x);c=mix(c,vec3(.25,.12,.1)*(.5+fract(k*13.)),m);}
@@ -130,13 +131,14 @@ export function materialObra(extra = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CORPO)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=ME;')
-      .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize(abs(de)*normal-gr*clamp(1.2-longe,0.,1.));}`)
+      .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize((abs(de)+1e-7)*normal-gr*clamp(1.2-longe,0.,1.));}`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=EM;');
   };
   m.customProgramCacheKey = () => 'obra';
   return m;
 }
 
+const PRE = new THREE.MeshBasicMaterial({ colorWrite: false });
 // Monta peças simples e junta tudo por pedaço do mapa
 const cor = new THREE.Color();
 export class Obra {
@@ -184,13 +186,14 @@ export class Obra {
     for (let i = 0; i <= n; i++) { const t = (i / n) * 6.28319, ct = Math.cos(t), st = Math.sin(t), nn = [0, 1, 2].map((j) => u[j] * ct + v[j] * st); for (const [o, rr] of [[a, r], [b, r1]]) { const px = o[0] + nn[0] * rr, py = o[1] + nn[1] * rr, pz = o[2] + nn[2] * rr; A.p.push(bx + px * co + pz * s, by + py, bz - px * s + pz * co); A.n.push(nn[0] * co + nn[2] * s, nn[1], -nn[0] * s + nn[2] * co); A.c.push(cor.r, cor.g, cor.b); A.m.push(0, rg, m, 0); A.u.push(0, 0); } }
     for (let i = 0; i < n; i++) { const q = k + i * 2; A.i.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
   }
-  malhas(mat, { sombra = true, ordem = 0 } = {}) {
+  malhas(mat, { sombra = true, ordem = 0, pre = false } = {}) {
     const out = [];
     for (const a of this.partes.values()) {
       if (!a.i.length) continue;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(a.c, 3)); g.setAttribute('mt', new THREE.Float32BufferAttribute(a.m, 4)); g.setAttribute('um', new THREE.Float32BufferAttribute(a.u, 2)); g.setIndex(a.i);
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.castShadow = sombra; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = ordem; m.onBeforeRender = (r, s, cam) => mat.userData.u.olho.value.setFromMatrixPosition(cam.matrixWorld); out.push(m);
+      if (pre) { const q = new THREE.Mesh(g, PRE); q.matrixAutoUpdate = false; q.renderOrder = -10; out.push(q); }
     }
     return out;
   }

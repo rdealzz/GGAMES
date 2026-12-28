@@ -20,10 +20,12 @@ function tone(g, color, rough, metal) {
   return g.index ? g.toNonIndexed() : g;
 }
 const smooth = (g) => g;
-const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg); return g.rotateZ(-Math.PI / 2); }; // eixo da roda = x, fora = +x
+let leve = 1; // 1 = roda cheia; menor = versão para longe
+const lathe = (pts, seg) => { seg = Math.max(14, Math.round(seg * leve)); const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg); return g.rotateZ(-Math.PI / 2); }; // eixo da roda = x, fora = +x
 
 // Barra lisa que acompanha uma curva: usada nos raios.
 function bar(path, half, thick, steps = 9, ring = 12) {
+  if (leve < 1) { steps = 2; ring = 5; }
   const pos = [], idx = [], P = new THREE.Vector3(), Q = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), N = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps; path(t, P); path(Math.min(1, t + 0.02), Q); path(Math.max(0, t - 0.02), T); T.subVectors(Q, T).normalize(); S.crossVectors(X, T).normalize(); N.crossVectors(T, S);
@@ -36,7 +38,8 @@ function bar(path, half, thick, steps = 9, ring = 12) {
 }
 
 // `est`: { n: raios, par: abertura do par, w: largura, cor, aro, fundo: concavidade, torto }
-export function buildWheel(R, W, est, side) {
+export function buildWheel(R, W, est, side, qual = 1) {
+  leve = qual;
   const rim = R * 0.755, h = W / 2, spin = [], stat = [];
   const tyre = lathe([[rim - 0.004, -h * 0.72], [rim + 0.012, -h * 0.86], [R * 0.86, -h * 1.0], [R * 0.95, -h * 0.96], [R * 0.985, -h * 0.84], [R, -h * 0.6], [R, -h * 0.35], [R - 0.006, -h * 0.33], [R - 0.006, -h * 0.29], [R, -h * 0.27], [R, h * 0.27], [R - 0.006, h * 0.29], [R - 0.006, h * 0.33], [R, h * 0.35], [R, h * 0.6], [R * 0.985, h * 0.84], [R * 0.95, h * 0.96], [R * 0.86, h * 1.0], [rim + 0.012, h * 0.86], [rim - 0.004, h * 0.72]], 56);
   spin.push(tone(smooth(tyre), '#0c0c0d', 0.86, 0));
@@ -52,7 +55,7 @@ export function buildWheel(R, W, est, side) {
   }
   spin.push(tone(lathe([[0.0001, h * (0.74 - deep) + 0.022], [hub * 0.42, h * (0.74 - deep) + 0.021], [hub * 0.52, h * (0.74 - deep) + 0.012], [hub, h * (0.74 - deep) + 0.008], [hub * 1.12, h * (0.74 - deep) - 0.012], [hub * 1.1, -h * 0.4]], 32), est.cor, 0.35, 0.8));
   spin.push(tone(new THREE.SphereGeometry(hub * 0.36, 16, 8).scale(0.16, 1, 1).translate(h * (0.74 - deep) + 0.022, 0, 0), est.miolo || '#ffc21a', 0.3, 0.6));
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.6; spin.push(tone(new THREE.CylinderGeometry(0.008, 0.009, 0.02, 8).rotateZ(Math.PI / 2).translate(h * (0.74 - deep) + 0.012, Math.cos(a) * hub * 0.76, Math.sin(a) * hub * 0.76), '#9aa0a6', 0.3, 1)); }
+  if (leve === 1) for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.6; spin.push(tone(new THREE.CylinderGeometry(0.008, 0.009, 0.02, 8).rotateZ(Math.PI / 2).translate(h * (0.74 - deep) + 0.012, Math.cos(a) * hub * 0.76, Math.sin(a) * hub * 0.76), '#9aa0a6', 0.3, 1)); }
   // Freio: disco furado e pinça
   stat.push(tone(lathe([[R * 0.2, -0.012], [R * 0.2, 0.016], [R * 0.3, 0.017], [R * 0.32, 0.006], [R * 0.6, 0.006], [R * 0.605, 0.002], [R * 0.605, -0.012]], 40), '#4d5054', 0.42, 0.95));
   const sh = new THREE.Shape(); const a1 = 0.52, r0 = R * 0.42, r1 = R * 0.66; sh.absarc(0, 0, r1, -a1, a1, false); sh.absarc(0, 0, r0, a1 * 0.94, -a1 * 0.94, true); sh.closePath();

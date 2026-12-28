@@ -87,7 +87,7 @@ export class Game {
     if (this.ffa) { // arma livre: vale na hora e continua depois de voltar
       if (!w || p.guns[w.slot]?.id === id) return false;
       p.guns[w.slot] = newGun(id);
-      if (p.alive) { p.last = p.slot; p.slot = w.slot; p.cool = 0.45; p.reloading = 0; p.scoped = false; this.emit('equip'); }
+      if (p.alive) { p.last = p.slot; p.slot = w.slot; p.cool = 0.45; p.reloading = p.pronta = p.ads = 0; p.scoped = false; this.emit('equip'); }
       return true;
     }
     if (this.phase !== 'buy' || !p.alive) return false;
@@ -104,7 +104,7 @@ export class Game {
   equip(f, slot) {
     if (!f.guns[slot] || f.slot === slot) return;
     f.last = f.slot; f.slot = slot;
-    f.cool = 0.55; f.reloading = 0; f.scoped = false; f.shots = 0;
+    f.cool = 0.55; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
     if (f.isPlayer) this.emit('equip');
   }
   reload(f) {
@@ -134,9 +134,9 @@ export class Game {
     }
     if (!w.melee) {
       g.ammo--;
-      if (f.isPlayer) { const k = recoilStep(w, f.shots); f.punch.y += k.up; f.punch.x += k.side; }
+      if (f.isPlayer) { const k = recoilStep(w, f.shots), q = 1 - 0.2 * f.ads; f.punch.y += k.up * q; f.punch.x += k.side * q; }
       f.shots++;
-      if (w.scope && f.isPlayer) f.scoped = false;
+      if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = -0.55; } // sai da luneta para puxar o ferrolho e volta sozinho
     }
     f.sinceShot = 0;
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);

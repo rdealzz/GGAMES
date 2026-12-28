@@ -30,10 +30,10 @@ export class Post {
       void main(){vec3 c=texture2D(t,u).rgb*4.;
         for(int i=0;i<4;i++){float a=float(i)*1.5708;vec2 q=vec2(cos(a),sin(a));c+=texture2D(t,u+q*p*1.4).rgb*2.;c+=texture2D(t,u+vec2(q.x-q.y,q.x+q.y)*p).rgb;}
         gl_FragColor=vec4(c/16.*.62,1.);}`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 } };
+    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 }, SAMP: { value: 9 } };
     for (const k in this.look) U['k_' + k] = { value: this.look[k] };
     this.final = pass(U, `
-      varying vec2 u;uniform sampler2D t,d,b,tiny;uniform mat4 re;uniform float amt,asp,bloom,time;
+      varying vec2 u;uniform sampler2D t,d,b,tiny;uniform mat4 re;uniform float amt,asp,bloom,time;uniform int SAMP;
       uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt;uniform vec3 k_tint,k_shadow;
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       vec3 film(vec3 x){ // curva ACES (Stephen Hill)
@@ -46,7 +46,7 @@ export class Post {
           vec4 q=re*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.);
           vec2 v=(u-(q.xy/q.w*.5+.5))*amt;v.x*=asp;float l=length(v);v*=min(1.,.055/max(l,1e-5));v.x/=asp;
           if(l>.0012){float j=h(gl_FragCoord.xy+fract(time)*61.)-.5,W=1.;
-            for(int i=0;i<SAMP;i++){float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(.5,s.a);c+=s.rgb*w;W+=w;}c/=W;}
+            for(int i=0;i<13;i++){if(i>=SAMP)break;float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(.5,s.a);c+=s.rgb*w;W+=w;}c/=W;}
         }
         if(bloom>0.)c=mix(c,texture2D(b,u).rgb,k_bloom);
         float ex=k_exposure;
@@ -60,7 +60,7 @@ export class Post {
         c=clamp(c,0.,1.);
         c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
         c+=(h(gl_FragCoord.xy+fract(time*7.))-.5)*.014;
-        gl_FragColor=vec4(c,1.);}`, { defines: { SAMP: 9 } });
+        gl_FragColor=vec4(c,1.);}`, { defines: {} });
   }
   resize(w, h) { // tamanho real em pixels
     if (this.w === w && this.h === h && this.made === this.samples) return;
@@ -77,6 +77,7 @@ export class Post {
 
   // `after` desenha por cima na mesma imagem HDR (braços e arma)
   render(scene, camera, dt, time, after) {
+    if (import.meta.env.DEV && window.__cego) return;
     const r = this.r;
     r.autoClear = true;
     r.setRenderTarget(this.main);

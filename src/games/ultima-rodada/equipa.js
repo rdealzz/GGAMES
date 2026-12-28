@@ -46,7 +46,9 @@ class Tronco {
   }
 }
 /** Placa almofadada que acompanha o corpo. meia(t) = meia largura em metros na altura t (0 a 1) */
+let DET = 1; // menor = versão leve, para longe
 function placa(T, { a = 0, meia, y0, y1, base = 0.006, esp = 0.022, nu = 22, nv = 22, cor, borda = 0.16, topo = 1 }) {
+  if (DET < 1) { nu = Math.max(5, Math.round(nu * DET)); nv = Math.max(2, Math.round(nv * DET)); }
   const P = [], U = [], I = [], sup = (s) => (1 - Math.abs(s) ** (2 / borda)) ** borda;
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const su = Math.sin(((i / nu) * 2 - 1) * 1.5708), tv = Math.sin(((j / nv) * 2 - 1) * 1.5708), t = tv * 0.5 + 0.5, y = lerp(y0, y1, t), r = T.raio(a, y) || 0.13, an = a + (su * meia(t)) / r, e = base + esp * sup(su) * sup(tv) * lerp(1, topo, t);
@@ -57,17 +59,24 @@ function placa(T, { a = 0, meia, y0, y1, base = 0.006, esp = 0.022, nu = 22, nv 
 }
 // Peça rígida encostada no corpo, virada para fora
 function encosta(T, g, a, y, fora, giro = 0) { const [x, yy, z] = T.ponto(a, y, fora), d = 0.03, q = T.ponto(a, y + d, fora), w = T.ponto(a, y - d, fora), inc = Math.atan2(Math.hypot(w[0], w[2] - T.cz) - Math.hypot(q[0], q[2] - T.cz), 2 * d); return plana(g).rotateZ(giro).rotateX(-inc).rotateY(a).translate(x, yy, z); }
-const caixa = (w, h, d, r = 0.004, c = '#2a2c2b') => pinta(plana(new RoundedBoxGeometry(w, h, d, 3, r)), c);
+const caixa = (w, h, d, r = 0.004, c = '#2a2c2b') => pinta(plana(new RoundedBoxGeometry(w, h, d, DET < 1 ? 1 : 3, r)), c);
 
-function vestir(b, T, m, lista) { // junta e prende nos ossos
+export function vestir(b, T, m, lista, pronto = null) {
+  return cose(b, m, pronto || costura(T, lista));
+}
+function costura(T, lista) { // junta e prende nos ossos
   const g = mergeGeometries(lista), n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), P = g.attributes.position.array, id = ['hips', 'spine', 'chest', 'neck'].map((k) => T.nomes.indexOf(k)), memo = new Map();
   for (let i = 0; i < n; i++) { const k = P.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 200)).join(); let w = memo.get(k); if (!w) memo.set(k, (w = T.pesos(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]))); si.set(id, i * 4); sw.set(w, i * 4); }
   g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  return g;
+}
+function cose(b, m, g) {
   const o = new THREE.SkinnedMesh(g, m); o.bind(b.skel, new THREE.Matrix4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; b.root.add(o); return o;
 }
 
-function colete(b, look) {
-  const T = new Tronco(b), J = b.J, M = materiais(), cor = look.colete, esc = look.fita, yb = J.spine[2] - 0.015, yt = J.neck[2] - 0.05, F = [], K = [], Y = (t) => lerp(yb, yt, t);
+export function colete(b, look, pronto = null) {
+  if (pronto) return (b.colete = [vestir(b, null, materiais().cordura, 0, pronto[0]), vestir(b, null, materiais().polimero, 0, pronto[1])]);
+  const T = b.tronco || new Tronco(b), J = b.J, M = materiais(), cor = look.colete, esc = look.fita, yb = J.spine[2] - 0.015, yt = J.neck[2] - 0.05, F = [], K = [], Y = (t) => lerp(yb, yt, t);
   const corte = (larg, t0 = 0.7) => (t) => larg * (1 - 0.46 * smoothstep(t0, 1, t)); // cantos chanfrados em cima
   F.push(placa(T, { a: 0, meia: corte(0.126, 0.52), y0: Y(0.02), y1: Y(0.93), esp: 0.03, cor }), placa(T, { a: Math.PI, meia: corte(0.128, 0.5), y0: Y(0.02), y1: Y(0.98), esp: 0.032, cor }));
   for (const s of [-1, 1]) F.push(placa(T, { a: s * 1.5708, meia: () => 0.15, y0: Y(0.05), y1: Y(0.33), base: 0.003, esp: 0.012, cor: esc, nu: 26, borda: 0.12 }));
@@ -79,7 +88,7 @@ function colete(b, look) {
   for (const s of [-1, 0, 1]) { const a = (s * 0.083) / J2; F.push(encosta(T, caixa(0.076, 0.15, 0.034, 0.012, cor), a, Y(0.2), 0.048)); F.push(encosta(T, caixa(0.079, 0.052, 0.039, 0.012, esc), a, Y(0.2) + 0.056, 0.049)); K.push(encosta(T, caixa(0.056, 0.03, 0.021, 0.004, '#17181a'), a, Y(0.2) + 0.09, 0.047)); F.push(encosta(T, caixa(0.02, 0.05, 0.004, 0.0015, '#191b1a'), a, Y(0.2) + 0.026, 0.069)); }
   // Bolso administrativo, emblema e plaqueta
   F.push(encosta(T, caixa(0.17, 0.088, 0.024, 0.01, cor), 0, Y(0.69), 0.045)); K.push(encosta(T, caixa(0.118, 0.034, 0.004, 0.0015, look.time), 0, Y(0.695), 0.0585));
-  { const l = letras('MARÉ', { tam: 0.016, prof: 0.0014, chanfro: 0.0003, alinha: 'c', esp: 0.06 }).clone().translate(0, -0.008, 0); K.push(encosta(T, pinta(plana(l), '#f1e6cc'), 0, Y(0.695), 0.0605)); }
+  { const l = letras(look.nome || 'MARÉ', { tam: 0.016, prof: 0.0014, chanfro: 0.0003, alinha: 'c', esp: 0.06 }).clone().translate(0, -0.008, 0); K.push(encosta(T, pinta(plana(l), '#f1e6cc'), 0, Y(0.695), 0.0605)); }
   // Rádio com antena, kit médico nas costas
   F.push(encosta(T, caixa(0.062, 0.13, 0.045, 0.01, esc), 2.2, Y(0.36), 0.05)); K.push(encosta(T, caixa(0.05, 0.1, 0.034, 0.006, '#1a1b1d'), 2.2, Y(0.36) + 0.05, 0.05)); { const [x, y, z] = T.ponto(2.2, Y(0.36) + 0.1, 0.05); K.push(pinta(plana(new THREE.CylinderGeometry(0.0032, 0.0045, 0.17, 8).translate(x, y + 0.08, z)), '#131415')); }
   F.push(encosta(T, caixa(0.19, 0.24, 0.075, 0.03, esc), Math.PI, Y(0.42), 0.075)); F.push(encosta(T, caixa(0.13, 0.12, 0.05, 0.02, cor), Math.PI, Y(0.34), 0.125));
@@ -95,13 +104,17 @@ function colete(b, look) {
   }
   // Cinto
   const cy = J.hips[2] + 0.045; F.push(placa(T, { a: 0, meia: () => 0.5, y0: cy - 0.024, y1: cy + 0.024, base: 0.006, esp: 0.008, nu: 60, nv: 5, cor: '#2c2b27', borda: 0.12 })); K.push(encosta(T, caixa(0.05, 0.04, 0.012, 0.004, '#141516'), 0, cy, 0.017));
+  if (DET < 1) return costura(T, [...F, ...K]);
   b.colete = [vestir(b, T, M.cordura, F), vestir(b, T, M.polimero, K)]; b.tronco = T;
 }
 
-// Peça rígida presa num osso; posições no corpo em repouso
-function prende(b, osso, m, lista) { const [, x, y, z] = b.J[osso], o = new THREE.Mesh(mergeGeometries(lista), m); o.geometry.translate(-x, -y, -z); o.castShadow = o.receiveShadow = true; b.bones[osso].add(o); return o; }
+export function coleteLeve(b, look) { DET = 0.3; try { return colete(b, look); } finally { DET = 1; } }
 
-function fones(b) {
+// Peça rígida presa num osso; posições no corpo em repouso
+function prende(b, osso, m, lista) { const [, x, y, z] = b.J[osso], novo = Array.isArray(lista), o = new THREE.Mesh(novo ? mergeGeometries(lista) : lista, m); if (novo) o.geometry.translate(-x, -y, -z); o.castShadow = o.receiveShadow = true; b.bones[osso].add(o); return o; }
+
+export function fones(b, pronto = null) {
+  if (pronto) return prende(b, 'head', materiais().polimero, pronto);
   const g = b.perto.geometry, P = g.attributes.position.array, tp = g.attributes.tp.array, ey = b.J.palpebra?.[2] ?? b.J.head[2] + 0.09, M = materiais(); let mx = 0, mz = 0; for (let i = 0; i < P.length / 3; i++) if (tp[i * 4] === 0 && Math.abs(P[i * 3 + 1] - ey + 0.02) < 0.03 && P[i * 3] > mx) { mx = P[i * 3]; mz = P[i * 3 + 2]; }
   const L = [], y = ey - 0.022, x = mx - 0.004; for (const s of [-1, 1]) {
     const casca = new THREE.LatheGeometry([[0.0001, 0.031], [0.022, 0.03], [0.031, 0.024], [0.035, 0.012], [0.036, 0.002], [0.036, -0.004]].map(([r, h]) => new THREE.Vector2(r, h)), 32).scale(1, 1, 1.28).rotateZ(-s * Math.PI / 2).translate(s * x, y, mz); L.push(pinta(plana(casca), '#3b4238'));
@@ -109,7 +122,7 @@ function fones(b) {
   }
   const topo = ey + 0.147, arco = new THREE.CatmullRomCurve3([[-x - 0.014, y + 0.03], [-x - 0.012, y + 0.09], [-x * 0.72, topo - 0.012], [0, topo + 0.006], [x * 0.72, topo - 0.012], [x + 0.012, y + 0.09], [x + 0.014, y + 0.03]].map(([a, c]) => v3(a, c, mz - 0.004))), band = new THREE.TubeGeometry(arco, 48, 0.0052, 8); band.translate(0, 0, -mz).scale(1, 1, 2.2).translate(0, 0, mz); L.push(pinta(plana(band), '#1a1b1c'));
   const hm = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(x + 0.014, y - 0.02, mz + 0.02), v3(x + 0.008, y - 0.055, mz + 0.05), v3(x * 0.72, y - 0.075, mz + 0.098)]), 20, 0.0022, 6); L.push(pinta(plana(hm), '#101112'), pinta(plana(new THREE.SphereGeometry(0.0085, 14, 10).scale(1.3, 0.8, 0.9).translate(x * 0.7, y - 0.075, mz + 0.1)), '#0c0d0e'));
-  prende(b, 'head', M.polimero, L);
+  return prende(b, 'head', M.polimero, L);
 }
 
 export const OPERADOR = { sexo: 'm', tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, peso: -0.05, tracos: { mandibula: 0.55, sorriso: 0.05, serio: 0.25, rosto_quadrado: 0.35 }, cabelo: 'curto', corCabelo: '#1a1512', barba: 'cheia', fio: 0.55, olhos: '#4a3420', sobrancelha: 1, blusa: 'camiseta', corBlusa: '#3d4038', estampa: 0, baixo: 'calcaSocial', corBaixo: '#5d5642', pes: 'bota', corPes: '#4a3a29', cabeca: 'bone', corCabeca: '#454a3c', luvas: true, altura: 1.0 };

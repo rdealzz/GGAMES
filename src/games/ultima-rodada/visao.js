@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { canvasTexture } from '../../shared/textures.js';
-import { GUN_INFO, PIVOT, RING, buildView } from './models.js';
+import { GUN_INFO, MIRA, PIVOT, RING, buildView } from './models.js';
 import { inv } from './skins.js';
 
 // Mola amortecida: dá peso à arma
@@ -10,6 +10,7 @@ class Spring {
   step(dt, to = 0) { for (let i = 0; i < 2; i++) { const h = dt / 2; this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
 }
 const REST = { rifle: [0.105, -0.142, -0.27], pistol: [0.085, -0.118, -0.4], knife: [0.1, -0.125, -0.34] };
+export const sua = (t) => t * t * (3 - 2 * t);
 const seg = (t, a, b) => smoothstep(a, b, t);
 
 export class Visao {
@@ -33,6 +34,7 @@ export class Visao {
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
+  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); r.render(this.scene, this.cam); this.root.clear(); for (const o of l) this.root.add(o); }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
   inspect() { if (this.shot > 0.3) this.look = 0; }
   use(map) {
@@ -66,16 +68,23 @@ export class Visao {
   update(dt, f, dx, dy, camera, light) {
     this.set(f.gun.id, f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
     const S = this.S, w = f.weapon, info = this.info, U = this.view.userData, sp = Math.hypot(f.vel.x, f.vel.z), run = clamp(sp / 5.2, 0, 1);
-    this.shot += dt; this.since += dt; this.look += dt; if (f.reloading) this.look = 99; this.idle += dt; this.draw = damp(this.draw, 0, 7.5, dt);
+    this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt; this.draw = damp(this.draw, 0, 7.5, dt);
     if (f.ground) this.bob += sp * dt * 1.8;
     this.amp = damp(this.amp || 0, f.ground ? run : run * 0.15, 10, dt);
     const a = this.amp * (1 - f.crouch * 0.4), b = this.bob, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c;
-    const kick = S.kick.step(dt), roll = S.roll.step(dt), sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)), sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)), dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
+    const kick = S.kick.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
     const R = REST[info.hold], breathe = Math.sin(this.idle * 1.7) * 0.0016, d = this.draw, T = this.shot, melee = info.hold === 'knife';
     // Facada: puxa para trás, corta rápido e volta
     const cut = melee && T < 0.8 ? (this.heavy ? { a: seg(T, 0, 0.13) * (1 - seg(T, 0.13, 0.22)), b: seg(T, 0.12, 0.2) * (1 - seg(T, 0.38, 0.8)) } : { a: seg(T, 0, 0.07) * (1 - seg(T, 0.07, 0.15)), b: seg(T, 0.06, 0.14) * (1 - seg(T, 0.2, 0.46)) }) : { a: 0, b: 0 }, q = this.side || 1;
     this.root.position.set(R[0] + Math.cos(b) * 0.0085 * a + sx * 0.32 - side * 0.0012 - (this.heavy ? 0.07 : 0.17 * q) * cut.b + cut.a * 0.05 * q, R[1] - Math.abs(Math.sin(b)) * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 - d * 0.24 - f.crouch * 0.008 + cut.a * 0.05 + cut.b * (this.heavy ? 0.05 : 0.02), R[2] + kick * 0.62 + push + cut.a * 0.06 - cut.b * (this.heavy ? 0.24 : 0.14));
     this.root.rotation.set(kick * 0.62 + sy * 0.9 - d * 0.75 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + cut.a * 0.35 - cut.b * (this.heavy ? 0.85 : 0.35) - (melee ? 0.2 : 0), (melee ? 0.62 : 0.045) + sx * 0.85 + cut.b * (this.heavy ? 0.1 : 0.95 * q) - cut.a * 0.3 * q + Math.cos(b) * 0.007 * a, roll * 0.5 - tilt * 1.5 + sx * 0.7 + (melee ? 0.2 + cut.b * (this.heavy ? 0 : 0.95 * q) : 0) + Math.cos(b) * 0.012 * a, 'YXZ');
+
+    if (e > 0 && !melee) { // arma no olho: a mira fica no centro exato da tela
+      const M = MIRA[this.id], P = this.root.position, A = this.root.rotation, arco = Math.sin(e * Math.PI), pesa = 1 - e;
+      P.set(lerp(P.x, Math.cos(b) * 0.0009 * a, e), lerp(P.y, -M.y - Math.abs(Math.sin(b)) * 0.0012 * a + breathe * 0.18 - d * 0.1 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
+      A.set(lerp(A.x, kick * 0.045 - d * 0.5, e), lerp(A.y, 0, e), lerp(A.z, roll * 0.12 - tilt * 0.35, e) + arco * 0.07 * pesa);
+    }
+    this.cam.fov = lerp(54, MIRA[this.id]?.arma || 54, e); this.cam.updateProjectionMatrix();
 
     // Ferrolho: recua a cada tiro; trava aberto com o pente vazio
     const cyc = w.scope ? (this.shot > 0.35 && this.shot < 1.15 ? Math.sin(((this.shot - 0.35) / 0.8) * Math.PI) : 0) : Math.max(0, 1 - this.shot / 0.085) * (this.shot < 0.012 ? this.shot / 0.012 : 1);

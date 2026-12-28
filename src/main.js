@@ -110,6 +110,7 @@ async function route(recomeca = false) {
   }
 }
 addEventListener('hashchange', () => route());
+addEventListener('ggames:reabrir', () => route(true));
 // Placa de vídeo caiu ou o jogo travou: reabre sozinho, com a qualidade um degrau abaixo
 let quedas = 0;
 addEventListener('ggames:queda', async (e) => {

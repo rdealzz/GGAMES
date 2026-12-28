@@ -1,28 +1,29 @@
 import * as THREE from 'three';
+import '../../shared/inter.css';
 import './style.css';
 import { Shell } from '../../shared/shell.js';
 import { store } from '../../shared/store.js';
 import { canvasTexture } from '../../shared/textures.js';
-import { clamp, damp } from '../../shared/util.js';
+import { clamp, damp, lerp } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
 import { TEAM_COLOR } from './fighter.js';
-import { Corpo, loadBodies } from './corpo.js';
+import { Corpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, brass, loadHands } from './models.js';
+import { GUN_INFO, MIRA, brass, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
-import { Visao } from './visao.js';
-import { displaySettings, bindDisplay } from '../../shared/opcoes.js';
+import { Visao, sua } from './visao.js';
+import { displaySettings, bindDisplay, opt } from '../../shared/opcoes.js';
 import { GEAR, WEAPONS } from './weapons.js';
 
 const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
-  await Promise.all([loadBodies(), loadHands(), loadGente()]);
+  await Promise.all([loadHands(), loadGente()]); loadBodies();
   const shell = new Shell(root, 'rodada');
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
@@ -31,7 +32,7 @@ export async function start(root, exit) {
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
   let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = store.get('rodada.mapa', 'porto'), kind = store.get('rodada.modo', 'rodadas'), sens = store.get('rodada.sens', 1);
-  let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, dipY = 0, hurtDirs = [], lastView = null;
+  let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, dipY = 0, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
 
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
@@ -51,7 +52,7 @@ export async function start(root, exit) {
   }
   // Luz e cor da imagem: cada mapa tem as suas, e o lobby também
   const padrao = { vignette: shell.post.look.vignette, adapt: shell.post.look.adapt };
-  function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); shell.post.look.shadow.set(shadow); shell.post.cutBlur(); }
+  function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
 
   // ── Efeitos ──
   const fx = [];
@@ -219,12 +220,13 @@ export async function start(root, exit) {
     ui.menu.innerHTML = html;
     ui.menu.hidden = false;
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); handlers[el.dataset.a](el.dataset.v); });
+    { const el = ui.menu.querySelector('[name=mira]'); if (el) on(el, 'change', () => (opt.mira = el.value)); }
     for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['sens', (v) => { sens = v; store.set('rodada.sens', v); }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
     bindDisplay(ui.menu, on);
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
-  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
-  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta ou o golpe forte da faca</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
+  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   // ── Lobby em 3D ──
   const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
   const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
@@ -264,9 +266,10 @@ export async function start(root, exit) {
     game = new Game(map, emit, level, kind);
     for (const f of game.fighters) {
       if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? any(SKINS) : 'original', knife: id === 'faca' ? knife : undefined }); }
-      bodies.set(f, new Corpo(f.team, scene, f.skins));
+      bodies.set(f, new Corpo(f.team, scene, f.skins, bodies.size));
     }
     game.begin();
+    shell.enviar(scene, camera, [(r) => vm.aquece(r)]);
     resume();
   }
   function resume() {
@@ -342,14 +345,14 @@ export async function start(root, exit) {
   let avisouCtrl = false;
   function playerInput(dt) {
     const p = game.player, w = p.weapon;
-    const s = 0.0022 * sens * (p.scoped ? 0.32 : 1);
+    const s = 0.0022 * sens * Math.pow(Math.tan((camera.fov * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
     p.yaw -= input.dx * s; p.pitch = clamp(p.pitch - input.dy * s, -1.53, 1.53);
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
     if (input.pressed('ControlLeft') && !input.ctrlLivre && !avisouCtrl) { avisouCtrl = true; say('Agache com C', 'O Ctrl só funciona em tela cheia, senão Ctrl + W fecha a aba'); }
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump();
-    if (buyOpen) return;
+    if (buyOpen) { p.mira = false; return; }
     const swap = (n) => { game.equip(p, n); };
     if (input.pressed('Digit1')) swap(1);
     if (input.pressed('Digit2')) swap(2);
@@ -358,10 +361,13 @@ export async function start(root, exit) {
     if (input.wheel) { const l = [1, 2, 3].filter((n) => p.guns[n]), i = l.indexOf(p.slot); swap(l[(i + Math.sign(input.wheel) + l.length) % l.length]); }
     if (input.pressed('Digit4', 'KeyG')) game.throwNade(p, 'granada');
     if (input.pressed('Digit5')) game.throwNade(p, 'fumaca');
-    if (input.pressed('KeyF') && !p.reloading && !p.scoped) { vm.inspect(); audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 }); }
+    if (input.pressed('KeyF') && !p.reloading && !p.ads) { vm.inspect(); audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 }); }
     if (w.melee && input.buttons.has(2) && p.use <= 0) game.fire(p, true);
     if (input.pressed('KeyR')) game.reload(p);
-    if (input.pressed('Mouse2') && w.scope && !p.reloading) { p.scoped = !p.scoped; audio.burst({ freq: 2500, type: 'bandpass', gain: 0.15, dur: 0.04 }); }
+    if (!w.melee) { // segura o botão direito para mirar (ou clica, se preferir nos ajustes)
+      const antes = p.mira; if (opt.mira === 'clique') { if (input.pressed('Mouse2')) p.mira = !p.mira; } else p.mira = input.buttons.has(2);
+      if (p.mira !== antes) audio.burst({ freq: p.mira ? 1500 : 900, type: 'bandpass', q: 0.9, gain: 0.09, dur: 0.07 });
+    } else p.mira = false;
     if (p.use <= 0 && (w.auto || w.melee ? input.buttons.has(0) : input.pressed('Mouse0'))) game.fire(p);
   }
   function movePlayer(dt) {
@@ -380,11 +386,11 @@ export async function start(root, exit) {
     if (v.hopped) { v.hopped = false; if (v === viewed()) vm.jump(); audio.burst({ freq: 520, gain: 0.2 * (own ? 1 : at(v.pos, 20).gain), dur: 0.08 }); }
     if (v.landed) { vm.land(v.landed); dipY = Math.min(0.13, v.landed * 0.017); }
     dipY = damp(dipY, 0, 9, dt);
+    const ads = own ? sua(v.ads) : 0, pn = lerp(0.55, 1, ads), M = MIRA[v.gun.id]; // mirando, a câmera segue o recuo inteiro: o ponto está sempre onde o tiro vai
     camera.position.set(v.pos.x, v.pos.y + (v.alive ? eyeY - dipY + Math.sin(bob * 2) * 0.012 * amt : Math.max(0.28, eyeY - v.fall * 1.4)), v.pos.z);
-    camera.rotation.set(v.pitch + v.punch.y * 0.55 - dipY * 0.22, v.yaw + v.punch.x * 0.55 + Math.cos(bob) * 0.0012 * amt, v.alive ? -(v.vel.x * Math.cos(v.yaw) - v.vel.z * Math.sin(v.yaw)) * 0.0022 : v.fall * 0.5);
-    const fov = v.scoped && own ? 20 : 74;
-    if (Math.abs(camera.fov - fov) > 6) shell.post.cutBlur();
-    camera.fov = damp(camera.fov, fov, 24, dt);
+    camera.rotation.set(v.pitch + v.punch.y * pn - dipY * 0.22 * (1 - ads * 0.7), v.yaw + v.punch.x * pn + Math.cos(bob) * 0.0012 * amt, v.alive ? -(v.vel.x * Math.cos(v.yaw) - v.vel.z * Math.sin(v.yaw)) * 0.0022 : v.fall * 0.5);
+    const luneta = v.scoped && own; if (luneta !== lunetaAntes) { lunetaAntes = luneta; shell.post.cutBlur(); }
+    camera.fov = luneta ? M.fov : v.weapon.scope ? 74 - ads * 22 : lerp(74, M?.fov || 74, ads); shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
     for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
@@ -417,7 +423,7 @@ export async function start(root, exit) {
     text(ui.slots, [p.granada && '4 Granada', p.fumaca && '5 Fumaça'].filter(Boolean).join('  '));
     // A mira abre conforme a imprecisão real da arma
     const gap = 3 + v.inaccuracy() * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360);
-    ui.cross.hidden = !v.alive || !!w.scope;
+    ui.cross.hidden = !v.alive || !!w.scope; ui.cross.style.opacity = v === p ? clamp(1 - v.ads * 2.4, 0, 1) : 1;
     crossBars.forEach((b, i) => (b.style.transform = `rotate(${i * 90}deg) translateY(${-Math.min(gap, 90)}px)`));
     hitT -= dt; ui.hit.style.opacity = hitT > 0 ? 1 : 0;
     ui.hurt.style.opacity = Math.max(p.hp < 25 && p.alive ? 0.3 : 0, ui.hurt.style.opacity - dt * 1.4);
@@ -442,8 +448,9 @@ export async function start(root, exit) {
     }
     // Com jogo pausado, os bots esperam
     if (game && mode === 'play') {
-      acc += dt;
-      while (acc >= STEP && mode === 'play') { movePlayer(STEP); game.step(STEP, input.down('KeyE')); acc -= STEP; }
+      // Passos do tamanho exato do quadro. Com passo fixo, sobrava resto e a imagem tremia mesmo com FPS alto
+      const n = Math.max(1, Math.ceil(dt / STEP - 0.01)), h = dt / n;
+      for (let i = 0; i < n && mode === 'play'; i++) { movePlayer(h); game.step(h, input.down('KeyE')); }
       if (game.hack && game.phase === 'live' && (beep -= dt) <= 0) { beep = clamp(game.time / 26, 0.12, 1); const s = at(map.sites[game.hack.site], 60); audio.tone({ freq: 1500, dur: 0.06, gain: 0.35 * s.gain, pan: s.pan, type: 'square' }); }
     }
     for (const k of ['A', 'B']) { const h = game?.hack?.site === k; map.terminals[k].forEach((m, i) => { m.emissive.set(h ? 0xff3b1f : 0x4be08a); m.emissiveIntensity = (i ? 5 : 1.6) * (h ? 1 + 0.7 * Math.sin(t * 12) : 1); }); }
@@ -466,6 +473,6 @@ export async function start(root, exit) {
   });
 
   if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
-  const fim = () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { WEAPONS, newGun } from './weapons.js';
+import { MIRA } from './models.js';
 
 export const RADIUS = 0.34;
 export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };
@@ -29,7 +30,7 @@ export class Fighter {
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
     this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = false; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
@@ -47,7 +48,10 @@ export class Fighter {
     this.duck = duck;
     this.crouch = clamp(this.crouch + (duck ? dt : -dt) * 7, 0, 1);
     this.slow = Math.max(0, this.slow - dt * 2.2);
-    const l = Math.hypot(wishX, wishZ), max = 5.4 * this.weapon.speed * (this.scoped ? 0.5 : 1) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
+    // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
+    const M = MIRA[this.gun.id];
+    if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
+    const l = Math.hypot(wishX, wishZ), max = 5.4 * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
     if (l) { wishX /= l; wishZ /= l; }
     const vel = this.vel;
     this.jumpAsk -= dt;
@@ -88,6 +92,7 @@ export class Fighter {
     let s = w.scope && this.scoped ? w.scoped : w.spread;
     s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? 0 : 0.09);
     s += Math.min(this.shots, 12) * w.spread * 0.14;
+    if (!w.scope) s *= 1 - 0.68 * this.ads; // pela mira o tiro sai bem mais junto
     return s * (1 - this.crouch * 0.25);
   }
 

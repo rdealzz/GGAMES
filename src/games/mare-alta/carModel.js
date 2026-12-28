@@ -1,3 +1,4 @@
+import { dorme } from '../../shared/shell.js';
 import * as THREE from 'three';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
 const URLS = import.meta.glob('../../assets/malhas/carro-*.bin', { eager: true, query: '?url', import: 'default' });
@@ -100,6 +101,8 @@ function paintMaterial(c, tex, spec) {
   return noBlur(m);
 }
 
+const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), pneus = new Map();
+const pneu = (R, W) => { const k = R + '/' + W; if (!pneus.has(k)) pneus.set(k, new THREE.CylinderGeometry(R, R, W * 0.94, 24).rotateZ(Math.PI / 2)); return pneus.get(k); };
 const inv = new THREE.Matrix4(), wheelCache = new Map(), asaCache = new Map();
 let shadowTex = null;
 function contact() { // sombra de contato: segura o carro no chão
@@ -113,7 +116,7 @@ function contact() { // sombra de contato: segura o carro no chão
 // Ao sair do jogo: as malhas ficam guardadas para abrir rápido na próxima vez, mas largam a placa de vídeo antiga
 export function soltarCarros() {
   for (const b of Object.values(bodies)) for (const g of Object.values(b)) g.dispose?.();
-  for (const q of wheelCache.values()) { q.spin.dispose(); q.stat.dispose(); } for (const g of asaCache.values()) g?.dispose();
+  for (const q of wheelCache.values()) for (const g of [q.spin, q.stat, q.spinL, q.statL]) g.dispose(); for (const g of asaCache.values()) g?.dispose();
   wheelCache.clear(); asaCache.clear(); shadowTex?.dispose(); shadowTex = null; wheelMaterial().dispose();
 }
 
@@ -122,29 +125,33 @@ export const visualPadrao = (spec) => ({ cor: spec.color, acabamento: 'fabrica',
 export const ACABAMENTOS = [{ id: 'fabrica', nome: 'De fábrica' }, { id: 'solido', nome: 'Sólida' }, { id: 'metalica', nome: 'Metálica' }, { id: 'perolada', nome: 'Perolada' }, { id: 'cromada', nome: 'Cromada' }, { id: 'fosca', nome: 'Fosca' }];
 const TINTA = { solido: [0, 0.5, 1], metalica: [0.75, 0.36, 1], perolada: [0.35, 0.3, 1], cromada: [1, 0.12, 0.6], fosca: [0.1, 0.62, 0] };
 
-export function buildCar(spec, look = {}, { px = 284, still = true } = {}) {
-  const c = FORMAS[spec.id], group = new THREE.Group(), shell = new THREE.Group();
+export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 } = {}) {
+  const c = FORMAS[spec.id], group = dorme(new THREE.Group()), shell = new THREE.Group();
   group.add(shell);
   const tex = pintar(spec.id, px), paint = paintMaterial(c, tex, spec), u = paint.userData.u;
   const lod = new THREE.LOD(), near = new THREE.Group(), far = new THREE.Group(), B = bodies[spec.id];
-  const part = (g, to) => { const m = new THREE.Mesh(g, paint); m.castShadow = m.receiveShadow = true; m.onBeforeRender = (r, s, cam) => u.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv.copy(m.matrixWorld).invert()); to.add(m); return m; };
+  // Sombra: a malha leve basta. Ela só existe no passe de sombra (na tela desenha zero triângulos)
+  const vulto = (g) => { const q = new THREE.BufferGeometry(); q.index = g.index; q.attributes = g.attributes; g.boundingSphere || g.computeBoundingSphere(); q.boundingSphere = g.boundingSphere; q.setDrawRange(0, 0); const m = new THREE.Mesh(q, SO_SOMBRA); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
+  const part = (g, to) => { const m = new THREE.Mesh(g, paint); m.receiveShadow = true; m.onBeforeRender = (r, s, cam) => u.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv.copy(m.matrixWorld).invert()); to.add(m); return m; };
   part(B.corpo, near); part(B.longe, far);
   const kits = { original: part(B.original, near), pista: part(B.pista, near), largo: part(B.largo, near), pato: part(B.pato, near) };
   const asa = [part(new THREE.BufferGeometry(), near), part(new THREE.BufferGeometry(), far)];
-  lod.addLevel(near, 0, 0.08); lod.addLevel(far, 30, 0.08); shell.add(lod);
+  for (const m of asa) m.castShadow = true;
+  lod.addLevel(near, 0, 0.08); lod.addLevel(far, perto, 0.08); shell.add(lod, vulto(B.longe));
+  lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const l = this.getCurrentLevel(); if (l !== api.nivel) { api.nivel = l; for (const w of wheels) w.troca(l); } };
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 6.4).rotateX(-Math.PI / 2), contact()); blob.position.y = 0.012; blob.renderOrder = 1; group.add(blob);
 
   const wheels = [], wm = still ? noBlur(wheelMaterial()) : wheelMaterial();
   const discMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0, depthWrite: false });
   for (const front of [true, false]) for (const side of [1, -1]) {
     const R = front ? c.R : c.Rt || c.R, W = front ? c.tw : c.twt || c.tw;
-    const pivot = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group(), a = new THREE.Mesh(undefined, wm), b = new THREE.Mesh(undefined, wm); a.castShadow = a.receiveShadow = true;
+    const pivot = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group(), a = new THREE.Mesh(undefined, wm), b = new THREE.Mesh(undefined, wm); a.receiveShadow = true; pivot.add(vulto(pneu(R, W)));
     const disc = new THREE.Mesh(new THREE.RingGeometry(R * 0.14, R * 0.69, 40).rotateY((side * Math.PI) / 2), discMat); disc.position.x = side * W * 0.34; disc.visible = false;
     spin.add(a); tilt.add(spin, b, disc); pivot.add(tilt); group.add(pivot);
-    wheels.push({ pivot, tilt, spin, a, b, disc, front, side, R, W, face: (front ? c.face : c.faceT || c.face) - 0.012 });
+    wheels.push({ troca(l) { if (this.q) { a.geometry = l ? this.q.spinL : this.q.spin; b.geometry = l ? this.q.statL : this.q.stat; } }, pivot, tilt, spin, a, b, disc, front, side, R, W, face: (front ? c.face : c.faceT || c.face) - 0.012 });
   }
   const api = {
-    group, shell, wheels, paint, blob, kits, lod, look: null, altura: 0,
+    group, shell, wheels, paint, blob, kits, lod, nivel: 0, look: null, altura: 0,
     setLook(novo) {
       const l = (api.look = { ...visualPadrao(spec), ...novo }), t = TINTA[l.acabamento] || [spec.metal ?? 0.45, 0, 1];
       u.uTinta.value.set(l.cor); u.uMet.value = t[0]; u.uAsp.value = t[1] || 0.5 - 0.2 * t[0]; u.uVerniz.value = t[2]; u.uPerola.value = l.acabamento === 'perolada' ? 1 : 0;
@@ -156,8 +163,8 @@ export function buildCar(spec, look = {}, { px = 284, still = true } = {}) {
       discMat.color.set(estilo.cor).multiplyScalar(0.6);
       for (const w of wheels) {
         const extra = largo ? (w.front ? 0.045 : 0.06) : 0, W = w.W + extra * 0.8, k = [w.R, W, w.side, JSON.stringify(estilo)].join();
-        if (!wheelCache.has(k)) wheelCache.set(k, buildWheel(w.R, W, estilo, w.side));
-        const q = wheelCache.get(k); w.a.geometry = q.spin; w.b.geometry = q.stat;
+        if (!wheelCache.has(k)) { const c = buildWheel(w.R, W, estilo, w.side), l = buildWheel(w.R, W, estilo, w.side, 0.35); wheelCache.set(k, { ...c, spinL: l.spin, statL: l.stat }); }
+        w.q = wheelCache.get(k); w.troca(api.nivel);
         w.pivot.position.set(w.side * (w.face + extra - W / 2), w.R, w.front ? c.wb / 2 : -c.wb / 2);
         w.tilt.rotation.z = w.side * ((l.cambagem || 0) * Math.PI) / 180;
       }

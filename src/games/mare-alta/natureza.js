@@ -34,7 +34,7 @@ function folhagem(map, forca) {
 
 // Espalha cópias por pedaços do mapa, com versão de perto e de longe
 class Bosque {
-  constructor(scene, celula = 150) { Object.assign(this, { scene, celula, grupos: [] }); }
+  constructor(scene, celula = 150) { Object.assign(this, { scene, celula, grupos: [], alcance: 1 }); }
   add(lista, partes, { perto = 130, longe = 900, sombra = true } = {}) { // partes: [{geo, mat, longe?}]
     const g = new Map();
     for (const p of lista) { const k = Math.floor(p.x / this.celula) * 1000 + Math.floor(p.z / this.celula); if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
@@ -46,7 +46,7 @@ class Bosque {
       this.grupos.push({ cx, cz, y, de, lo, perto, longe });
     }
   }
-  update(p) { for (const g of this.grupos) { const d = Math.hypot(g.cx - p.x, g.cz - p.z), v = d < g.longe, n = v && (d < g.perto || !g.lo.length); for (const m of g.de) m.visible = n; for (const m of g.lo) { m.visible = v && !n; m.castShadow = d < 260; } } }
+  update(p) { for (const g of this.grupos) { const d = Math.hypot(g.cx - p.x, g.cz - p.z), v = d < g.longe * this.alcance, n = v && (d < g.perto * this.alcance || !g.lo.length); for (const m of g.de) m.visible = n; for (const m of g.lo) { m.visible = v && !n; m.castShadow = d < 260; } } }
 }
 
 // Onde a mata é fechada (0 a 1). O chão escurece junto com as árvores

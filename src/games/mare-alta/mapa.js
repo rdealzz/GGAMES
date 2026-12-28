@@ -42,8 +42,10 @@ export class Mapa {
   constructor() {
     this.solids = new Map(); // grade de colisão
     this.soltos = []; // coisas que mudam de lugar (carros parados): { x, z, hw, hd, s, c }
+    this.moveis = []; // carros andando: só quem está a pé esbarra neles por aqui
     this.pontos = []; // onde alguém pode sentar ou deitar
     this.ramps = [];
+    this.pisos = new Map(); // grade de pisos construídos: lotes, garagens, rampas de entrada
     this.criarRuas();
     this.criarRelevo();
   }
@@ -134,17 +136,43 @@ export class Mapa {
     return x > q.x0 && x < q.x1 && z > q.z0 && z < this.fundoQuadra(q, x) ? q : null;
   }
   calcadao(x, z) { const s = inland(x, z); return s > 61 && s < RECUO - 8.6 && Math.abs(x) < 940; }
-  ground(x, z) {
-    let y = this.height(x, z);
-    if (this.quadraEm(x, z) || this.calcadao(x, z)) y += 0.15;
+  // Piso construído sobre o terreno. y0 no fundo e y1 na frente (+z local); `lev` = acompanha o terreno a essa altura
+  addPiso(x, z, w, d, ry, y0, y1 = y0, lev) {
+    const o = { x, z, hw: w / 2, hd: d / 2, s: Math.sin(ry), c: Math.cos(ry), y0, y1, lev }, ex = Math.abs(o.c) * o.hw + Math.abs(o.s) * o.hd, ez = Math.abs(o.s) * o.hw + Math.abs(o.c) * o.hd;
+    for (let i = Math.floor((x - ex) / 16); i <= Math.floor((x + ex) / 16); i++) for (let j = Math.floor((z - ez) / 16); j <= Math.floor((z + ez) / 16); j++) { const k = i * 4096 + j; let l = this.pisos.get(k); if (!l) this.pisos.set(k, (l = [])); l.push(o); }
+  }
+  piso(x, z) {
+    const l = this.pisos.get(Math.floor(x / 16) * 4096 + Math.floor(z / 16)); if (!l) return null; let m = null;
+    for (const o of l) { const dx = x - o.x, dz = z - o.z, a = dx * o.c - dz * o.s, b = dx * o.s + dz * o.c; if (Math.abs(a) > o.hw || Math.abs(b) > o.hd) continue; const y = o.lev !== undefined ? this.height(x, z) + o.lev : o.y0 + (o.y1 - o.y0) * (b / o.hd + 1) / 2; m = y; } // o último construído vale: a rampa recorta o lote
+    return m;
+  }
+  // Chão sem o degrau da calçada: é o que define subida, descida e salto dos carros
+  liso(x, z) {
+    let y = this.piso(x, z) ?? this.height(x, z);
     for (const r of this.ramps) {
       const dx = x - r.x, dz = z - r.z, f = dx * r.sin + dz * r.cos, s = dx * r.cos - dz * r.sin;
       if (Math.abs(s) < r.w / 2 && f > -r.l / 2 && f < r.l / 2) y = Math.max(y, r.y + ((f + r.l / 2) / r.l) * r.h);
     }
     return y;
   }
+  // Altura da calçada sobre a rua: a guia é chanfrada, sobe em 30 cm
+  guia(x, z) {
+    if (this.piso(x, z) !== null) return 0;
+    const q = this.quadraEm(x, z); if (q) return 0.15 * Math.min(1, Math.min(x - q.x0, q.x1 - x, z - q.z0, this.fundoQuadra(q, x) - z) / 0.3);
+    if (Math.abs(x) < 940) { const s = inland(x, z); if (s > 61 && s < RECUO - 8.6) return 0.15 * Math.min(1, Math.min(s - 61, RECUO - 8.6 - s) / 0.3); }
+    return 0;
+  }
+  ground(x, z) { return this.liso(x, z) + this.guia(x, z); }
+  // Aplaina o terreno para um lote, sem mexer nas ruas
+  nivelar(x, z, W, D, ry, y, borda = 9) {
+    const s = Math.sin(ry), c = Math.cos(ry), R = Math.hypot(W, D) / 2 + borda, M = N + 1;
+    for (let j = Math.max(0, Math.floor((z - R + HALF) / STEP)); j <= Math.min(N, Math.ceil((z + R + HALF) / STEP)); j++) for (let i = Math.max(0, Math.floor((x - R + HALF) / STEP)); i <= Math.min(N, Math.ceil((x + R + HALF) / STEP)); i++) {
+      const k = j * M + i, dx = i * STEP - HALF - x, dz = j * STEP - HALF - z, a = Math.max(0, Math.abs(dx * c - dz * s) - W / 2 - 2), b = Math.max(0, Math.abs(dx * s + dz * c) - D / 2 - 2), d = Math.hypot(a, b);
+      this.H[k] = lerp(this.H[k], y, (1 - smoothstep(0, borda, d)) * smoothstep(3.8, 7.5, this.D[k]));
+    }
+  }
   surface(x, z) {
-    if (this.roadDist(x, z) < 0.6 || this.quadraEm(x, z) || this.calcadao(x, z)) return 'road';
+    if (this.roadDist(x, z) < 0.6 || this.quadraEm(x, z) || this.calcadao(x, z) || this.piso(x, z) !== null) return 'road';
     return inland(x, z) < 68 ? 'sand' : 'grass';
   }
 
@@ -162,6 +190,24 @@ export class Mapa {
     const i = Math.floor(x / 16), j = Math.floor(z / 16);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.solids.get((i + a) * 4096 + j + b); if (l) yield* l; }
     for (const o of this.soltos) if (Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9) yield o;
+  }
+
+  // Empurra um círculo (pessoa) para fora de paredes, postes e carros. Devolve quanto empurrou
+  livra(p, R, extra = this.moveis) {
+    let total = 0;
+    const um = (o) => {
+      const dx = p.x - o.x, dz = p.z - o.z; let nx, nz, f;
+      if (o.r !== undefined) { const d = Math.hypot(dx, dz); f = o.r + R - d; if (f <= 0 || d < 1e-4) return; nx = dx / d; nz = dz / d; }
+      else {
+        const a = dx * o.c - dz * o.s, b = dx * o.s + dz * o.c, qa = clamp(a, -o.hw, o.hw), qb = clamp(b, -o.hd, o.hd); let la = a - qa, lb = b - qb; const d = Math.hypot(la, lb); if (d >= R) return;
+        if (d > 1e-4) { la /= d; lb /= d; f = R - d; } else { const pa = o.hw - Math.abs(a), pb = o.hd - Math.abs(b); if (pa < pb) { la = Math.sign(a) || 1; lb = 0; f = pa + R; } else { la = 0; lb = Math.sign(b) || 1; f = pb + R; } }
+        nx = la * o.c + lb * o.s; nz = -la * o.s + lb * o.c;
+      }
+      p.x += nx * f; p.z += nz * f; total += f;
+    };
+    for (const o of this.near(p.x, p.z)) um(o);
+    if (extra) for (const o of extra) if (Math.abs(o.x - p.x) < 4 && Math.abs(o.z - p.z) < 4) um(o);
+    return total;
   }
 
   // GPS: caminho mais curto pelas ruas

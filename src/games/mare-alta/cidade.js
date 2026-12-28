@@ -33,6 +33,18 @@ export function construir(w) {
     if (h > 5) remendo(x - h, x + h, BRZ + 9.8, BRZ + 15, T.asfalto);
   }
 
+  // Rampa de cimento na guia, em toda entrada de carro. (x, z) = ponto da guia; ry aponta para a rua
+  const rampaGuia = (x, z, ry, W = 3.5) => {
+    const s = Math.sin(ry), c = Math.cos(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c], alt = ([px, pz], l) => [px - x, w.height(px, pz) + l, pz - z], A = P(-W / 2, -0.04), B = P(W / 2, -0.04), C = P(W / 2 + 0.3, 0.62), E = P(-W / 2 - 0.3, 0.62), A2 = P(-W / 2 - 0.3, -0.04), B2 = P(W / 2 + 0.3, -0.04), m = [T.calcada, 1, 5, 0];
+    o.base(x, 0, z); o.face([alt(E, 0.04), alt(C, 0.04), alt(B, 0.156), alt(A, 0.156)], [[0, 0], [W, 0], [W, 0.7], [0, 0.7]], '#a9a398', m); o.face([alt(E, 0.04), alt(A, 0.156), alt(A2, 0.04)], [[0, 0], [0.3, 0.7], [0, 0.7]], '#97918a', m); o.face([alt(C, 0.04), alt(B2, 0.04), alt(B, 0.156)], [[0, 0], [0.3, 0.7], [0, 0.7]], '#97918a', m);
+  };
+  // Faixa inclinada entre dois pontos do lote atual (coordenadas locais): entrada de garagem
+  const entrada = (gx, z0, y0, z1, y1, W, cor = '#a8a196') => {
+    const X = W / 2; o.face([[gx - X, y1, z1], [gx + X, y1, z1], [gx + X, y0, z0], [gx - X, y0, z0]], [[0, 0], [W, 0], [W, z1 - z0], [0, z1 - z0]], cor, [T.calcada, 1, 1.2, 0]);
+    for (const s of [-1, 1]) { const q = [[gx + s * X, Math.min(y0, y1) - 0.8, z0], [gx + s * X, Math.min(y0, y1) - 0.8, z1], [gx + s * X, y1, z1], [gx + s * X, y0, z0]]; if (s > 0) q.reverse(); o.face(q, [[0, 0], [1, 0], [1, 1], [0, 1]], '#8f897e', [T.parede, 1, z1 - z0, 9]); }
+    const [px, pz] = o.mundo(gx, (z0 + z1) / 2); w.addPiso(px, pz, W, z1 - z0, o.ry, o.b[1] + y0, o.b[1] + y1);
+  };
+
   // ══ Quadras: calçada com meio-fio ══
   const chao = (x0, x1, z0, z1, lev, t, cor, piso = 1, saia = 0) => { // superfície que acompanha o terreno; z1 pode ser função de x
     const cx = (x0 + x1) / 2, f = typeof z1 === 'function' ? z1 : () => z1, g = typeof z0 === 'function' ? z0 : () => z0, cz = g(cx) + 1, nx = Math.max(1, Math.ceil((x1 - x0) / 8)), mt = t === T.liso ? [0, 0.9, 0, 0] : [t, 1, piso, 0]; o.base(cx, 0, cz);
@@ -41,6 +53,7 @@ export function construir(w) {
       if (saia) for (const [zf, s] of [[f, 1], [g, -1]]) { const q = [[a, zf(a)], [b, zf(b)]]; if (s < 0) q.reverse(); o.face([[q[0][0] - cx, y(...q[0]) - saia, q[0][1] - cz], [q[1][0] - cx, y(...q[1]) - saia, q[1][1] - cz], [q[1][0] - cx, y(...q[1]), q[1][1] - cz], [q[0][0] - cx, y(...q[0]), q[0][1] - cz]], [[0, 0], [1, 0], [1, 1], [0, 1]], '#b9b5ab', [0, 0.9, 0, 0]); } }
     if (saia) for (const [x, s] of [[x0, -1], [x1, 1]]) { const za = g(x), zb = f(x), n = Math.ceil((zb - za) / 14); for (let j = 0; j < n; j++) { const q = [lerp(za, zb, j / n), lerp(za, zb, (j + 1) / n)]; if (s > 0) q.reverse(); o.face([[x - cx, y(x, q[0]) - saia, q[0] - cz], [x - cx, y(x, q[1]) - saia, q[1] - cz], [x - cx, y(x, q[1]), q[1] - cz], [x - cx, y(x, q[0]), q[0] - cz]], [[0, 0], [1, 0], [1, 1], [0, 1]], '#b9b5ab', [0, 0.9, 0, 0]); } }
   };
+  const patioChao = (x0, x1, z0, z1, lev, ...m) => { chao(x0, x1, z0, z1, lev, ...m); w.addPiso((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, 0, 0, lev); };
   const MIOLO = { '6,0': 0, '7,0': 0, '4,0': 0, '2,1': 0 };
   for (const q of w.quadras) {
     const f = (x) => w.fundoQuadra(q, x), id = `${q.i},${q.j}`, b = q.j >= 4 ? 5.2 : 3, C = [T.calcada, '#a39d92', 1.1];
@@ -92,13 +105,24 @@ export function construir(w) {
     o.caixa(0, topo, -D * 0.12, W * 0.34, 3.1, D * 0.42, { cor: acento, lado: T.parede, cima: T.calcada }); o.tubo(W * 0.3, topo, -D * 0.2, 0.9, 0.9, 1.5, { cor: '#2f6fae', n: 12, r: 0.5 }); o.tubo(W * 0.06, topo + 3.1, -D * 0.1, 0.05, 0.02, 4.5, { cor: '#c23a2a' });
     return y;
   }
-  const muro = (x0, z0, x1, z1, h, cor) => { const L = Math.hypot(x1 - x0, z1 - z0); o.caixa((x0 + x1) / 2, 0, (z0 + z1) / 2, L, h, 0.18, { cor, lado: T.parede, ry: Math.atan2(-(z1 - z0), x1 - x0) }); o.caixa((x0 + x1) / 2, h, (z0 + z1) / 2, L + 0.06, 0.07, 0.28, { cor: '#cfc7b8', ry: Math.atan2(-(z1 - z0), x1 - x0) }); };
+  const muro = (x0, z0, x1, z1, h, cor) => { const L = Math.hypot(x1 - x0, z1 - z0); o.caixa((x0 + x1) / 2, -0.6, (z0 + z1) / 2, L, h + 0.6, 0.18, { cor, lado: T.parede, ry: Math.atan2(-(z1 - z0), x1 - x0) }); o.caixa((x0 + x1) / 2, h, (z0 + z1) / 2, L + 0.06, 0.07, 0.28, { cor: '#cfc7b8', ry: Math.atan2(-(z1 - z0), x1 - x0) }); };
   const solidoLocal = (lx, lz, W, D, ry) => { const [x, z] = o.mundo(lx, lz); w.addBox(x, z, W, D, ry); };
+  // Do portão até a rua: na cidade é a rampa da guia; na encosta, uma entrada de cimento até o asfalto
+  const descida = (gx, zf, rua) => {
+    const s = o.b[3], c = o.b[4], y = o.b[1]; let d = 0.2, p = o.mundo(gx, zf + d);
+    if (rua === undefined) { while (d < 9 && w.quadraEm(...p)) p = o.mundo(gx, zf + (d += 0.1)); if (d < 9) { const [bx, by, bz] = o.b, ry = o.ry; rampaGuia(...p, Math.atan2(s, c)); o.base(bx, by, bz, ry); } return; }
+    while (d < 26 && w.roadDist(...p) > -0.6) p = o.mundo(gx, zf + (d += 0.4)); if (d < 26) { const y0 = Math.max(0.055, w.height(...o.mundo(gx, zf + 0.2)) - y + 0.05); entrada(gx, zf + 0.15, y0, zf + d, w.height(...p) - y + 0.085, 4.2); }
+  };
+  // Altura do lote de encosta: a da rua em frente ao portão
+  const nivelRua = (x, z, ry, gx, P, y) => { const s = Math.sin(ry), c = Math.cos(ry); for (let d = P / 2; d < P / 2 + 26; d += 0.5) { const q = [x + gx * c + d * s, z - gx * s + d * c]; if (w.roadDist(...q) < -1) return w.height(...q) + 0.12; } return y; };
   // Casa num lote de L x P metros. A frente do lote fica em +z local
-  function casa(x, z, ry, L, P, { andares = R() < 0.45 ? 2 : 1, cor = pick(R() < 0.6 ? PASTEL : VIVAS), aberta = false, muroH = R() < 0.75 ? 2 : 0.95, venda } = {}) {
-    const y = Math.min(ch(x - 5, z), ch(x + 5, z), ch(x, z - 6), ch(x, z + 6)), sd = R() * 90; o.base(x, y, z, ry);
+  function casa(x, z, ry, L, P, { andares = R() < 0.45 ? 2 : 1, cor = pick(R() < 0.6 ? PASTEL : VIVAS), aberta = false, muroH = R() < 0.75 ? 2 : 0.95, venda, rua } = {}) {
+    const s0 = Math.sin(ry), c0 = Math.cos(ry), canto = (a, b) => ch(x + a * c0 + b * s0, z - a * s0 + b * c0); if (rua !== undefined) w.nivelar(x, z, L, P, ry, (rua = nivelRua(x, z, ry, L / 2 - 2.1, P, rua)));
+    const alto = Math.max(canto(-L / 2, -P / 2), canto(L / 2, -P / 2), canto(-L / 2, P / 2), canto(L / 2, P / 2), canto(0, 0)), y = rua !== undefined ? Math.max(rua, alto - 0.7) : alto - 0.02, sd = R() * 90; o.base(x, y, z, ry);
     const W = L - (L > 13 ? 4.6 : 3.6), D = Math.min(P * 0.52, 11), cx = -(L - W) / 2 + 0.5, cz = -P / 2 + D / 2 + 1.6, h = andares * 3, f = cz + D / 2, borda = P / 2 - 0.15, mc = R() < 0.5 ? cor : '#ded6c8', gx = L / 2 - 2.1;
-    o.caixa(0, -0.5, 0, L, 0.53, P, { cor: '#8b9a5a', cima: T.grama, corCima: '#5f7a34', lado: T.parede }); o.caixa(gx, 0.03, f / 2 + borda / 2 - 1, 3.7, 0.025, borda - f + 2, { cor: '#a8a196', cima: T.calcada });
+    const yr = canto(gx, P / 2 + 0.2) - y + 0.012, zr = Math.max(f + 1, borda - 4.5); // o portão fica na altura da calçada
+    o.caixa(0, -1.2, 0, L, 1.23, P, { cor: '#8b9a5a', cima: T.grama, corCima: '#5f7a34', lado: T.parede, faces: 'fbde' }); { const X = gx - 1.85, G = (a, b, u, v) => o.face([[a, 0.03, v], [b, 0.03, v], [b, 0.03, u], [a, 0.03, u]], [[a, v], [b, v], [b, u], [a, u]], '#5f7a34', [T.grama, 1, 0, 0]); G(-L / 2, X, -P / 2, P / 2); G(X, L / 2, -P / 2, zr); G(gx + 1.85, L / 2, zr, P / 2); }
+    o.caixa(gx, 0.03, f / 2 - 3 + zr / 2, 3.7, 0.025, zr - f + 6, { cor: '#a8a196', cima: T.calcada }); w.addPiso(...o.mundo(0, 0), L, P, ry, y + 0.05); entrada(gx, zr, 0.055, P / 2 + 0.2, yr, 3.7);
     if (venda !== 'x') planta(...o.mundo(cx, cz), W, D, ry);
     o.caixa(cx, 0, cz, W, h, D, { cor, lado: T.casa, seed: sd }); o.caixa(cx, 0, cz, W + 0.12, 0.35, D + 0.12, { cor: '#7d7468', lado: T.parede });
     const tc = pick(['#a5583c', '#b0674a', '#8c4a35', '#a86a50']), oit = R() < 0.35; o.telhado(cx, h, cz, W, D, 1.9 + D * 0.08, { cor: tc, oitao: oit, parede: cor });
@@ -108,17 +132,17 @@ export function construir(w) {
     // Garagem coberta ao lado e muro com portões
     o.caixa(gx, 2.55, f - 2.6, 3.7, 0.16, 6.4, { cor: '#ddd6c9', fundo: true }); o.tubo(gx + 1.7, 0, f + 0.4, 0.09, 0.09, 2.55, { cor: '#ddd6c9' });
     const pg = gx - 1.75, pg2 = gx + 1.75; muro(-L / 2, borda, pg - 1.15, borda, muroH, mc); solidoLocal((-L / 2 + pg - 1.15) / 2, borda, pg - 1.15 + L / 2, 0.3, ry);
-    if (!aberta) { o.caixa(gx, 0, borda, 3.4, Math.max(1.5, muroH), 0.07, { cor: pick(['#2f3436', '#6e3f24', '#e2ded4', '#3f5b50']), lado: T.portao, seed: 1 }); solidoLocal(gx, borda, 3.4, 0.3, ry); }
-    o.caixa(pg - 0.6, 0, borda, 0.95, Math.max(1.4, muroH), 0.06, { cor: '#3a3f41', lado: T.portao, seed: 1 }); for (const q of [pg, pg - 1.12, pg2]) o.caixa(q, 0, borda, 0.26, Math.max(1.6, muroH + 0.12), 0.26, { cor: mc, lado: T.parede });
+    if (!aberta) { o.caixa(gx, yr + 0.02, borda, 3.4, Math.max(1.5, muroH) - yr, 0.07, { cor: pick(['#2f3436', '#6e3f24', '#e2ded4', '#3f5b50']), lado: T.portao, seed: 1 }); solidoLocal(gx, borda, 3.4, 0.3, ry); }
+    o.caixa(pg - 0.6, -0.3, borda, 0.95, Math.max(1.4, muroH) + 0.3, 0.06, { cor: '#3a3f41', lado: T.portao, seed: 1 }); for (const q of [pg, pg - 1.12, pg2]) o.caixa(q, -0.6, borda, 0.26, Math.max(1.6, muroH + 0.12) + 0.6, 0.26, { cor: mc, lado: T.parede });
     for (const s of [-1, 1]) { muro(s * (L / 2 - 0.05), -P / 2, s * (L / 2 - 0.05), P / 2, 1.9, mc); solidoLocal(s * (L / 2 - 0.05), 0, 0.25, P, ry); }
     if (R() < 0.5) { o.caixa(cx + W * 0.28, h + 0.2, cz - D * 0.3, 1.5, 1.9, 1.5, { cor: '#d9d2c4', lado: T.parede }); o.tubo(cx + W * 0.28, h + 2.1, cz - D * 0.3, 0.62, 0.72, 0.85, { cor: '#2f73b5', n: 12, r: 0.45 }); }
     for (let i = 0; i < 3; i++) { const [mx, mz] = o.mundo(-L / 2 + 1 + R() * (L - 6), borda - 0.9); w.canteiros.push([mx, mz, 'moita']); }
     if (R() < 0.4 && P - D > 9) { const [mx, mz] = o.mundo(-L / 2 + 2.2, f + 4.2); w.canteiros.push([mx, mz, R() < 0.5 ? 'coco' : 'arvore']); }
-    const v = o.mundo(gx, f + 2.2), pt = o.mundo(cx, f + 1.4), ru = o.mundo(gx, borda + 3); return { vaga: { x: v[0], z: v[1], h: ry }, porta: { x: pt[0], z: pt[1] }, rua: { x: ru[0], z: ru[1], h: ry }, y };
+    descida(gx, P / 2, rua); const v = o.mundo(gx, Math.min(f + 2.2, zr - 2.4)), pt = o.mundo(cx, f + 1.4), ru = o.mundo(gx, borda + 3); return { vaga: { x: v[0], z: v[1], h: ry }, porta: { x: pt[0], z: pt[1] }, rua: { x: ru[0], z: ru[1], h: ry }, y };
   }
-  function moderna(x, z, ry, L, P, { grande = false, cor = '#f0ede6' } = {}) {
-    const y = Math.min(ch(x - 6, z), ch(x + 6, z), ch(x, z - 6), ch(x, z + 6)), sd = R() * 40, W = L * (grande ? 0.62 : 0.6), D = P * 0.38, cz = -P / 2 + D / 2 + 2, f = cz + D / 2, cx = -L * 0.12, gx = L / 2 - 4; o.base(x, y, z, ry);
-    o.caixa(0, -4, 0, L, 4.05, P, { cor: '#b7ae9e', cima: T.grama, corCima: '#5b7a30', lado: T.parede }); planta(...o.mundo(cx, cz), W, D, ry);
+  function moderna(x, z, ry, L, P, { grande = false, cor = '#f0ede6', rua } = {}) {
+    if (rua !== undefined) w.nivelar(x, z, L, P, ry, (rua = nivelRua(x, z, ry, L / 2 - 4, P, rua))); const s0 = Math.sin(ry), c0 = Math.cos(ry), y = Math.max(rua ?? -99, (rua === undefined ? 0 : -0.7) + Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => ch(x + (a * L * c0 + b * P * s0) / 2, z + (-a * L * s0 + b * P * c0) / 2)))), sd = R() * 40, W = L * (grande ? 0.62 : 0.6), D = P * 0.38, cz = -P / 2 + D / 2 + 2, f = cz + D / 2, cx = -L * 0.12, gx = L / 2 - 4; o.base(x, y, z, ry);
+    o.caixa(0, -4, 0, L, 4.05, P, { cor: '#b7ae9e', cima: T.grama, corCima: '#5b7a30', lado: T.parede }); planta(...o.mundo(cx, cz), W, D, ry); w.addPiso(...o.mundo(0, 0), L, P, ry, y + 0.07); descida(gx, P / 2 - 0.2, rua);
     o.caixa(cx, 0.05, cz, W, 3.3, D, { cor: '#8a6a48', lado: T.madeira, frente: T.vidro, seed: sd }); o.caixa(cx + W * 0.08, 3.35, cz + 0.6, W * 0.86, 3.2, D + 0.8, { cor, lado: T.parede, frente: T.vidro, seed: sd + 3, cima: T.calcada, corCima: '#b7b1a5' });
     o.caixa(cx + W * 0.08, 3.2, cz + 1.5, W * 0.98, 0.3, D + 3.4, { cor, fundo: true }); o.caixa(cx + W * 0.08, 6.5, cz + 1.2, W * 0.94, 0.34, D + 2.6, { cor, fundo: true, cima: T.calcada, corCima: '#a9a396' }); o.caixa(cx + W * 0.08, 3.5, f + 2.95, W * 0.94, 0.95, 0.04, { cor: '#53726f', r: 0.07, m: 0.35 });
     for (const s of [-1, 1]) o.caixa(cx + W * 0.08 + s * W * 0.47, 0.05, f + 2.8, 0.35, 3.2, 0.35, { cor });
@@ -152,6 +176,7 @@ export function construir(w) {
   const lotes = (q, fazer) => { // duas fileiras de lotes, uma para cada rua
     const W = q.x1 - q.x0, zs = q.z0 + 2.6, ze = w.fundoQuadra(q, (q.x0 + q.x1) / 2) - 2.6, P = (ze - zs) / 2 - 0.4; for (const s of [-1, 1]) { let x = q.x0 + 2.6; const fim = q.x1 - 2.6; while (fim - x > 11) { let l = 12.5 + R() * 4; if (fim - x - l < 11.5) l = Math.min(20, fim - x); fazer(x + l / 2, s < 0 ? zs + P / 2 : ze - P / 2, s < 0 ? Math.PI : 0, l, P, q); x += l + 0.25; } }
   };
+  const s0k = (q, x, ry) => (ry ? q.z0 : w.fundoQuadra(q, x)); // guia da frente do lote
   const venda = { '8,2': ['vila', 0], '1,3': ['sobrado', 0], '3,3': ['kitnet', 1] };
   for (const q of w.quadras) {
     const { i, j } = q, cx = (q.x0 + q.x1) / 2, ze = w.fundoQuadra(q, cx), cz = (q.z0 + ze) / 2, W = q.x1 - q.x0, id = `${i},${j}`, avE = RX[i + 1] === 188 || RX[i + 1] === -188, avD = RX[i] === 188 || RX[i] === -188;
@@ -164,7 +189,7 @@ export function construir(w) {
     if (id === '4,0' || id === '2,1') { galpao(cx, cz, W - 8, ze - q.z0 - 10, id === '2,1' ? 'MERCADINHO MARÉ' : 'AUTO CENTER'); continue; }
     if (j === 5) { // de frente para o mar
       const alt = 8 + Math.floor(R() * 9), D = Math.min(18, ze - q.z0 - 26);
-      if (id === '6,5') { const y = predio(cx, orlaZ(cx) - 8.6 - 14, 0, 26, 17, 17, { terreo: 'hall', guarda: 'vidro', cor: '#f1efe9', acento: '#2f6f6a' }); L.casas.cobertura = { porta: { x: cx, z: orlaZ(cx) - 8.6 - 2.4 }, vaga: { x: cx - 8.3, z: orlaZ(cx) - 8.6 - 2.9, h: Math.PI / 2 }, rua: { x: cx - 8, z: orlaZ(cx) - 4, h: Math.PI / 2 }, y }; for (const s of [-1, 0, 1]) predio(cx + s * 27, q.z0 + 12, Math.PI, 23, 14, 5 + s); patio(q, q.z0 + 21, orlaZ(cx) - 34); for (const s of [-1, 1]) loja(cx + s * 27, orlaZ(cx + s * 27) - 8.6 - 11, 0, 24, 16, 2); continue; }
+      if (id === '6,5') { const y = predio(cx, orlaZ(cx) - 8.6 - 14, 0, 26, 17, 17, { terreo: 'hall', guarda: 'vidro', cor: '#f1efe9', acento: '#2f6f6a' }); rampaGuia(cx - 8, orlaZ(cx) - 8.6, 0, 8); L.casas.cobertura = { porta: { x: cx, z: orlaZ(cx) - 8.6 - 2.4 }, vaga: { x: cx - 8.3, z: orlaZ(cx) - 8.6 - 2.9, h: Math.PI / 2 }, rua: { x: cx - 8, z: orlaZ(cx) - 4, h: Math.PI / 2 }, y }; for (const s of [-1, 0, 1]) predio(cx + s * 27, q.z0 + 12, Math.PI, 23, 14, 5 + s); patio(q, q.z0 + 21, orlaZ(cx) - 34); for (const s of [-1, 1]) loja(cx + s * 27, orlaZ(cx + s * 27) - 8.6 - 11, 0, 24, 16, 2); continue; }
       patio(q, q.z0 + 19, orlaZ(cx) - 8.6 - D - 7);
       for (const s of [-1, 1]) { const x = cx + s * W * 0.255, zf = orlaZ(x) - 8.6; predio(x, zf - D / 2 - 5, 0, W * 0.4, D, alt + Math.floor((R() - 0.5) * 6), { terreo: R() < 0.6 ? 'loja' : 'hall', nome: R() < 0.3 ? 'POUSADA FAROL' : undefined }); if (zf - D - 10 - q.z0 > 14) predio(x, q.z0 + 9.5, Math.PI, W * 0.38, 12, 3 + Math.floor(R() * 4)); }
       continue;
@@ -173,7 +198,7 @@ export function construir(w) {
     const lado = avE ? 1 : avD ? -1 : 0; // comércio de frente para a avenida
     if (lado) { const n = 5, l = (ze - q.z0 - 6) / n; for (let k = 0; k < n; k++) loja(lado > 0 ? q.x1 - 9.6 : q.x0 + 9.6, q.z0 + 3 + l * (k + 0.5), lado > 0 ? Math.PI / 2 : -Math.PI / 2, l - 0.3, 13); }
     const q2 = id === '5,1' ? { ...q, x1: q.x0 } : lado ? { ...q, x0: lado < 0 ? q.x0 + 17 : q.x0, x1: lado > 0 ? q.x1 - 17 : q.x1 } : q; let n = 0; const alvo = venda[id];
-    lotes(q2, (x, z, ry, l, P) => { const k = n++; if (alvo && k === 5 - (alvo[0] === 'kitnet' ? 2 : 0)) { if (alvo[0] === 'kitnet') { const y = predio(x, z + 2, ry, Math.min(l - 1, 15), 13, 4, { terreo: 'loja', guarda: 'grade', cor: '#e8ddc7', acento: '#d9713f' }), s = Math.sin(ry), c = Math.cos(ry); L.casas.kitnet = { porta: { x: x + s * (P / 2 + 0.6), z: z + c * (P / 2 + 0.6) }, vaga: { x: x - 4, z: z + c * (P / 2 + 5.4), h: Math.PI / 2 }, rua: { x, z: z + c * (P / 2 + 7), h: Math.PI / 2 }, y }; } else L.casas[alvo[0]] = casa(x, z, ry, l, P, { andares: alvo[0] === 'sobrado' ? 2 : 1, aberta: true, cor: alvo[0] === 'sobrado' ? '#e9b98f' : '#b9d3c4', muroH: 1.1 }); return; } const u = R(); if (u < 0.07 && j > 1) predio(x, z, ry, Math.min(l - 1.5, 16), P * 0.5, 3 + Math.floor(R() * 2)); else casa(x, z, ry, l, P, { aberta: R() < 0.22 }); });
+    lotes(q2, (x, z, ry, l, P) => { const k = n++; if (alvo && k === 5 - (alvo[0] === 'kitnet' ? 2 : 0)) { if (alvo[0] === 'kitnet') { const y = predio(x, z + 2, ry, Math.min(l - 1, 15), 13, 4, { terreo: 'loja', guarda: 'grade', cor: '#e8ddc7', acento: '#d9713f' }), s = Math.sin(ry), c = Math.cos(ry); rampaGuia(x, s0k(q, x, ry), ry, 9); L.casas.kitnet = { porta: { x: x + s * (P / 2 + 0.6), z: z + c * (P / 2 + 0.6) }, vaga: { x: x - 4, z: z + c * (P / 2 + 5.4), h: Math.PI / 2 }, rua: { x, z: z + c * (P / 2 + 7), h: Math.PI / 2 }, y }; } else L.casas[alvo[0]] = casa(x, z, ry, l, P, { andares: alvo[0] === 'sobrado' ? 2 : 1, aberta: true, cor: alvo[0] === 'sobrado' ? '#e9b98f' : '#b9d3c4', muroH: 1.1 }); return; } const u = R(); if (u < 0.07 && j > 1) predio(x, z, ry, Math.min(l - 1.5, 16), P * 0.5, 3 + Math.floor(R() * 2)); else casa(x, z, ry, l, P, { aberta: R() < 0.22 }); });
   }
 
   // Pátio de condomínio: piscina, vagas cobertas, jardim e muros entre os prédios
@@ -209,6 +234,7 @@ export function construir(w) {
 
   // ── Oficina: galpão aberto de frente para a avenida ──
   function oficina(q) {
+    rampaGuia(q.x1, (q.z0 + q.z1) / 2, Math.PI / 2, 26);
     const cz = (q.z0 + q.z1) / 2, W = 34, D = 22, x = q.x1 - 14 - D / 2, z = cz, ry = Math.PI / 2, y = ch(x, z);
     chao(q.x0 + 4, q.x1 - 0.5, q.z0 + 5, q.z1 - 5, 0.165, T.calcada, '#77736b', 4); o.base(x, y, z, ry); plantas.push({ x, z, w: W, d: D, ry });
     const esc = '#c9ccca', cla = '#e9e5db'; o.caixa(0, 0, -D / 2, W, 6.4, 0.35, { cor: esc, lado: T.parede }); solidoLocal(0, -D / 2, W, 0.6, ry);
@@ -222,6 +248,7 @@ export function construir(w) {
     const c = o.mundo(0, 0.5), e = o.mundo(0, D / 2 + 9), sai = o.mundo(0, D / 2 + 13); L.oficina = { x: c[0], z: c[1], h: ry, entrada: { x: e[0], z: e[1] }, saida: { x: sai[0] + 2, z: sai[1], h: ry }, y };
   }
   function posto(q) {
+    rampaGuia(q.x0, q.z0 + 32, -Math.PI / 2, 12); rampaGuia(q.x0 + 22, q.z0, Math.PI, 10); rampaGuia(q.x0 + 44, q.z0, Math.PI, 10);
     const x = q.x0 + 30, z = q.z0 + 32, y = ch(x, z); chao(q.x0 + 0.5, q.x0 + 62, q.z0 + 2, q.z0 + 62, 0.165, T.calcada, '#9a968e', 3); o.base(x, y, z, 0); plantas.push({ x, z, w: 26, d: 16, ry: 0 });
     o.caixa(0, 5.2, 0, 26, 1.1, 16, { cor: '#f2efe8', fundo: true }); o.caixa(0, 5.35, 0, 26.2, 0.45, 16.2, { cor: '#1f7f74', e: 0.15 }); for (const s of [-1, 1]) for (const t of [-1, 1]) { o.caixa(s * 8, 0, t * 4, 0.6, 5.2, 0.6, { cor: '#e8e4da' }); solidoLocal(s * 8, t * 4, 0.9, 3.4, 0); o.caixa(s * 8, 0.02, t * 4, 1.4, 0.18, 4.6, { cor: '#c9c4b8' }); o.caixa(s * 8, 0.2, t * 4 + 1.3, 0.75, 1.75, 0.5, { cor: '#1f7f74', r: 0.35 }); o.caixa(s * 8, 1.15, t * 4 + 1.3, 0.8, 0.5, 0.52, { cor: '#12181a', r: 0.15, e: 0.1 }); o.caixa(s * 5, 5.14, t * 4, 1.4, 0.06, 1.4, { cor: '#fff6e4', e: 6, fundo: true, faces: 'f' }); }
     o.letreiro(0, 5.42, 8.14, 6.4, 0.66, 'POSTO MARÉ', 0.8); loja(q.x0 + 30, q.z0 + 62, Math.PI, 20, 9, 1, 'PADARIA PÃO QUENTE'); o.base(q.x0 + 4, ch(q.x0 + 4, q.z0 + 5), q.z0 + 5, -0.6); o.caixa(0, 0, 0, 2.2, 6.4, 0.4, { cor: '#1f7f74' }); o.letreiro(0, 5, 0.21, 2.1, 0.6, 'POSTO MARÉ', 0.8); w.addSolid(q.x0 + 4, q.z0 + 5, 0.9); L.posto = { x, z };
@@ -233,12 +260,12 @@ export function construir(w) {
     for (const s of [-1, 1]) { o.caixa(s * 5.1, 0, 10.8, 2.9, 12.2, 2.9, { cor: c, lado: T.parede }); for (const h of [4.4, 9.4, 12.2]) o.caixa(s * 5.1, h, 10.8, 3.2, 0.28, 3.2, { cor: f }); o.caixa(s * 5.1, 9.9, 12.24, 1.1, 1.9, 0.06, { cor: '#1c1a17' }); o.caixa(s * 5.1, 5.4, 12.24, 0.9, 2, 0.06, { cor: '#234a63', r: 0.15 }); o.tubo(s * 5.1, 12.45, 10.8, 1.75, 0.05, 3, { cor: '#8d7a5a', n: 8 }); o.tubo(s * 5.1, 15.4, 10.8, 0.04, 0.04, 1.2, { cor: '#d8b04a', m: 0.7 }); o.caixa(s * 5.1, 16.1, 10.8, 0.5, 0.07, 0.07, { cor: '#d8b04a', m: 0.7 }); for (let i = 0; i < 4; i++) o.caixa(s * 5.52, 2.6, -7 + i * 4.4, 0.08, 3, 1.1, { cor: '#234a63', r: 0.15 }); }
     o.caixa(0, 0, 11.08, 2.6, 4, 0.12, { cor: '#4a2f1c', lado: T.madeira }); o.caixa(0, 6, 11.08, 2, 2, 0.1, { cor: '#8a3a2a', r: 0.2 }); for (let i = 0; i < 4; i++) o.caixa(0, 0, 12.6 + (3 - i) * 0.35, 8, 0.15 * (i + 1), 0.7 * (4 - i) * 0 + 0.36, { cor: '#c9c1b0' }); }
   // ── Faixa entre a BR e o bairro: concessionária, galpões e estacionamentos ──
-  { const x = -62, z = 14, ry = Math.PI, W = 46, D = 22, y = ch(x, z) + 0.02; for (const [a, b, c, d] of [[x - 40, x + 40, -34, 40]]) chao(a, b, c, d, 0.1, T.calcada, '#827e76', 5); o.base(x, y, z, ry); planta(x, z, W, D, ry);
+  { const x = -62, z = 14, ry = Math.PI, W = 46, D = 22, y = ch(x, z) + 0.02; for (const [a, b, c, d] of [[x - 40, x + 40, -34, 40]]) patioChao(a, b, c, d, 0.1, T.calcada, '#827e76', 5); o.base(x, y, z, ry); planta(x, z, W, D, ry);
     o.caixa(0, 0, 0, W, 6.2, D, { cor: '#e9e6de', lado: T.parede, frente: T.vidro, seed: 3, cima: T.zinco, corCima: '#8b8f90' }); for (const s of [-1, 1]) o.caixa(s * (W / 2 + 0.02), 0, 5.4, 0.1, 6, 10, { cor: '#fff', lado: T.vidro, seed: 5 }); o.caixa(0, 6.1, 1.4, W + 2.4, 1.7, D + 4, { cor: '#1b1f22', fundo: true, r: 0.4 }); o.letreiro(0, 6.25, D / 2 + 3.42, 21, 1.4, 'AUTO CENTER', 1); for (let i = -2; i <= 2; i++) o.caixa(i * 10.8, 0, D / 2 + 2.9, 0.5, 6.1, 0.5, { cor: '#1b1f22' });
     for (let i = 0; i < 12; i++) for (const t of [-1]) o.caixa(-33 + i * 6, 0.11, 32 * -t - 4, 0.12, 0.015, 5.4, { cor: '#e6e6e0', faces: 't' }); for (const s of [-1, 1]) { o.tubo(s * 35, 0, 40, 0.09, 0.07, 9, { cor: '#c9cdd0', m: 0.5 }); for (const [c, k] of [['#2f9e4f', 0], ['#e7c12a', 1.2]]) { o.face([[s * 35, 7.6 - k, 40], [s * 35 + 2, 7.6 - k, 40.4], [s * 35 + 2, 8.7 - k, 40.4], [s * 35, 8.8 - k, 40]], [[0, 0], [1, 0], [1, 1], [0, 1]], c, [0, 0.9, 0, 0]); o.face([[s * 35 + 2, 7.6 - k, 40.4], [s * 35, 7.6 - k, 40], [s * 35, 8.8 - k, 40], [s * 35 + 2, 8.7 - k, 40.4]], [[0, 0], [1, 0], [1, 1], [0, 1]], c, [0, 0.9, 0, 0]); } }
     const e = o.mundo(0, D / 2 + 9), v = o.mundo(-14, D / 2 + 13); L.concessionaria = { x: e[0], z: e[1], vaga: { x: v[0], z: v[1], h: Math.PI / 2 }, frente: o.mundo(0, D / 2 + 4) }; }
   for (const [x, n, W, D, z] of [[70, 'MERCADINHO MARÉ', 52, 30, 14], [138, 'PEIXARIA', 24, 22, 10], [262, 'GGAMES RACING', 58, 34, 12], [345, 'BIKE & CIA', 30, 24, 10], [430, 'PET SHOP', 36, 26, 12], [-262, 'SURF SHOP', 40, 26, 10], [-335, 'PAPELARIA', 26, 22, 10], [-420, 'IMOBILIÁRIA', 44, 30, 14]]) {
-    const y = ch(x, z), c = pick(['#d2ccbf', '#a9aeac', '#b9a888', '#7f8d92', '#c2b7a5']); chao(x - W / 2 - 5, x + W / 2 + 5, -36, z + D / 2 + 4, 0.09, T.calcada, '#7d7971', 4); o.base(x, y, z, Math.PI); planta(x, z, W, D, Math.PI); o.caixa(0, 0, 0, W, 7.4, D, { cor: c, lado: T.zinco, cima: T.zinco, corCima: '#8a8d8b' }); o.caixa(0, 0, D / 2 + 0.05, W * 0.62, 4.3, 0.16, { cor: '#8b8f90', lado: T.loja, seed: x }); for (const s of [-1, 1]) o.caixa(s * W * 0.4, 0, D / 2 + 0.05, W * 0.14, 4.6, 0.14, { cor: '#5c6467', lado: T.portao, seed: 0 }); o.caixa(0, 5, D / 2 + 0.1, W, 2.5, 0.3, { cor: pick(['#b8402c', '#1f6f66', '#2b5478', '#c99a35', '#2b2f31']) }); o.letreiro(0, 5.35, D / 2 + 0.27, Math.min(W * 0.62, 18), 1.7, n, 0.3); for (let i = 0; i < W / 5; i++) o.caixa(-W / 2 + 2 + i * 5, 0.1, D / 2 + 22, 0.12, 0.012, 5, { cor: '#e6e6e0', faces: 't' });
+    const y = ch(x, z), c = pick(['#d2ccbf', '#a9aeac', '#b9a888', '#7f8d92', '#c2b7a5']); patioChao(x - W / 2 - 5, x + W / 2 + 5, -36, z + D / 2 + 4, 0.09, T.calcada, '#7d7971', 4); o.base(x, y, z, Math.PI); planta(x, z, W, D, Math.PI); o.caixa(0, 0, 0, W, 7.4, D, { cor: c, lado: T.zinco, cima: T.zinco, corCima: '#8a8d8b' }); o.caixa(0, 0, D / 2 + 0.05, W * 0.62, 4.3, 0.16, { cor: '#8b8f90', lado: T.loja, seed: x }); for (const s of [-1, 1]) o.caixa(s * W * 0.4, 0, D / 2 + 0.05, W * 0.14, 4.6, 0.14, { cor: '#5c6467', lado: T.portao, seed: 0 }); o.caixa(0, 5, D / 2 + 0.1, W, 2.5, 0.3, { cor: pick(['#b8402c', '#1f6f66', '#2b5478', '#c99a35', '#2b2f31']) }); o.letreiro(0, 5.35, D / 2 + 0.27, Math.min(W * 0.62, 18), 1.7, n, 0.3); for (let i = 0; i < W / 5; i++) o.caixa(-W / 2 + 2 + i * 5, 0.1, D / 2 + 22, 0.12, 0.012, 5, { cor: '#e6e6e0', faces: 't' });
   }
   for (let x = -466; x < 470; x += 9) if (AVENIDAS.every((a) => Math.abs(a - x) > 14)) { if (R() < 0.8) arvoreRua(x, 57 + R() * 4, R() < 0.3 ? 'coco' : 'arvore'); if (R() < 0.25) arvoreRua(x, -42 + R() * 2, 'coco'); }
 
@@ -247,10 +274,10 @@ export function construir(w) {
   const rua = (n) => w.ruas.find((r) => r.nome === n), morro = rua('Ladeira do Morro'), alto = rua('Alameda do Mirante');
   let nM = 0;
   encosta(morro, 9.5, [-1, 1], [12, 21.5, 31, 40], (x, z, ry, p, k) => { if (p.z > 560 || p.z < 60 || w.roadDist(x, z) < 5.4 || inland(x, z) < 130) return; if (nM++ === 58) return; if (R() < 0.1 + k * 0.004) return; const W = 5.8 + R() * 2.4, D = 5.6 + R() * 2; for (const s of w.near(x, z)) if (Math.hypot(s.x - x, s.z - z) < (s.hw ? s.hw + W * 0.55 : W * 0.7)) return; casinha(x, z, ry + (R() - 0.5) * 0.16, W, D, 1 + Math.floor(R() * 2.7)); });
-  { const p = morro.pts[Math.floor(morro.pts.length * 0.42)], q = morro.pts[Math.floor(morro.pts.length * 0.42) + 1], l = Math.hypot(q.x - p.x, q.z - p.z); let me = null; for (const s of [-1, 1]) for (let i = 40; i < morro.pts.length - 60; i += 3) { const a = morro.pts[i], b = morro.pts[i + 1], m = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / m) * s, nz = (-(b.x - a.x) / m) * s, x = a.x + nx * 17.5, z = a.z + nz * 17.5; if (w.roadDist(x, z) < 9) continue; const livre = [...w.near(x, z)].every((o2) => Math.hypot(o2.x - x, o2.z - z) > 11.5); if (livre && (!me || a.y > me.y)) me = { x, z, ry: Math.atan2(-nx, -nz), y: a.y }; } if (me) { L.casas.morro = casa(me.x, me.z, me.ry, 14, 19, { andares: 2, cor: '#d8a531', aberta: true, muroH: 1 }); } void l; void p; void q; }
-  let nA = 0; encosta(alto, 46, [-1, 1], [23], (x, z, ry) => { if (inland(x, z) < 120 || w.roadDist(x, z) < 12) return; for (const s of w.near(x, z)) if (Math.hypot(s.x - x, s.z - z) < 17) return; const g = nA++ === 4, r = moderna(x, z, ry, g ? 34 : 27, 30, { grande: g, cor: pick(['#f0ede6', '#e2ddd2', '#d6d2c8', '#f6f3ec']) }); if (g) L.casas.mansao = r; });
+  { const p = morro.pts[Math.floor(morro.pts.length * 0.42)], q = morro.pts[Math.floor(morro.pts.length * 0.42) + 1], l = Math.hypot(q.x - p.x, q.z - p.z); let me = null; for (const s of [-1, 1]) for (let i = 40; i < morro.pts.length - 60; i += 3) { const a = morro.pts[i], b = morro.pts[i + 1], m = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / m) * s, nz = (-(b.x - a.x) / m) * s, x = a.x + nx * 17.5, z = a.z + nz * 17.5; if (w.roadDist(x, z) < 9) continue; const livre = [...w.near(x, z)].every((o2) => Math.hypot(o2.x - x, o2.z - z) > 11.5); if (livre && (!me || a.y > me.y)) me = { x, z, ry: Math.atan2(-nx, -nz), y: a.y }; } if (me) { L.casas.morro = casa(me.x, me.z, me.ry, 14, 19, { andares: 2, cor: '#d8a531', aberta: true, muroH: 1, rua: me.y + 0.1 }); } void l; void p; void q; }
+  let nA = 0; encosta(alto, 46, [-1, 1], [23], (x, z, ry, p) => { if (inland(x, z) < 120 || w.roadDist(x, z) < 12) return; for (const s of w.near(x, z)) if (Math.hypot(s.x - x, s.z - z) < 17) return; const g = nA++ === 4, r = moderna(x, z, ry, g ? 34 : 27, 30, { grande: g, cor: pick(['#f0ede6', '#e2ddd2', '#d6d2c8', '#f6f3ec']), rua: p.y + 0.15 }); if (g) L.casas.mansao = r; });
   // Casa de frente para a praia, a leste do bairro
-  for (const x of [520, 548, 576, 700, 738, 776, 814, 852, -520, -548, -576, -710, -748, -786, -824, -862]) { const z = orlaZ(x) - 8.6 - 19; if (w.roadDist(x, z) < 11) continue; const r = Math.abs(x) % 4 < 2 || x === 738 ? moderna(x, z, 0, 27, 29, { cor: pick(['#f0ede6', '#e8dccb']) }) : casa(x, z, 0, 22, 28, { andares: 2, aberta: x === 738 }); if (x === 738) L.casas.praia = r; }
+  for (const x of [520, 548, 576, 700, 738, 776, 814, 852, -520, -548, -576, -710, -748, -786, -824, -862]) { const z = orlaZ(x) - 8.6 - 19; if (w.roadDist(x, z) < 11) continue; const rua = w.height(x, z + 19) + 0.1, r = Math.abs(x) % 4 < 2 || x === 738 ? moderna(x, z, 0, 27, 29, { cor: pick(['#f0ede6', '#e8dccb']), rua }) : casa(x, z, 0, 22, 28, { andares: 2, rua }); if (x === 738) L.casas.praia = r; }
 
   // ══ Orla: quiosques, areia, postes, píer, largada ══
   for (let x = -925; x < 930; x += 34) { poste(x, orlaZ(x) + 9.6, Math.PI, 9); if (R() < 0.7) banco(x + 11, costa(x + 11) - 66.5, 0); if (R() < 0.35) lixeira(x + 14, orlaZ(x + 14) + 10); }
@@ -295,7 +322,7 @@ export function construir(w) {
     const i = w.perto(serra.pts, 95, -826), p = serra.pts[i], x = p.x + 2, z = p.z + 15, y = p.y + 0.05; w.ramps.push({ x, z, sin: 0, cos: 1, w: 26, l: 16, h: 0, y }); o.base(x, y, z); o.caixa(0, -9, 0, 26, 9, 16, { cor: '#a59a88', lado: T.tijolo, cima: T.calcada, corCima: '#a39d92' }); for (let k = 0; k <= 13; k++) o.caixa(-13 + k * 2, 0, 7.9, 0.1, 1.05, 0.1, { cor: '#e8e2d4' }); o.caixa(0, 1.05, 7.9, 26, 0.09, 0.14, { cor: '#8a5a34' }); o.caixa(0, 0.55, 7.9, 26, 0.05, 0.05, { cor: '#e8e2d4' }); w.addBox(x, z + 7.9, 26, 0.3, 0); L.mirante = { x, z }; for (const k of [-8, 0, 8]) banco(x + k, z + 5.5, 0); }
 
 
-  const m = w.matObra; for (const k of o.malhas(m)) w.scene.add(k);
+  const m = w.matObra; for (const k of o.malhas(m, { pre: true })) w.scene.add(k);
   camadas.forEach((c, i) => { const mt = materialObra({ polygonOffset: true, polygonOffsetFactor: -2 - i * 2, polygonOffsetUnits: -4 - i * 4 }); for (const k of c.malhas(mt, { sombra: false, ordem: i + 1 })) w.scene.add(k); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); const li = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x15181a, transparent: true, opacity: 0.75 })); w.scene.add(li);
 }

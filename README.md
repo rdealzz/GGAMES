@@ -19,9 +19,14 @@ Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta
 | Tecla | Ação |
 | --- | --- |
 | W A S D ou setas | dirigir |
+| Mouse | girar a câmera (volta sozinha andando) |
+| X | segurar para câmera lenta |
+| V | olhar para trás |
 | Espaço | freio de mão (drift) |
+| F | descer e entrar no carro |
+| T | celular: mapa, imóveis, garagem, veículos, corridas, personagem, banco e ajustes |
 | C / R / H | câmera / voltar à pista / buzina |
-| Enter | largar, dentro de um marcador de corrida; entrar na oficina |
+| E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa |
 
 Também aceita controle (gamepad) e botões na tela do celular.
 
@@ -31,7 +36,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com i
 | Tecla | Ação |
 | --- | --- |
 | W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
-| Mouse | mirar e atirar; botão direito usa a luneta |
+| Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
@@ -66,6 +71,8 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
 - `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
 - `src/games/mare-alta/race.js`: provas e rivais
+- `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
+- `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
