@@ -5,23 +5,25 @@ import { Boneco, montar } from '../../shared/boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
 import { buildGun, GUN_INFO } from './models.js';
 
-// Gente de verdade com farda, colete e fone. Cada time tem três rostos; a malha de cada um é montada uma vez só
-const ROSTOS = [
-  { tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, barba: 'cheia', fio: 0.55, corCabelo: '#1a1512', olhos: '#4a3420', tracos: { mandibula: 0.55, serio: 0.35, rosto_quadrado: 0.3 } },
-  { tom: 0.86, etnia: [0.1, 0.9, 0], idade: 0.3, forte: 0.65, barba: 'cavanhaque', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { mandibula: 0.35, serio: 0.3, labio: 0.3 } },
-  { tom: 0.2, etnia: [0.95, 0.05, 0], idade: 0.42, forte: 0.4, barba: 'rala', fio: 0.4, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.45, serio: 0.4, nariz_comprido: 0.3 } },
-];
-const TIME = {
-  mare: { farda: { corBlusa: '#4c5547', corBaixo: '#625c46', corPes: '#3a2f24', cabeca: 'bone', corCabeca: '#3f4a40' }, colete: { colete: '#4d5243', fita: '#3b3f34', time: '#1f8d86', nome: 'MARÉ' } },
-  brasa: { farda: { corBlusa: '#5b4636', corBaixo: '#3c3f42', corPes: '#241f1c', cabeca: 'boneTras', corCabeca: '#2b2a2a', oculos: true }, colete: { colete: '#3b3532', fita: '#2a2523', time: '#d8562a', nome: 'BRASA' } },
+// Elenco: cada time tem três pessoas, cada uma com a própria roupa. A malha de cada um é montada uma vez só
+const BASE = { sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, estampa: 0, blusa: 'social', manga: 0.36, baixo: 'calca', cargo: true, pes: 'trilha', cano: true, luvas: 'couro', corLuva: '#26221f' };
+const MARE = { colete: '#5a6049', fita: '#494f3b', time: '#1f8d86', nome: 'MARÉ', cinto: '#2b2723', joelheira: true, coldre: true, fone: true }, BRASA = { colete: '#8d7a59', fita: '#776646', time: '#d8562a', nome: 'BRASA', cinto: '#4a3220' };
+const ELENCO = {
+  mare: [
+    { look: { tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, barba: 'cheia', fio: 0.55, corCabelo: '#1a1512', olhos: '#4a3420', tracos: { mandibula: 0.55, serio: 0.35, rosto_quadrado: 0.3 }, corBlusa: '#4b5a57', corBaixo: '#5f5b45', corPes: '#4a3a2a', cabeca: 'bone', corCabeca: '#3f4a44', altura: 1 }, kit: MARE },
+    { look: { tom: 0.86, etnia: [0.1, 0.9, 0], idade: 0.3, forte: 0.65, barba: 'nada', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { mandibula: 0.35, serio: 0.3 }, corBlusa: '#51604f', corBaixo: '#54533f', corPes: '#2b2825', cabeca: 'balaclava', furos: 1, corCabeca: '#2c332f', altura: 1.02 }, kit: MARE },
+    { look: { tom: 0.2, etnia: [0.95, 0.05, 0], idade: 0.42, forte: 0.4, barba: 'cheia', fio: 0.35, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.45, serio: 0.4, nariz_comprido: 0.3 }, corBlusa: '#46565c', corBaixo: '#5c5a4a', corPes: '#4a3a2a', cabeca: 'boneTras', corCabeca: '#35403f', oculos: true, altura: 0.985 }, kit: MARE },
+  ],
+  brasa: [
+    { look: { tom: 0.4, etnia: [0.65, 0.3, 0.05], idade: 0.25, forte: 0.5, barba: 'rala', fio: 0.7, corCabelo: '#1a1512', olhos: '#5d6b4a', tracos: { mandibula: 0.5, serio: 0.35 }, corBlusa: '#7a2f27', corBlusa2: '#211d1e', estampa: 6, corBaixo: '#4a4639', corPes: '#4b3826', cabeca: 'balaclava', corCabeca: '#222426', altura: 1 }, kit: BRASA },
+    { look: { tom: 0.78, etnia: [0.25, 0.75, 0], idade: 0.2, forte: 0.55, barba: 'nada', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { serio: 0.3 }, blusa: 'jaqueta', manga: 0, corBlusa: '#4a3323', corBlusa2: '#8b8577', corBaixo: '#3f4145', corPes: '#2b2521', bandana: '#8c3420', cabeca: 'boneTras', corCabeca: '#24221f', altura: 1.02 }, kit: { ...BRASA, colete: '#4a453d', fita: '#3a362f', bolsos: 2 } },
+    { look: { tom: 0.22, etnia: [0.95, 0.05, 0], idade: 0.4, forte: 0.45, barba: 'nada', fio: 0.4, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.4, serio: 0.4 }, corBlusa: '#a08a5c', corBlusa2: '#43382a', estampa: 6, corBaixo: '#57503f', corPes: '#5a452f', cabeca: 'balaclava', furos: 1, corCabeca: '#4a3b2c', altura: 0.985 }, kit: { ...BRASA, colete: '#6b5a40', fita: '#584931' } },
+  ],
 };
 const prontos = {};
 export function loadBodies() {
   if (prontos.mare) return;
-  for (const t of ['mare', 'brasa']) prontos[t] = ROSTOS.map((r, i) => {
-    const look = { ...r, sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, blusa: 'social', estampa: 0, baixo: 'calcaSocial', pes: 'bota', luvas: true, altura: [1.0, 1.02, 0.985][i], ...TIME[t].farda };
-    return { look, corpo: montar(look), kit: null };
-  });
+  for (const t of ['mare', 'brasa']) prontos[t] = ELENCO[t].map((e) => { const look = { ...BASE, ...e.look }; return { look, corpo: montar(look), veste: { ...e.kit, calca: look.corBaixo }, kit: null }; });
 }
 export function soltarCorpos() { for (const l of Object.values(prontos)) for (const p of l) { for (const g of [p.corpo.perto, p.corpo.longe, ...(p.kit || [])]) g?.dispose(); p.kit = null; } delete prontos.mare; delete prontos.brasa; }
 
@@ -32,8 +34,8 @@ export class Corpo extends Boneco {
     const l = prontos[team], p = l[n % l.length];
     super(p.look, 'dois', p.corpo);
     this.looks = looks;
-    if (p.kit) { colete(this, null, p.kit); fones(this, p.kit[2]); } else { colete(this, TIME[team].colete); p.kit = [...this.colete.map((m) => m.geometry), fones(this).geometry]; }
-    this.colete.push(vestir(this, null, this.colete[0].material, 0, (p.kit[3] ??= coleteLeve(this, TIME[team].colete)))); this.lod(20);
+    if (p.kit) { colete(this, null, p.kit); if (p.kit[2]) fones(this, p.kit[2]); } else { colete(this, p.veste); p.kit = [...this.colete.map((m) => m.geometry), p.veste.fone ? fones(this).geometry : null]; }
+    this.colete.push(vestir(this, null, this.colete[0].material, 0, (p.kit[3] ??= coleteLeve(this, p.veste)))); this.lod(20);
     this.gun = new THREE.Group();
     this.root.add(this.gun);
     this.phase = 0; this.crouch = 0; this.air = 0; this.lean = 0; this.recoil = 0; this.dead = 0; this.dip = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3();
@@ -61,16 +63,16 @@ export class Corpo extends Boneco {
     const ph = this.phase * Math.PI, mv = Math.min(1, s.speed / 1.2), dl = Math.hypot(this.legDir.x, this.legDir.z) || 1, dx = this.legDir.x / dl, dz = this.legDir.z / dl;
     // Quadril gira para onde anda, o tronco continua mirando
     const want = mv * clamp(Math.atan2(dx, Math.abs(dz) + 0.001) * (dz >= -0.2 ? 1 : -1), -0.75, 0.75);
-    this.hipYaw = damp(this.hipYaw, want + 0.28 * (1 - mv * 0.6), 10, dt);
+    this.hipYaw = damp(this.hipYaw, want - 0.3 * (1 - mv * 0.6), 10, dt);
     this.lean = damp(this.lean, dz * run * 0.16, 8, dt);
     const alive = 1 - d, hy = this.q0 + lerp(0.93, 0.56, c) - this.dip - Math.abs(Math.sin(ph)) * 0.035 * run + this.air * 0.02;
     const hips = this.bones.hips;
     hips.position.set(Math.sin(ph) * 0.018 * mv, hy, this.qz - 0.03 - c * 0.07);
     this.set('hips', e(this.lean * 0.6 + c * 0.12, this.hipYaw + Math.sin(ph) * 0.1 * run, Math.sin(ph) * 0.03 * mv));
-    const aim = s.pitch, bl = 0.4;
+    const aim = s.pitch, bl = -0.42; // ombro esquerdo à frente, coronha no direito
     this.set('spine', e(this.lean + c * 0.3 - aim * 0.2 + 0.05, this.hipYaw * 0.5 + bl * 0.4, 0));
     this.set('chest', e(this.lean + c * 0.24 - aim * 0.42 + 0.1 + Math.sin(this.breath) * 0.008, bl, -Math.sin(ph) * 0.02 * mv));
-    this.set('neck', e(this.lean * 0.4 + 0.1 - aim * 0.6, 0.18, -0.03));
+    this.set('neck', e(this.lean * 0.4 + 0.1 - aim * 0.6, bl * 0.45, -0.03));
     this.set('head', e(-aim * 0.92 + 0.02, 0.02, -0.07));
 
     // Pernas: cada pé segue um alvo no chão
@@ -99,7 +101,7 @@ export class Corpo extends Boneco {
     const rt = G(0.02, -0.075, 0.085), lt = knife ? v3(0.18, -0.42, 0.24).add(head) : pistol ? G(-0.045, -0.095, 0.055) : G(-0.03, info.front[0] - 0.055, info.front[1] + 0.05);
     if (rl > 0 && !knife) lt.lerp(G(-0.03, -0.2 - rl * 0.12, info.mag + 0.05), Math.min(1, rl * 1.6));
     this.ik('armR', rt, v3(-0.62, -0.8, -0.25));
-    this.ik('armL', lt, v3(0.55, -0.85, -0.1));
+    this.ik('armL', lt, v3(0.22, -1, -0.05));
     // Mãos fechadas na arma: punho, guarda-mão ou carregador
     const D = (x, y, z) => v3(x, y, z).applyQuaternion(this.gun.quaternion).normalize();
     this.mao('R', D(-0.1, -0.15, -1), D(1, 0.15, 0)); this.dedos('R', 1.2 * alive + 0.3 * d);
@@ -116,9 +118,12 @@ export class Corpo extends Boneco {
     h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
     const S = (n, q, w = k) => { const c = this.bones[n].userData.q.clone().slerp(q, w); this.set(n, c); };
     S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
-    S('thighL', e(dir * 1.35 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(dir * 1.35 + 0.55 * kn, 0.2, 0.1)); S('footL', e(dir * 1.2, 0.5, 0.2));
-    S('thighR', e(dir * 1.5, -0.2, -0.16)); S('shinR', e(dir * 1.55 + 0.1, -0.2, -0.1)); S('footR', e(dir * 1.2, -0.5, -0.2));
-    S('upperL', e(dir * 1.5, 0, 0.85)); S('foreL', e(dir * 1.5, 0.2, 0.35)); S('handL', e(dir * 1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+    // De bruços as pernas deitam com o peito do pé no chão; de costas um joelho fica dobrado com a sola apoiada
+    if (dir > 0) { S('thighL', e(1.46, 0.2, 0.22)); S('shinL', e(1.68, 0.2, 0.1)); S('footL', e(2.5, 0.5, 0.2)); S('thighR', e(1.5, -0.2, -0.16)); S('shinR', e(1.64, -0.2, -0.1)); S('footR', e(2.5, -0.5, -0.2)); }
+    else { S('thighL', e(-1.7 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(-0.92, 0.2, 0.1)); S('footL', e(-0.1, 0.3, 0.1)); S('thighR', e(-1.52, -0.2, -0.16)); S('shinR', e(-1.42, -0.2, -0.1)); S('footR', e(-1.2, -0.5, -0.2)); }
+    S('upperL', e(dir > 0 ? 1.8 : -1.5, 0, 0.85)); S('foreL', e(dir > 0 ? 1.95 : -1.5, 0.2, 0.35)); S('handL', e(dir > 0 ? 1.72 : -1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+    // Mão que passaria do chão, ou ficaria no ar com o corpo de costas, se apoia nele
+    for (const l of ['L', 'R']) { const m = this.where('hand' + l, v3()); if (m.y > 0.055 && (dir > 0 || m.y < 0.09)) continue; const q = this.bones['hand' + l].userData.q.clone(); m.y = lerp(m.y, 0.055, k); this.ik('arm' + l, m, v3(l === 'L' ? 0.5 : -0.5, dir > 0 ? 1 : 0.15, 0)); this.set('hand' + l, q); }
     this.gun.position.lerp(v3(-0.55, 0.05, 0.3 + dir * 0.3), k);
     this.gun.quaternion.slerp(e(0, 2.2, 1.5), k);
   }
