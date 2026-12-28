@@ -1,3 +1,4 @@
+import { detalhe } from './shell.js';
 import * as THREE from 'three';
 import url from '../assets/malhas/gente.bin?url';
 import { Esqueleto, basis, v3 } from './esqueleto.js';
@@ -396,7 +397,7 @@ export class Boneco extends Esqueleto {
   /** Troca o visual. O corpo pode mudar de proporção, então o esqueleto é refeito */
   vestir(look) { const pai = this.root.parent, novo = new Boneco({ ...this.look, ...look }, this.detalhe), { position, quaternion } = this.root; novo.root.position.copy(position); novo.root.quaternion.copy(quaternion); for (const k of ['fase', 't', 'corr', 'ar', 'gira', 'fecha']) novo[k] = this[k]; this.dispose(); if (pai) pai.add(novo.root); return Object.assign(this, novo); }
   limpa() { for (const m of [this.perto, this.longe]) if (m) { this.root.remove(m); if (!this.dividida) m.geometry.dispose(); } }
-  lod(d) { if (this.perto && this.longe) { this.perto.visible = d < 9; this.longe.visible = d >= 9; } }
+  lod(d) { if (this.perto && this.longe) { const p = d < 9 * detalhe.perto; this.perto.visible = p; this.longe.visible = !p; } }
   dispose() { this.limpa(); this.root.removeFromParent(); this.skel.dispose(); }
   // Mão apontando numa direção, com o dorso para outro lado
   mao(l, dir, dorso) { this.set('hand' + l, basis(dir, dorso, new THREE.Quaternion()).clone().multiply(this.H[l].inv)); }

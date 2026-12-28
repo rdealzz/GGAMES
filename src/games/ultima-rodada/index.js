@@ -20,7 +20,7 @@ import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
 import { Visao, sua } from './visao.js';
 import { Toque, optToque } from './toque.js';
-import { CorpoZumbi, preparar, soltarZumbis } from './corpo-zumbi.js';
+import { CorpoZumbi, preparar, soltarZumbis, visuais } from './corpo-zumbi.js';
 import { Palco } from './palco.js';
 import { Painel } from './painel.js';
 import { Horda, PINTURA_FORJA, Zumbi } from './zumbis.js';
@@ -339,8 +339,8 @@ export async function start(root, exit) {
     painel = new Painel(ui.hud); palco = new Palco({ map, audio, at, puff, addFx, muzzle, clarao: () => painel?.clarao() });
     for (const s of PINTURA_FORJA) if (s) vm.get('vento', { skin: s }); vm.faca = { skin: SKINS[inv.skin('faca')] ? inv.skin('faca') : 'original', knife: inv.knife };
     game.begin(); palco.update(0.016, game);
-    // Um de cada tipo entra só para a placa de vídeo compilar tudo agora, e não no meio da horda
-    const amostra = ['comum', 'corredor', 'soldado', 'bruto'].map((t) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
+    // Um de cada visual entra só para a placa de vídeo receber tudo agora, e não no meio da horda
+    const amostra = visuais().map(([t, i]) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene, i)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
     const fx0 = efeitos(); scene.add(fx0); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); fx0.removeFromParent();
     for (const c of amostra) c.dispose(); for (const i of itens) i.fim = true;
     resume();

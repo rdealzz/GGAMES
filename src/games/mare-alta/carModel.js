@@ -1,4 +1,4 @@
-import { dorme } from '../../shared/shell.js';
+import { SO_SOMBRA, detalhe, dorme } from '../../shared/shell.js';
 import * as THREE from 'three';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
 import { refletir, valoresSonda } from '../../shared/reflexo.js';
@@ -115,7 +115,7 @@ function paintMaterial(c, tex, spec) {
   return noBlur(refletir(m, RUA));
 }
 
-const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), pneus = new Map();
+const pneus = new Map();
 const pneu = (R, W) => { const k = R + '/' + W; if (!pneus.has(k)) pneus.set(k, new THREE.CylinderGeometry(R, R, W * 0.94, 24).rotateZ(Math.PI / 2)); return pneus.get(k); };
 const letras = new Map(); // letreiros em relevo, por carro
 const letrasDe = (id) => { if (!letras.has(id)) letras.set(id, (FORMAS[id].letras || []).map((d) => [letreiro(id, d), d])); return letras.get(id); };
@@ -148,15 +148,15 @@ export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 }
   group.add(shell);
   const cores = (cor) => ({ ...spec, ...spec.porCor?.[cor] }), tex = pintar(spec.id, px, cores(look.cor || spec.color).faixa), paint = paintMaterial(c, tex, spec), u = paint.userData.u;
   const lod = new THREE.LOD(), near = new THREE.Group(), far = new THREE.Group(), B = bodies[spec.id];
-  // Sombra: a malha leve basta. Ela só existe no passe de sombra (na tela desenha zero triângulos)
-  const vulto = (g) => { const q = new THREE.BufferGeometry(); q.index = g.index; q.attributes = g.attributes; g.boundingSphere || g.computeBoundingSphere(); q.boundingSphere = g.boundingSphere; q.setDrawRange(0, 0); const m = new THREE.Mesh(q, SO_SOMBRA); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
+  // Sombra: a malha leve basta. Ela só existe no passe de sombra
+  const vulto = (g) => { const m = new THREE.Mesh(g, SO_SOMBRA); m.castShadow = true; return m; };
   const part = (g, to) => { const m = new THREE.Mesh(g, paint); m.receiveShadow = true; m.onBeforeRender = (r, s, cam) => u.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv.copy(m.matrixWorld).invert()); to.add(m); return m; };
   part(B.corpo, near); part(B.longe, far);
   const kits = { original: part(B.original, near), pista: part(B.pista, near), largo: part(B.largo, near), pato: part(B.pato, near) };
   const asa = [part(new THREE.BufferGeometry(), near), part(new THREE.BufferGeometry(), far)];
   for (const m of asa) m.castShadow = true;
   lod.addLevel(near, 0, 0.08); lod.addLevel(far, perto, 0.08); shell.add(lod, vulto(B.longe));
-  lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const l = this.getCurrentLevel(); if (l !== api.nivel) { api.nivel = l; for (const w of wheels) w.troca(l); } };
+  lod.update = function (cam) { this.levels[1].distance = perto * detalhe.perto; THREE.LOD.prototype.update.call(this, cam); const l = this.getCurrentLevel(); if (l !== api.nivel) { api.nivel = l; for (const w of wheels) w.troca(l); } };
   lod.userData.versao = (l) => { for (const w of wheels) w.troca(l ?? api.nivel); };
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(c.picape ? 3.85 : 3.5, c.picape ? c.wb + 4 : 6.4).rotateX(-Math.PI / 2), contact()); blob.position.y = 0.012; blob.renderOrder = 1; group.add(blob);
 

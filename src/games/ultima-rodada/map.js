@@ -195,7 +195,7 @@ export class GameMap {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), mat);
     const es = new THREE.Scene(); es.add(sky);
     if (renderer) { U.disc.value = 0; const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(es, 0.02, 1, 900); sc.environment = rt.texture; sc.environmentIntensity = T.ambient; pm.dispose(); this.env = rt; U.disc.value = 1; }
-    sc.add(sky);
+    sky.renderOrder = 10; sc.add(sky); // por último: só onde sobrou céu à vista
   }
   lamp(x, z, c) { // poste de ferro com dois refletores
     const p = new Pecas(), cor = new THREE.Color(c); p.em(7, x, 0.7); p.caixa('concreto', x - 0.24, 0, z - 0.24, x + 0.24, 0.22, z + 0.24, '#bdb7ab', { ch: 0.03 }); p.torno('metal', x, 0.22, z, [[0.15, 0], [0.15, 0.05], [0.12, 0.08], [0.11, 0.9], [0.13, 0.94], [0.13, 1], [0.085, 1.05], [0.06, 6.2], [0.08, 6.25], [0.05, 6.4], [0, 6.42]], '#3d4748', 14); p.caixa('metal', x + 0.085, 0.6, z - 0.06, x + 0.14, 1.0, z + 0.06, '#566062', { ch: 0.01 });

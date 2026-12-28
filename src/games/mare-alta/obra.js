@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RELEVO } from '../../shared/atmosfera.js';
+import { PROFUNDIDADE } from '../../shared/shell.js';
 import { noise, rng } from '../../shared/util.js';
 import { RUIDO, assa, assaReceita } from '../../shared/receitas.js';
 
@@ -185,7 +186,6 @@ export function materialObra(extra = {}) {
   return m;
 }
 
-const PRE = new THREE.MeshBasicMaterial({ colorWrite: false });
 // Monta peças simples e junta tudo por pedaço do mapa
 const cor = new THREE.Color();
 // Põe no fim as faces finas demais para serem vistas de longe (menos de um pixel): world.update corta por distância
@@ -246,7 +246,7 @@ export class Obra {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(a.c, 3)); g.setAttribute('mt', new THREE.Float32BufferAttribute(a.m, 4)); g.setAttribute('um', new THREE.Float32BufferAttribute(a.u, 2)); if (corta) { const t = porTamanho(a); g.setIndex(t.i); corta.push({ g, n: t.n }); } else g.setIndex(a.i);
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.castShadow = sombra; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = ordem; m.onBeforeRender = (r, s, cam) => mat.userData.u.olho.value.setFromMatrixPosition(cam.matrixWorld); out.push(m);
-      if (pre) { const q = new THREE.Mesh(g, PRE); q.matrixAutoUpdate = false; q.renderOrder = -10; out.push(q); }
+      if (pre) { const q = new THREE.Mesh(g, PROFUNDIDADE); q.matrixAutoUpdate = false; q.renderOrder = -10; out.push(q); }
     }
     return out;
   }

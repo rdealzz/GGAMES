@@ -74,7 +74,7 @@ class Bosque {
 export const matagal = (x, z) => { const s = inland(x, z), ax = Math.abs(x); if (s < 100 || (ax < 578 && z > -30)) return 0; const v = fbm(x / 95 + 7, z / 95, 3), l = z < -90 ? 0.36 : ax > 560 ? 0.44 : 0.52; return clamp((v - l) / 0.09, 0, 1) * clamp((s - 100) / 30, 0, 1); };
 
 export function plantar(world) {
-  const R = rng(41), scene = world.scene, bosque = new Bosque(scene), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }), pick = (a) => a[Math.floor(R() * a.length)];
+  const R = rng(41), bosque = new Bosque(world.fixo), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }), pick = (a) => a[Math.floor(R() * a.length)];
   const livre = (x, z, r) => { if (world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3]) || world.piso(x, z) !== null) return false; for (const o of world.near(x, z)) { if (o.r ? Math.hypot(o.x - x, o.z - z) < o.r + r : Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hw + r && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hd + r) return false; } return true; };
 
   const estica = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };

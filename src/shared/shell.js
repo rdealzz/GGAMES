@@ -13,15 +13,16 @@ const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os tr
 // Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo. Descer nunca
 // passa do piso de 1080p: o que sai de cena são os efeitos.
 // scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
+// perto: até onde carros e pessoas usam o modelo pesado
 // filtro: amostras da sombra do sol; ar: amostras da luz no ar (0 desliga); sonda: lados do reflexo por quadro
 const LEVELS = [
-  { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 4, ao: 0, ar: 0, sonda: 0, raios: false, relva: 0 },
-  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 1, raios: false, relva: 0 },
-  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 1, raios: false, relva: 0.2 },
-  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 1, raios: true, relva: 0.4 },
-  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 1, raios: true, relva: 0.6 },
-  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 2, raios: true, relva: 0.8 },
-  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 2, raios: true, relva: 1 },
+  { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 4, ao: 0, ar: 0, sonda: 0, raios: false, relva: 0, perto: 0.5 },
+  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 1, raios: false, relva: 0, perto: 0.5 },
+  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 1, raios: false, relva: 0.2, perto: 0.6 },
+  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 1, raios: true, relva: 0.4, perto: 0.8 },
+  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 1, raios: true, relva: 0.6, perto: 1 },
+  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 2, raios: true, relva: 0.8, perto: 1 },
+  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 2, raios: true, relva: 1, perto: 1 },
 ];
 /** Quantos pixels desenhar por pixel de CSS numa área de w x h */
 export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
@@ -32,6 +33,14 @@ export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
 let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
 // Objeto escondido não gasta conta de posição (gente e carros longe têm dezenas de peças cada)
 export const dorme = (o) => { o.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; return o; };
+// Até onde vale o modelo pesado de carro e de pessoa: 1 é a distância cheia; os degraus baixos trocam antes (ver LEVELS)
+export const detalhe = { perto: 1 };
+// O que nunca sai do lugar fica aqui dentro: a posição já está pronta e o jogo não refaz a conta a cada quadro
+export const parado = () => { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.updateMatrixWorld = () => {}; return g; };
+// Malha que só existe no mapa de sombra: na tela ela nem entra na fila (ver o constructor de Shell)
+export const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); SO_SOMBRA.visible = false;
+// Grava só a profundidade, antes de tudo: o que vai ficar escondido não chega a ser pintado. Fica um fio atrás da malha de verdade para nunca tapar ela
+export const PROFUNDIDADE = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 export const avisarQueda = (motivo) => dispatchEvent(new CustomEvent('ggames:queda', { detail: motivo }));
 // Solta da placa de vídeo tudo que a cena usa. Sem isso, o que fica guardado entre partidas segura o jogo antigo inteiro na memória
 export function soltar(raiz) {
@@ -53,6 +62,7 @@ export class Shell {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    const sombra = this.renderer.shadowMap, faz = sombra.render; sombra.render = (...a) => { SO_SOMBRA.visible = true; try { faz.apply(sombra, a); } finally { SO_SOMBRA.visible = false; this.post?.depoisDaSombra(); } };
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // a cor final é feita em post.js
     this.renderer.domElement.tabIndex = -1;
@@ -123,7 +133,7 @@ export class Shell {
   get relva() { return LEVELS[this.level].relva; }
   applyLevel() {
     const L = LEVELS[this.level], F = this.post.final;
-    this.post.raiosOn = L.raios; F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
+    detalhe.perto = L.perto; this.post.raiosOn = L.raios; F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
     if (this.sun && this.sun.shadow.mapSize.x !== L.shadow) { this.sun.shadow.mapSize.set(L.shadow, L.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.sun?.isSunLight) this.sun.shadow.radius = L.filtro;
     this.post.luz.sol = this.sun; this.post.luz.amostras = L.ao; this.post.luz.passos = L.ar;

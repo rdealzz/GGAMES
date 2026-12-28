@@ -29,6 +29,8 @@ export function preparar() {
   if (feitos < FILA.length) { const [t, l] = FILA[feitos++], look = { ...BASE, ...l }; (prontos[t] ??= []).push({ look, corpo: montar(look), kit: null }); }
   return FILA.length - feitos;
 }
+/** Todos os visuais prontos, como [tipo, número] */
+export const visuais = () => Object.entries(prontos).flatMap(([t, l]) => l.map((_, i) => [t, i]));
 export function soltarZumbis() {
   for (const l of Object.values(prontos)) for (const p of l) for (const g of [p.corpo.perto, p.corpo.longe, p.kit]) g?.dispose();
   for (const k in prontos) delete prontos[k]; feitos = 0; MAT?.dispose(); OLHO?.m.map.dispose(); OLHO?.m.dispose(); OLHO?.g.dispose(); MAT = OLHO = null;
@@ -61,8 +63,8 @@ function olhos() {
 const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), X1 = v3(1, 0, 0), seg = (t, a, b) => smoothstep(a, b, t), TAU = Math.PI * 2;
 
 export class CorpoZumbi extends Boneco {
-  constructor(z, cena) {
-    const l = prontos[z.tipo] || prontos.comum, p = l[Math.floor(z.semente * 997) % l.length];
+  constructor(z, cena, qual = Math.floor(z.semente * 997)) {
+    const l = prontos[z.tipo] || prontos.comum, p = l[qual % l.length];
     super(p.look, 'dois', p.corpo);
     for (const m of [this.perto, this.longe]) m.material = material();
     if (p.look.colete) this.colete = [vestir(this, null, coleteMat(), 0, (p.kit ??= coleteLeve(this, { colete: '#34382c', fita: '#24271f', time: '#6b1d14', nome: 'PORTO' })))];
