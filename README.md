@@ -32,7 +32,7 @@ Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospi
 Também aceita controle (gamepad) e botões na tela do celular.
 
 ### Última Rodada: FPS tático contra bots
-Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
+Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um modo zumbis em mapa próprio, com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
 
 | Tecla | Ação |
 | --- | --- |
@@ -41,6 +41,18 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com i
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
+| E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
+
+#### Modo zumbis
+Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
+
+- **Rodadas**: cada uma traz mais zumbis, com mais vida e mais rápidos. Eles arrancam as tábuas das janelas para entrar. A partir da rodada 6 vêm corredores, da 7 zumbis de colete (mire na cabeça), da 8 brutamontes. A cada cinco rodadas a névoa sobe e só vêm corredores.
+- **Dinheiro**: 10 por acerto, 60 por morte, 100 na cabeça, 130 na faca, 50 por explosão, 10 por tábua consertada.
+- **Portões** (750 a 1500) abrem o resto do mapa: armas na parede, gerador, máquinas e forja.
+- **Gerador** liga a forja e as máquinas de bebida, que dão vantagens até o fim da partida: Guaraná de Ferro (mais vida), Mate Ligeiro (recarga), Café Duplo (cadência e dano), Caldo de Cana (velocidade) e Água de Coco (levanta você uma vez; não precisa do gerador).
+- **Caixa Surpresa** (950) sorteia uma arma. Se sair o patinho, o dinheiro volta e ela muda de lugar; o feixe azul no céu mostra onde está.
+- **Forja** (5000, 10000 e 15000) evolui a arma da mão em três níveis, com nome e pintura próprios.
+- **Itens** que os zumbis deixam cair: munição máxima, morte súbita, pontos em dobro, bomba e carpinteiro.
 
 ## Imagem e desempenho
 
@@ -82,3 +94,5 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
 - `src/games/ultima-rodada/weapons.js` e `skins.js`: armas, recuo e skins
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
+- `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
+- `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
