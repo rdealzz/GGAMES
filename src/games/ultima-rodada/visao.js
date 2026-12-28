@@ -54,7 +54,7 @@ export class Visao {
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
   inspect() { if (this.shot > 0.3 && this.gesto !== 'ciclo') { this.look = 0; if (this.gesto === 'olha') this.gesto = ''; } }
   use(map) {
-    this.map = map;
+    this.map = map; this.ceu = 1;
     this.scene.environment = map.scene.environment;
     this.scene.environmentIntensity = map.theme.ambient * 0.9;
     this.rebate = map.theme.night ? 0.5 : 0.85; this.fill.color.set(map.theme.night ? '#9fb6e6' : '#ffffff');
@@ -129,6 +129,7 @@ export class Visao {
 
     // A luz do sol só bate na arma quando bate em quem segura
     this.lit = damp(this.lit, light, 7, dt);
+    if (this.map.rebate) { const m = this.map.rebate.media(camera.position, MED), v = (m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722) / this.map.rebate.aberto[0]; this.ceu = damp(this.ceu, Math.min(1.1, 0.3 + v * 0.8), 5, dt); this.scene.environmentIntensity = this.map.theme.ambient * 0.9 * this.ceu; } // em beco, chega menos céu na arma
     this.sun.intensity = this.map.theme.sunPower * this.lit; this.fill.intensity = this.rebate * (1 + (1 - this.lit) * (this.map.theme.night ? 0.3 : 1.3)); // na sombra, quem ilumina é a rua em volta
     this.sun.target.position.set(0.05, -0.1, -0.42); this.sun.target.updateMatrixWorld();
     this.sun.position.copy(TMP.copy(this.sunDir).applyQuaternion(Q.copy(camera.quaternion).invert())).multiplyScalar(3).add(this.sun.target.position);
@@ -207,4 +208,4 @@ export class Visao {
 const ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
 const TAU = Math.PI * 2, AX = new THREE.Vector3(1, 0, 0);
 export const mine = (id) => ({ skin: inv.skin(id), knife: id === 'faca' ? inv.knife : undefined });
-const TMP = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4();
+const TMP = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];

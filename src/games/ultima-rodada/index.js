@@ -13,6 +13,8 @@ import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
 import { GUN_INFO, MIRA, brass, loadArmas, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
+import { desliga, religa, vesteRebate } from './rebate.js';
+import { capricho, soltaSuperficies } from './superficies.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
 import { Visao, sua } from './visao.js';
@@ -48,7 +50,7 @@ export async function start(root, exit) {
   function setMap(id) {
     if (map?.id === id) return;
     if (map) { map.dispose(); clearFx(); }
-    map = new GameMap(id, renderer);
+    map = new GameMap(id, renderer, shell.level < 2 ? 512 : 1024);
     scene = map.scene;
     scene.add(muzzle);
     vm.use(map);
@@ -271,7 +273,7 @@ export async function start(root, exit) {
     game = new Game(map, emit, level, kind);
     for (const f of game.fighters) {
       if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? any(SKINS) : 'original', knife: id === 'faca' ? knife : undefined }); }
-      bodies.set(f, new Corpo(f.team, scene, f.skins, bodies.size));
+      const c = new Corpo(f.team, scene, f.skins, bodies.size); vesteRebate(c.root); bodies.set(f, c);
     }
     game.begin();
     shell.enviar(scene, camera, [(r) => vm.aquece(r)]);
@@ -472,9 +474,10 @@ export async function start(root, exit) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
-    if (mode === 'menu') { luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
+    if (mode === 'menu') { luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
+    religa();
     const arms = game && mode !== 'menu' && vm.root.visible;
-    map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
+    capricho(shell.level); map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
     if (arms && shell.lados) { map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados); map.disco.value = 1; } else if (!shell.lados) MAO.sondaK.value.x = 0;
@@ -482,6 +485,6 @@ export async function start(root, exit) {
   });
 
   if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
-  const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }
