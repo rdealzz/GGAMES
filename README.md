@@ -90,7 +90,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
-- `src/shared/boneco.js`: pessoas
+- `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
 - `src/games/ultima-rodada/weapons.js` e `skins.js`: armas, recuo e skins
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras

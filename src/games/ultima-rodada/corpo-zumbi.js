@@ -19,7 +19,7 @@ const LOOKS = [
 ];
 const ESPECIAIS = {
   corredor: [{ sexo: 'm', tom: 0.3, etnia: [0.8, 0.2, 0], cabelo: 'raspado', blusa: 'nu', baixo: 'jeans', corBaixo: '#3d3a36', pes: 'nu', forte: 0.35, peso: -0.9, tracos: { mandibula: 0.6, bochecha: -1, olho_grande: 0.7 }, altura: 1.01 }, { sexo: 'm', tom: 0.75, etnia: [0.2, 0.8, 0], cabelo: 'curto', blusa: 'regata', estampa: 0, corBlusa: '#7d766a', baixo: 'bermuda', corBaixo: '#38352f', pes: 'nu', forte: 0.3, peso: -0.8, tracos: { bochecha: -1 }, altura: 1 }],
-  soldado: [{ sexo: 'm', tom: 0.45, etnia: [0.6, 0.4, 0], cabelo: 'raspado', blusa: 'social', estampa: 0, corBlusa: '#474c3c', baixo: 'calcaSocial', corBaixo: '#4d4a3a', pes: 'bota', luvas: true, forte: 0.4, peso: 0, cabeca: 'boneTras', corCabeca: '#33372c', tracos: { mandibula: 0.6 }, altura: 1.02, colete: true }],
+  soldado: [{ folga: 0, sexo: 'm', tom: 0.45, etnia: [0.6, 0.4, 0], cabelo: 'raspado', blusa: 'social', estampa: 0, corBlusa: '#474c3c', baixo: 'calcaSocial', corBaixo: '#4d4a3a', pes: 'bota', luvas: true, forte: 0.4, peso: 0, cabeca: 'boneTras', corCabeca: '#33372c', tracos: { mandibula: 0.6 }, altura: 1.02, colete: true }],
   bruto: [{ sexo: 'm', tom: 0.4, etnia: [0.6, 0.4, 0], cabelo: 'raspado', blusa: 'nu', baixo: 'calca', corBaixo: '#3c352c', pes: 'bota', forte: 1, peso: 0.75, tracos: { mandibula: 1, queixo_largo: 0.8, sobrancelha: -0.6 }, altura: 1.02 }],
 };
 const FILA = [...LOOKS.map((l) => ['comum', l]), ...Object.entries(ESPECIAIS).flatMap(([t, l]) => l.map((q) => [t, q]))], prontos = {};

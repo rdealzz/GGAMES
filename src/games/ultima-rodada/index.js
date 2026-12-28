@@ -13,7 +13,7 @@ import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
 import { GUN_INFO, MIRA, brass, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
-import { loadGente, soltarGente } from '../../shared/boneco.js';
+import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
 import { Visao, sua } from './visao.js';
 import { CorpoZumbi, preparar, soltarZumbis } from './corpo-zumbi.js';
@@ -462,6 +462,7 @@ export async function start(root, exit) {
     const luneta = v.scoped && own; if (luneta !== lunetaAntes) { lunetaAntes = luneta; shell.post.cutBlur(); }
     camera.fov = luneta ? M.fov : v.weapon.scope ? 74 - ads * 22 : lerp(74, M?.fov || 74, ads); shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
+    Boneco.zoom = shell.level > 1 ? Math.max(0.35, Math.tan((camera.fov * Math.PI) / 360) / 0.7536) : 1;
     for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
     if (game.horda) { quadro++; for (const [z, b] of mortos) if (!game.zumbis.includes(z)) { b.dispose(); mortos.delete(z); } const D = (z) => (z.alive ? 0 : 50) + camera.position.distanceToSquared(z.pos); [...mortos].sort((a, b) => D(a[0]) - D(b[0])).forEach(([z, b], i) => b.follow(z, dt, camera.position, quadro, i)); palco.update(dt, game); vozes(dt); }
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);

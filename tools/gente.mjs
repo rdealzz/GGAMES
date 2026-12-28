@@ -138,6 +138,7 @@ function cobre(s, q, dist = 0.75) {
   let r = h; const solto = h.slice(); for (let k = 0; k < 2; k++) { const z = new Uint8Array(NB); for (let i = 0; i < NB; i++) { z[i] = r[i]; if (r[i]) for (const j of viz[i]) if (!r[j]) { z[i] = 0; break; } } r = z; }
   return [r, solto];
 }
+const MAIS = 1.6; // detalhe da versão de longe
 const TIPOS = { pele: 0, olho: 2, cabelo: 3, pano: 4, pelo: 5, solado: 6, couro: 7, metal: 8, vidro: 9, casco: 10 };
 // op: { s, tipo, camada, longe, esconde, grupo(uv/pos) }
 const ENC = {}; for (const s of ['m', 'f']) { const E2 = (ENC[s] = new Float32Array(NEU[s])); for (let i = 0; i < NB * 3; i++) E2[i] -= NN[s][i] * 0.22; } // corpo encolhido: não fura a roupa ao medir a sombra
@@ -268,10 +269,11 @@ for (const s of ['m', 'f']) out.base[s] = grava(pega(NEU[s]).map((v) => v * Q), 
 for (const [n, k] of Object.entries(JUNTAS)) out.juntas[n] = J[k].map((v) => RM.get(v));
 let bf = 0; for (const [n, { D, corte }] of Object.entries(FORMAS)) { const ix = [], v = []; lista.forEach((a, i) => { const x = D[a * 3], y = D[a * 3 + 1], z = D[a * 3 + 2]; if (Math.hypot(x, y, z) > corte) { ix.push(i); v.push(x, y, z); } }); let m = 0; for (const x of v) m = mx(m, X(x)); const q = corte > 0.003 ? 0.003 : 0.001; out.formas[n] = [grava(ix, 'u16'), grava(v.map((x) => x / q), 'i16', 3), q]; bf += ix.length; }
 { const si = [], sw = []; for (let i = 0; i < NB; i++) { const [a, b] = pesos(W[i]); si.push(...a); sw.push(...b); }
-  const lg = ind(expande(NEU.m, corpo.v), corpo.uv, corpo.T, 2700, 0.05);
+  const lg = ind(expande(NEU.m, corpo.v), corpo.uv, corpo.T, 4300, 0.05);
   out.corpo = { v: grava(corpo.v, 'u16'), uv: grava(corpo.uv.map((x) => x * 32000), 'u16', 2), T: grava(corpo.T, 'u16'), L: grava(lg, 'u16'), si: grava(si, 'u8', 0), sw: grava(sw, 'u8', 0), ao: grava(cAO.map((x) => x * 255), 'u8'), couro: grava(CORPO_M.couro, 'u8'), labio: grava(CORPO_M.labio, 'u8'), barba: grava(CORPO_M.barba, 'u8') }; console.log('corpo', corpo.T.length / 3, 'longe', lg.length / 3); }
 for (const [n, q] of Object.entries(PECAS)) {
   const np = q.refs.length / 3, si = [], sw = []; for (let i = 0; i < np; i++) { const M2 = new Map(); for (let j = 0; j < 3; j++) { const w = mx(0, q.w[i * 3 + j]); if (w > 0) for (const [b, z] of W[q.refs[i * 3 + j]]) M2.set(b, (M2.get(b) || 0) + z * w); } if (q.tipo === 'cabelo' || n.startsWith('a_') && n !== 'a_corrente') { M2.delete(OI.queixo); M2.delete(OI.palpebra); if (!M2.size || q.tipo !== 'cabelo') { M2.clear(); M2.set(OI.head, 1); } } const [a, b] = pesos(M2); si.push(...a); sw.push(...b); }
+  if (q.longe) q.longe = Math.round(q.longe * (q.tipo === 'cabelo' ? 1.4 : MAIS));
   const P = expande(ajusta(NEU[q.s], q), q.v), lg = q.longe ? (q.tipo === 'cabelo' ? (q.T.length / 3 > q.longe ? MS.simplifySloppy ? ind(P, q.uv, q.T, q.longe, 1) : q.T : q.T) : q.T.length / 3 > q.longe ? ind(P, q.uv, q.T, q.longe, 0.2) : q.T) : [];
   let fora = 0; for (const w of q.w) if (X(w) > 7.9) fora++; if (fora) console.log('peso grande', n, fora);
   out.pecas[n] = { s: q.s, t: TIPOS[q.tipo], c: q.camada, e: q.escala.map(([a, b, d]) => [RM.get(a), RM.get(b), +d.toFixed(5)]), r: grava(q.refs.map ? Array.from(q.refs, (r) => RM.get(r)) : [], 'u16', 3), w: grava(Array.from(q.w, (w) => w * 4096), 'i16', 3), o: grava(Array.from(q.off, (o) => o * Q), 'i16', 3), v: grava(q.v, 'u16'), uv: grava(q.uv.map((x) => mx(0, mn(2, x)) * 32000), 'u16', 2), T: grava(q.T, 'u16'), L: grava(lg, 'u16'), si: grava(si, 'u8', 0), sw: grava(sw, 'u8', 0), ao: q.ao ? grava(q.ao.map((x) => x * 255), 'u8') : -1, g: q.grupo ? grava(q.grupo, 'u8') : -1, lisa: q.lisa };
