@@ -19,6 +19,7 @@ export class Luz {
   constructor(post) {
     this.p = post; this.sol = null; this.arma = null;
     this.som = { ao: 1, contato: 1, ar: 0.5, raio: 0.9 }; // força de cada efeito; cada jogo ajusta
+    this.nevoa = new THREE.Vector3(1e8, 1e9, 0); // onde ela começa e fecha, ou a densidade: canto escuro some junto
     this.amostras = 8; this.passos = 10;
     this.foco = { d: 8, f: 0 }; // fundo desfocado: distância em foco e abertura (0 = desligado)
     const base = { d: { value: null }, lente: { value: new THREE.Vector4() }, lenteA: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() } };
@@ -55,14 +56,14 @@ export class Luz {
       void main(){vec4 c=texture2D(t,u);vec3 s=c.rgb*.2;float W=.2;
         for(int i=1;i<5;i++)for(int k=-1;k<2;k+=2){vec4 q=texture2D(t,u+dir*float(i*k));float w=(.22-.035*float(i))*exp(-abs(q.a-c.a)/(c.a*.018+.004));s+=q.rgb*w;W+=w;}
         gl_FragColor=vec4(s/W,c.a);}`);
-    this.junta = passe({ ...base, t: { value: null }, o: { value: null }, f: { value: null }, quer: { value: new THREE.Vector3() }, cor: { value: new THREE.Vector3() }, L: { value: new THREE.Vector3() }, foco: { value: new THREE.Vector4() }, nl: { value: 0 }, lp: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, lc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) } }, `
+    this.junta = passe({ ...base, nev: { value: this.nevoa }, t: { value: null }, o: { value: null }, f: { value: null }, quer: { value: new THREE.Vector3() }, cor: { value: new THREE.Vector3() }, L: { value: new THREE.Vector3() }, foco: { value: new THREE.Vector4() }, nl: { value: 0 }, lp: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, lc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) } }, `
       varying vec2 u;${LINEAR}
-      uniform sampler2D t,o,f;uniform vec3 quer,cor,L;uniform vec4 foco;uniform int nl;uniform vec3 lp[6],lc[6];
+      uniform sampler2D t,o,f;uniform vec3 quer,cor,L,nev;uniform vec4 foco;uniform int nl;uniform vec3 lp[6],lc[6];
       void main(){vec4 c=texture2D(t,u);float b=bruto(u),z=min(metros(b),4000.);
         // Sobe para a resolução cheia escolhendo os vizinhos da mesma superfície
         vec2 g=u/px-.5,i=floor(g),r=g-i;vec4 s=vec4(0.);float W=0.;
         for(int k=0;k<4;k++){vec2 q=vec2(k&1,k>>1);vec4 v=texture2D(o,(i+q+.5)*px);vec2 e=mix(1.-r,r,q);float w=(e.x*e.y+.004)*exp(-abs(v.a-z)/(z*.03+.004))+1e-5;s+=v*w;W+=w;}s/=W;
-        float a=min(c.a,1.),m=dot(c.rgb,vec3(.2126,.7152,.0722)); // fumaça na frente baixa o alfa: o canto atrás dela não aparece
+        float zn=z*nev.z,a=clamp((c.a-.55)/.45,0.,1.)*(1.-smoothstep(nev.x,nev.y,z))*exp(-zn*zn),m=dot(c.rgb,vec3(.2126,.7152,.0722)); // fumaça na frente baixa o alfa: o canto atrás dela não aparece
         float ao=pow(clamp(mix(1.,s.r,quer.x),0.,1.),1.4);ao=mix(ao,1.,smoothstep(.9,3.5,m)*.6);
         vec3 k=clamp(c.rgb*.9,0.,.85);vec3 cl=vec3(ao);vec3 A=max(cl,((cl*(2.0404*k-.3324)+(-4.7951*k+.6417))*cl+(2.7552*k+.6903))*cl); // luz rebatida: canto de parede laranja escurece para laranja, não para cinza
         c.rgb*=mix(vec3(1.),A*mix(1.,.35+.65*s.g,quer.y),a);

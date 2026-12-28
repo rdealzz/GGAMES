@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, wrapAngle } from '../../shared/util.js';
 import { FORMAS } from './formas.js';
+import { MEDIDAS } from './motos.js';
 
 const G = 21; // gravidade um pouco mais forte que a real: pulos ficam mais gostosos
 const SURFACES = {
@@ -35,9 +36,10 @@ export function encosta(a, b, vx = 0, vz = 0) {
 }
 const K2 = 2.3; // raio de giro ao quadrado: quanto o carro resiste a rodar
 const CA = { x: 0, z: 0, s: 0, c: 0, w: MEIO.w, l: MEIO.l }, CB = { ...CA }, CO = { ...CA };
-const ocupa = (b, o) => { o.x = b.pos.x; o.z = b.pos.z; o.s = Math.sin(b.heading); o.c = Math.cos(b.heading); return o; };
+const ocupa = (b, o) => { o.w = b.meiaW; o.l = b.meiaL; o.x = b.pos.x; o.z = b.pos.z; o.s = Math.sin(b.heading); o.c = Math.cos(b.heading); return o; };
 // Troca de impulso no ponto da batida: empurra e também faz rodar. pa e pb: 1 = solto, 0 = não sai do lugar
 function choque(a, b, t, pa, pb) {
+  pa *= a.solto; if (b) pb *= b.solto; // moto voa mais longe, picape quase não se mexe
   const { nx, nz, f } = t, soma = pa + pb; if (!soma) return;
   a.pos.x += (nx * f * pa) / soma; a.pos.z += (nz * f * pa) / soma; if (b) { b.pos.x -= (nx * f * pb) / soma; b.pos.z -= (nz * f * pb) / soma; }
   const ax = t.px - a.pos.x, az = t.pz - a.pos.z, bx = b ? t.px - b.pos.x : 0, bz = b ? t.pz - b.pos.z : 0, ga = a.tranco, gb = b ? b.tranco : 0;
@@ -59,7 +61,9 @@ export class CarBody {
     this.onGround = true;
     this.normal = new THREE.Vector3(0, 1, 0);
     this.stats = { freio: 1, drift: 0, ...spec.stats };
-    this.base = FORMAS[spec.id].wb;
+    this.base = (spec.moto ? MEDIDAS : FORMAS)[spec.id].wb;
+    this.raio = 0.98; this.vira = 0.56; this.reage = 14; this.meiaW = MEIO.w; this.meiaL = MEIO.l; this.solto = 1; // tamanho, agilidade e o quanto uma batida o empurra
+    if (spec.picape) Object.assign(this, { raio: 1.07, vira: 0.54, reage: 11, meiaW: 1.09, meiaL: this.base / 2 + 1.14, solto: 0.72 }); // mais pesada: responde mais devagar
     this.heave = this.heaveV = 0; // molas da suspensão
     this.boost = 1; // ajuste dos rivais
     this.impact = this.tranco = 0; // tranco: giro que sobrou de uma batida
@@ -86,7 +90,7 @@ export class CarBody {
 
     // Volante mais lento e mais curto em alta velocidade
     this.braking = ctl.brake > 0 && vf > 0.5;
-    const target = ctl.steer * (0.56 / (1 + abs * 0.028));
+    const target = ctl.steer * (this.vira / (1 + abs * 0.028));
     this.steer = damp(this.steer, target, ctl.steer ? 7 : 11, dt);
 
     if (this.onGround) {
@@ -107,7 +111,7 @@ export class CarBody {
       const wanted = (vf / this.base) * Math.tan(this.steer);
       let yaw = clamp(wanted, -maxYaw, maxYaw);
       if (ctl.hand && abs > 6) yaw *= 1.55;
-      yaw = this.yawRate = damp(this.yawRate || 0, yaw, 14, dt); // massa: o carro não muda de rumo num estalo
+      yaw = this.yawRate = damp(this.yawRate || 0, yaw, this.reage, dt); // massa: o carro não muda de rumo num estalo
       this.heading = wrapAngle(this.heading + yaw * dt);
       // A velocidade continua no rumo antigo: a diferença vira derrapagem
       const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
@@ -162,7 +166,7 @@ export class CarBody {
   // O carro é um par de círculos (frente e traseira) contra postes redondos e paredes retas
   bater(w) {
     for (const o of w.soltos) if (Math.abs(o.x - this.pos.x) < 6 && Math.abs(o.z - this.pos.z) < 6) { CO.x = o.x; CO.z = o.z; CO.s = o.s; CO.c = o.c; CO.w = o.hw; CO.l = o.hd; const t = encosta(ocupa(this, CA), CO, this.vel.x, this.vel.z); if (t) choque(this, null, t, 1, 0); } // carro parado
-    const L = this.base * 0.47, R = 0.98;
+    const L = this.base * 0.47, R = this.raio;
     for (const e of [L, -L]) {
       const sin = Math.sin(this.heading), cos = Math.cos(this.heading), ex = sin * e, ez = cos * e;
       for (const o of w.near(this.pos.x + ex, this.pos.z + ez)) {
@@ -235,3 +239,38 @@ export class CarBody {
     }
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+//  MOTO: mesma direção do carro, corpo estreito, deita na curva e empina.
+// ─────────────────────────────────────────────────────────────
+export class MotoBody extends CarBody {
+  constructor(spec, model, world) { super(spec, model, world); Object.assign(this, { raio: 0.5, meiaW: 0.4, meiaL: this.base / 2 + 0.34, solto: 1.9, vira: 0.5, reage: 8, deita: 0, empina: 0, mergulho: 0, tuck: 0 }); }
+  step(dt, ctl) {
+    super.step(dt, ctl); this.acel = ctl.throttle || 0; const v = this.speed, b = this.base;
+    // Empinar: Shift segura a roda no ar; arrancada forte só alivia a frente
+    const quer = ctl.empina && ctl.throttle > 0 && v > 3 && this.onGround ? 0.62 : clamp((this.accel || 0) * 0.0042 * (v < 26 ? 1 : 0), 0, 0.075); this.empina = damp(this.empina, quer, quer > this.empina ? 3.6 : 5.5, dt); void b;
+    this.mergulho = damp(this.mergulho, this.braking && v > 9 ? clamp(-(this.accel || 0) * 0.0016, 0, 0.05) : 0, 7, dt);
+  }
+  updateModel(dt) {
+    const w = this.world, p = this.pos, sin = Math.sin(this.heading), cos = Math.cos(this.heading), m = this.model, b = this.base / 2, D = m.medidas, tem = !!m.piloto?.b.root.visible;
+    if (this.onGround) { // de lado a moto fica em pé: só a subida inclina o conjunto
+      const f = w.liso(p.x + sin * b, p.z + cos * b), t = w.liso(p.x - sin * b, p.z - cos * b); fwd.set(sin * 2 * b, clamp(f - t, -1.1, 1.1), cos * 2 * b); right.set(cos, 0, -sin); up.crossVectors(fwd, right).normalize(); this.normal.lerp(up, 1 - Math.exp(-14 * dt)).normalize();
+    }
+    up.copy(this.normal); fwd.set(sin, 0, cos).addScaledVector(up, -up.dot(fwd.set(sin, 0, cos))).normalize(); right.crossVectors(up, fwd); mat.makeBasis(right, up, fwd);
+    const g = m.group; g.quaternion.copy(quat.setFromRotationMatrix(mat)); g.position.copy(p);
+    const gu = this.onGround ? w.guia(p.x, p.z) : 0; this.guia = damp(this.guia || 0, gu, 12, dt); g.position.y += 0.075 - gu + this.guia; m.blob.visible = this.onGround;
+    // Inclinação: a força da curva deita a moto; parada, ela descansa no pé ou no cavalete
+    const v = Math.abs(this.speed), a = (this.yawRate || 0) * this.speed, para = clamp(1 - v / 1.6, 0, 1), alvo = 1.04 * Math.tanh(a / 19) + para * (tem ? 0.055 : 0.13);
+    this.deita = damp(this.deita, alvo, 9, dt); const c = D.twt / 2, q = this.deita, I = m.inclina, e = this.empina - this.mergulho;
+    I.rotation.set(-e, 0, -q); I.position.set(-Math.sin(q) * c, c * (1 - Math.cos(q)) * 0.9 + b * Math.abs(Math.sin(e)) * (e ? 1 : 0), (e > 0 ? -1 : 1) * b * (1 - Math.cos(e)));
+    // Suspensão
+    const bump = this.onGround && this.surface !== 'road' ? Math.sin(p.x * 1.7 + p.z * 1.3) * Math.min(1, v / 20) * 0.7 : 0, h = Math.min(dt, 0.033); this.heaveV += (-170 * this.heave - 12 * this.heaveV + bump * 9) * h; this.heave = clamp(this.heave + this.heaveV * h, -0.075, 0.05);
+    this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0016, -0.03, 0.045), 7, dt); m.shell.position.y = this.heave; m.shell.rotation.x = this.pitch;
+    m.direcao.rotation.y = this.steer * (1.05 - 0.5 * clamp(v / 14, 0, 1)); m.brake(this.braking ? 1 : 0); m.blurWheels(this.speed); this.spin += (this.speed / D.Rt) * dt;
+    for (const wh of m.wheels) { wh.spin.rotation.x = this.spin; if (this.detalhe === false) continue; const z = wh.front ? b : -b, k = this.onGround ? clamp(w.guia(p.x + z * sin, p.z + z * cos) - this.guia, -0.1, 0.1) : -0.05; wh.pivot.position.y = damp(wh.pivot.position.y, wh.y0 + k - (wh.front ? this.heave : 0), 26, dt); }
+    this.tuck = damp(this.tuck, clamp((v - 28) / 30, 0, 1) * (this.acel ?? 0.6), 2.5, dt);
+    if (tem && this.detalhe !== false) m.piloto.update(dt, { moto: D, pende: clamp(q, -1, 1), dir: this.steer, parado: v < 1.4, chao: 0, abaixa: this.tuck * 0.2 * (D.inc > 0.3 ? 1 : 0.4) + this.mergulho * 2 - Math.max(0, this.empina) * 0.4, olhar: this.olhar || 0 });
+  }
+}
+/** Carro ou moto, conforme o veículo */
+export const corpoDe = (spec, model, world) => new (spec.moto ? MotoBody : CarBody)(spec, model, world);

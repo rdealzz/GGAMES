@@ -137,3 +137,49 @@
   .dedo .u-left { translate: calc(-50% - 38px); gap: 10px; } .dedo .u-left b { font-size: 21px; margin-right: 3px; } .dedo .u-left span { font-size: 12px; } .dedo .u-radar { width: 92px; height: 92px; } .dedo .u-money { left: var(--e); top: calc(var(--c) + 96px); font-size: 16px; }
   .dedo .u-msg { top: 24%; } .rodada .dedo .t-tela .t-usar { height: 50px; min-width: 100px; bottom: calc(var(--b) + 88px); font-size: 16px; }
 }
+
+
+/* Modo zumbis */
+.horda :is(.u-top, .u-ar, .u-feed, .u-money) { display: none !important; }
+.horda .u-hurt { background: radial-gradient(transparent 38%, #8c1408d9); }
+.u-hit.fim { background: linear-gradient(45deg, transparent 45%, #ff4a2e 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #ff4a2e 45% 55%, transparent 55%); mask: radial-gradient(transparent 5px, #000 6px); filter: none; }
+.z-hud { inset: 0; }
+.z-hud > * { position: absolute; }
+.z-rodada { top: 14px; left: 50%; translate: -50%; display: grid; justify-items: center; line-height: 1; }
+.z-rodada span { font-size: 15px; font-weight: 700; } .z-rodada i { font-style: normal; font-size: 15px; font-weight: 600; opacity: 0.86; }
+.z-rodada b { font-size: 68px; font-weight: 880; font-stretch: 118%; color: #e8402a; text-shadow: 0 2px 10px #000c; margin: 1px 0 3px; }
+.z-rodada.nevoa b { color: #a9d8a0; }
+.z-rodada.vira b { animation: z-vira 1.8s cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes z-vira { 0% { scale: 2.1; opacity: 0; } 25% { scale: 1.9; opacity: 1; color: #fff4df; } 60% { scale: 1.9; } }
+.z-dinheiro { left: 24px; bottom: 82px; }
+.z-dinheiro > b { font-size: 34px; font-weight: 850; line-height: 1; color: var(--lima); }
+.z-soma { position: absolute; left: calc(100% + 12px); bottom: 2px; }
+.z-soma i { position: absolute; left: 0; bottom: 0; white-space: nowrap; font-style: normal; font-size: 22px; font-weight: 800; color: #f4ffce; animation: z-soma 0.95s ease-out forwards; }
+.z-soma .gasto { color: #ff8a6b; }
+@keyframes z-soma { 15% { opacity: 1; } to { transform: translate(var(--x), var(--y)); opacity: 0; } }
+.z-bebidas { display: flex; gap: 6px; margin-bottom: 10px; }
+.z-bebidas i { font-style: normal; font-size: 14px; font-weight: 850; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--c); color: #fff; box-shadow: inset 0 0 0 2px #ffffff59, 0 2px 6px #0007; }
+.z-uso { left: 50%; top: 59%; translate: -50%; display: flex; align-items: center; gap: 13px; padding: 9px 16px 9px 10px; border-radius: 12px; background: #1d1a22d9; text-shadow: none; white-space: nowrap; }
+.z-uso kbd { font: 850 19px 'Archivo Variable', sans-serif; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; background: var(--papel); color: var(--tinta); }
+.z-uso p { margin: 0; display: grid; } .z-uso p b { font-size: 18px; font-weight: 750; } .z-uso p span { font-size: 14px; font-weight: 550; opacity: 0.86; } .z-uso p span:empty { display: none; }
+.z-uso em { font-style: normal; font-size: 23px; font-weight: 850; color: var(--lima); } .z-uso em:empty { display: none; }
+.z-uso.falta em { color: #ff8a6b; } .z-uso.falta kbd { opacity: 0.4; } .z-uso.nao { padding-left: 16px; }
+.z-efeitos { left: 50%; bottom: 26px; translate: -50%; display: flex; gap: 10px; }
+.z-efeitos div { min-width: 104px; padding: 7px 12px 10px; border-radius: 10px; background: linear-gradient(var(--c), var(--c)) left bottom / calc(var(--k) * 100%) 4px no-repeat, #1d1a22d9; text-align: center; text-shadow: none; line-height: 1.15; }
+.z-efeitos b { display: block; font-size: 18px; font-weight: 850; color: var(--c); } .z-efeitos span { font-size: 14px; font-weight: 650; }
+.z-efeitos .fim { animation: z-pisca 0.5s steps(2) infinite; } @keyframes z-pisca { 50% { opacity: 0.45; } }
+.z-pega { left: 50%; top: 34%; translate: -50%; font-size: clamp(28px, 3.6vw, 48px); font-weight: 870; font-stretch: 116%; color: #e9ff8f; opacity: 0; white-space: nowrap; text-shadow: 0 0 26px #a8ff2a99, 0 2px 6px #000c; }
+.z-pega.vai { animation: z-pega 2s ease-out; } @keyframes z-pega { 0% { opacity: 0; scale: 0.7; } 12% { opacity: 1; scale: 1.06; } 20% { scale: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.z-clarao { inset: 0; background: #fff; opacity: 0; } .z-clarao.vai { animation: z-clarao 1.1s ease-out; } @keyframes z-clarao { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.horda .u-msg { inset-block-start: max(23%, 138px); } .horda .u-use { top: 69%; }
+@media (prefers-reduced-motion: reduce) { .z-rodada.vira b, .z-efeitos .fim { animation: none; } .z-clarao.vai { animation-duration: 0.3s; } }
+@media (max-width: 700px) { .z-rodada b { font-size: 48px; } .z-rodada { left: auto; right: 18px; translate: none; top: 34px; } .z-uso { white-space: normal; width: max-content; max-width: 92vw; box-sizing: border-box; top: 56%; } .z-uso kbd { flex: none; } .z-uso em { white-space: nowrap; } } @media (max-width: 560px) { .z-efeitos { left: 24px; bottom: 178px; translate: none; } }
+/* Zumbis no toque: dinheiro sob o radar, ação perto do polegar */
+.t-faca { --l: 54px; --x: 88px; --y: 178px; }
+.dedo .z-rodada { top: var(--c); } .dedo .z-rodada span, .dedo .z-rodada i { font-size: 13px; } .dedo .z-rodada b { font-size: 42px; }
+.dedo .z-dinheiro { left: var(--e); top: calc(var(--c) + 116px); bottom: auto; display: flex; flex-direction: column-reverse; } .dedo .z-dinheiro > b { font-size: 25px; } .dedo .z-bebidas { margin: 8px 0 0; } .dedo .z-bebidas i { width: 28px; height: 28px; font-size: 12px; }
+.dedo .z-uso em { white-space: nowrap; }
+.dedo .z-soma { bottom: auto; top: 22px; } .dedo .z-uso { top: auto; left: auto; translate: none; right: calc(var(--d) + 352px); bottom: calc(var(--b) + 92px); padding: 7px 13px; white-space: normal; width: max-content; max-width: 320px; box-sizing: border-box; } .dedo .z-uso kbd { display: none; } .dedo .z-uso p b { font-size: 15px; } .dedo .z-uso p span { font-size: 13px; } .dedo .z-uso em { font-size: 19px; }
+.dedo .z-efeitos { bottom: auto; top: calc(var(--c) + 6px); left: auto; right: calc(var(--d) + 112px); translate: none; } .dedo .z-efeitos div { min-width: 80px; padding: 5px 9px 8px; } .dedo .z-efeitos b { font-size: 15px; } .dedo .z-efeitos span { font-size: 12px; }
+@media (orientation: portrait) { .dedo .z-rodada { left: 50%; right: auto; translate: -50%; } .dedo .z-dinheiro { top: calc(var(--c) + 160px); } .dedo .z-efeitos { right: var(--d); top: calc(var(--c) + 170px); flex-direction: column; } .dedo .z-uso { right: auto; left: var(--e); bottom: calc(var(--b) + 318px); max-width: calc(100% - 172px); } }
+@media (orientation: landscape) and (max-width: 760px) { .dedo .z-uso { right: calc(var(--d) + 330px); max-width: 240px; } }

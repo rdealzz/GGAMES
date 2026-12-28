@@ -14,7 +14,7 @@ export const ADESIVO = {};
 const uv = (x, y, w, h) => [(x + 2) / W, 1 - (y + h - 2) / H, (x + w - 2) / W, 1 - (y + 2) / H];
 for (const [n, ...q] of FAIXA) ADESIVO[n] = uv(...q);
 for (let i = 1; i < 9; i++) ADESIVO['num' + i] = uv(600 + (i - 1) * 128, 400, 128, 128);
-Object.assign(ADESIVO, { raio: uv(1664, 160, 128, 128), fragil: uv(1792, 160, 256, 128), carga: uv(1664, 288, 256, 112), cartaz1: uv(600, 540, 200, 290), cartaz2: uv(800, 540, 200, 290), cartaz3: uv(1000, 540, 200, 290), cartaz4: uv(1200, 540, 200, 290), picho1: uv(1400, 540, 648, 240), picho2: uv(1400, 780, 648, 240), mancha: uv(0, 740, 280, 280), grelha: uv(290, 740, 290, 100), tampa: uv(290, 850, 170, 170), relogio: uv(600, 850, 170, 170) });
+Object.assign(ADESIVO, { raio: uv(1664, 160, 128, 128), fragil: uv(1792, 160, 256, 128), carga: uv(1664, 288, 256, 112), cartaz1: uv(600, 540, 200, 290), cartaz2: uv(800, 540, 200, 290), cartaz3: uv(1000, 540, 200, 290), cartaz4: uv(1200, 540, 200, 290), picho1: uv(1400, 540, 648, 240), picho2: uv(1400, 780, 648, 240), mancha: uv(0, 740, 280, 280), grelha: uv(290, 740, 290, 100), tampa: uv(290, 850, 170, 170), relogio: uv(600, 850, 170, 170), QUARENTENA: uv(780, 844, 300, 150), INTERDITADO: uv(1084, 844, 310, 150) });
 
 function desenha() {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), R = rng(77), F = (p, t, a = 'center') => { x.font = `${p} Archivo Variable, sans-serif`; x.textAlign = a; x.textBaseline = 'middle'; return t; };
@@ -35,6 +35,9 @@ function desenha() {
   x.fillStyle = '#5b5e5d'; x.fillRect(290, 740, 290, 100); x.fillStyle = '#0a0b0b'; for (let i = 0; i < 13; i++) x.fillRect(303 + i * 21, 752, 11, 76);
   x.fillStyle = '#5a5751'; x.beginPath(); x.arc(375, 935, 84, 0, 7); x.fill(); x.fillStyle = '#34322e'; for (let i = -5; i < 6; i++) for (let j = -5; j < 6; j++) if (Math.hypot(i, j) < 5) x.fillRect(375 + i * 14 - 4, 935 + j * 14 - 4, 8, 8); x.strokeStyle = '#1c1b19'; x.lineWidth = 5; x.beginPath(); x.arc(375, 935, 76, 0, 7); x.stroke();
   x.fillStyle = '#efe9da'; x.beginPath(); x.arc(685, 935, 84, 0, 7); x.fill(); x.strokeStyle = '#17191a'; x.lineWidth = 9; x.stroke(); for (let i = 0; i < 12; i++) { const a = i * 0.5236; x.lineWidth = i % 3 ? 5 : 9; x.beginPath(); x.moveTo(685 + Math.cos(a) * 60, 935 + Math.sin(a) * 60); x.lineTo(685 + Math.cos(a) * 72, 935 + Math.sin(a) * 72); x.stroke(); } for (const [a, l, w] of [[-2.2, 36, 9], [0.4, 58, 6]]) { x.lineWidth = w; x.beginPath(); x.moveTo(685, 935); x.lineTo(685 + Math.cos(a) * l, 935 + Math.sin(a) * l); x.stroke(); }
+  // Quarentena: placa amarela com faixa zebrada; interditado: tinta vermelha passada com molde
+  x.fillStyle = '#e0ac1f'; x.fillRect(784, 848, 292, 142); x.save(); x.beginPath(); x.rect(784, 848, 292, 26); x.rect(784, 964, 292, 26); x.clip(); x.fillStyle = '#17181a'; for (let i = -2; i < 14; i++) { x.beginPath(); x.moveTo(784 + i * 26, 992); x.lineTo(784 + i * 26 + 13, 992); x.lineTo(784 + i * 26 + 157, 846); x.lineTo(784 + i * 26 + 144, 846); x.fill(); } x.restore(); x.fillStyle = '#17181a'; F('850 38px'); x.fillText('QUARENTENA', 930, 908); F('700 19px'); x.fillText('NÃO ENTRE', 930, 942); gasta(780, 844, 300, 150, 160, 6);
+  x.fillStyle = x.strokeStyle = '#a82a1c'; x.lineWidth = 9; x.strokeRect(1096, 872, 286, 92); F('850 43px'); x.save(); x.translate(1239, 920); x.scale(Math.min(1, 262 / x.measureText('INTERDITADO').width), 1); x.fillText('INTERDITADO', 0, 0); x.restore(); gasta(1084, 844, 310, 150, 210, 7);
   return c;
 }
 export function letra() {

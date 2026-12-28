@@ -14,7 +14,7 @@ npm run dev
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
-Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Seis carros próprios e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
+Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospital, supermercado, complexo esportivo, parques, morro, serra e BR de reta longa com distrito industrial, posto, fazenda e usina solar. São seis provas, com a largada marcada na rua e no minimapa. Sete carros, três picapes e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho. Nas picapes, o aerofólio dá lugar às peças de caçamba (santo-antônio e capota marítima).
 
 | Tecla | Ação |
 | --- | --- |
@@ -23,15 +23,16 @@ Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta
 | X | segurar para câmera lenta |
 | V | olhar para trás |
 | Espaço | freio de mão (drift) |
-| F | descer e entrar no carro |
+| F | descer e entrar no veículo |
+| Shift | empinar a moto |
 | T | celular: mapa, imóveis, garagem, veículos, corridas, personagem, banco e ajustes |
-| C / R / H | câmera / voltar à pista / buzina |
+| C / R / H | câmera (perseguição, longe, primeira pessoa) / voltar à pista / buzina |
 | E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa |
 
 Também aceita controle (gamepad) e botões na tela do celular.
 
 ### Última Rodada: FPS tático contra bots
-Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
+Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um modo zumbis em mapa próprio, com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
 
 | Tecla | Ação |
 | --- | --- |
@@ -40,10 +41,32 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com i
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
+| E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
+
+#### Modo zumbis
+Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
+
+- **Rodadas**: cada uma traz mais zumbis, com mais vida e mais rápidos. Eles arrancam as tábuas das janelas para entrar. A partir da rodada 6 vêm corredores, da 7 zumbis de colete (mire na cabeça), da 8 brutamontes. A cada cinco rodadas a névoa sobe e só vêm corredores.
+- **Dinheiro**: 10 por acerto, 60 por morte, 100 na cabeça, 130 na faca, 50 por explosão, 10 por tábua consertada.
+- **Portões** (750 a 1500) abrem o resto do mapa: armas na parede, gerador, máquinas e forja.
+- **Gerador** liga a forja e as máquinas de bebida, que dão vantagens até o fim da partida: Guaraná de Ferro (mais vida), Mate Ligeiro (recarga), Café Duplo (cadência e dano), Caldo de Cana (velocidade) e Água de Coco (levanta você uma vez; não precisa do gerador).
+- **Caixa Surpresa** (950) sorteia uma arma. Se sair o patinho, o dinheiro volta e ela muda de lugar; o feixe azul no céu mostra onde está.
+- **Forja** (5000, 10000 e 15000) evolui a arma da mão em três níveis, com nome e pintura próprios.
+- **Itens** que os zumbis deixam cair: munição máxima, morte súbita, pontos em dobro, bomba e carpinteiro.
 
 ## Imagem e desempenho
 
-A cena é desenhada em HDR, com desfoque de movimento, brilho, adaptação de luz e curva de filme (`src/shared/post.js`). A qualidade sobe e desce sozinha mirando 60 quadros por segundo (`src/shared/shell.js`); em placas de vídeo muito simples pode não chegar lá.
+A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
+
+A imagem nunca tem menos de 1080 linhas, em qualquer janela e qualquer qualidade; em janelas menores que isso ela é desenhada maior e reduzida. A qualidade sobe e desce sozinha mirando 60 quadros por segundo e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Em Ajustes dá para fixar a qualidade:
+
+| Qualidade | Resolução | Efeitos |
+| --- | --- | --- |
+| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p) | conforme a máquina |
+| Baixa | 1080p | sem sombra de contato, raios e capim |
+| Média | 1080p ou um pouco mais | quase todos |
+| Alta | a da tela, até cerca de 1440p | todos |
+| Ultra | maior que a tela, reduzida depois | todos, no máximo |
 
 ## Modelos 3D
 
@@ -51,6 +74,7 @@ Carros, soldados e mãos são esculpidos por código e gravados em `src/assets/m
 
 ```bash
 npm run carros
+npm run motos
 npm run esculpir
 ```
 
@@ -66,15 +90,19 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 
 - `src/main.js` e `src/abertura.js`: abertura, tela inicial e lista de jogos
 - `src/shared/`: loop, imagem, teclado e mouse, som, gravação local
-- `src/games/mare-alta/formas.js` e `pintura.js`: forma e detalhes de cada carro
-- `src/games/mare-alta/cars.js`: nomes, cores e números dos carros
+- `src/games/mare-alta/formas.js`, `pintura.js` e `letreiro.js`: forma, detalhes e letras em relevo de cada carro e picape
+- `tools/motos_formas.mjs`, `src/games/mare-alta/motos.js` e `motoPintura.js`: forma, medidas e grafismos de cada moto
+- `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
+- `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
-- `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
+- `src/games/mare-alta/mapa.js`, `cidade.js`, `bairros.js`, `natureza.js` e `relva.js`: ruas e relevo, construções, escola/hospital/indústria e afins, vegetação, capim
 - `src/games/mare-alta/race.js`: provas e rivais
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
-- `src/shared/boneco.js`: pessoas
+- `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
 - `src/games/ultima-rodada/weapons.js` e `skins.js`: armas, recuo e skins
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
+- `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
+- `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela

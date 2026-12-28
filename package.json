@@ -11,7 +11,8 @@
     "esculpir": "node tools/esculpir.mjs",
     "armas": "node tools/armas.mjs",
     "mao": "node tools/mao.mjs",
-    "pegada": "node tools/pegada.mjs"
+    "pegada": "node tools/pegada.mjs",
+    "motos": "node tools/motos.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

@@ -26,7 +26,7 @@ export function rendeu(id, { place, recorde, drift = 0, batidas = 9 }) {
 }
 export const reais = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 
-const novo = () => ({ v: 1, grana: 60000, casas: [], frota: [], ativo: null, look: null, onde: null, extrato: [], livre: false, bicos: 0 });
+const novo = () => ({ v: 1, grana: 60000, casas: [], frota: [], ativo: null, look: null, onde: null, extrato: [], livre: false, bicos: 0, cam: 0 });
 export const save = novo();
 let ouvinte = null;
 export const aoMudar = (f) => (ouvinte = f);
@@ -34,6 +34,7 @@ export const aoMudar = (f) => (ouvinte = f);
 export function carregar() {
   const g = store.get('mare.save', null);
   Object.assign(save, novo(), g?.v === 1 ? g : null);
+  if (![0, 1, 2].includes(save.cam)) save.cam = 0;
   save.frota = save.frota.filter((f) => CARS.some((c) => c.id === f.id)); save.casas = save.casas.filter(casaDe);
   if (!save.frota.length) { const c = CARS[store.get('mare.car', 0)] || CARS[0]; save.frota = [{ id: c.id }]; save.ativo = c.id; } // quem já jogava continua com o carro que usava
   if (!save.frota.some((f) => f.id === save.ativo)) save.ativo = save.frota[0].id;

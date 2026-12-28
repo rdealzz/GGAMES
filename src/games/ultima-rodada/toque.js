@@ -10,6 +10,7 @@ const ICO = {
   tiro: '<path d="M12 2.6c2.4 2 3.6 4.5 3.6 7.4v6.4H8.4V10c0-2.9 1.2-5.4 3.6-7.4ZM8.4 18.4h7.2v2.4H8.4z" fill="currentColor" stroke="none"/>',
   mirar: '<circle cx="12" cy="12" r="6.6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
   golpe: '<path d="M4 20l4.6-4.6M7.4 12.2 18.8 3.4c1.6 4.4-.6 8.2-8 12.2Z"/>',
+  faca: '<path d="M4 20l4.6-4.6M7.4 12.2 18.8 3.4c1.6 4.4-.6 8.2-8 12.2Z"/>',
   pular: '<path d="M12 16.5V4M6.5 9.5 12 4l5.5 5.5M5 20.5h14"/>',
   baixar: '<path d="M12 3.5v11.5M6.5 10.5 12 16l5.5-5.5M5 20.5h14"/>',
   recarga: '<path d="M19.6 12a7.6 7.6 0 1 1-2.3-5.4"/><path d="M19.7 3v4.5h-4.5"/>',
@@ -19,7 +20,7 @@ const ICO = {
   placar: '<path d="M5.5 20v-7M12 20V4.5M18.5 20V9.5"/>',
 };
 const botao = (k, nome) => `<button type="button" class="t-b t-${k}" data-b="${k}" aria-label="${nome}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg><i>${nome}</i></button>`;
-const TECLA = { pular: 'Space', usar: 'KeyE' }, CLIQUE = { tiro: 0, mirar: 2 }, BATE = { recarga: 'KeyR', granada: 'Digit4', fumaca: 'Digit5' };
+const TECLA = { pular: 'Space', usar: 'KeyE' }, CLIQUE = { tiro: 0, mirar: 2 }, BATE = { faca: 'KeyV', recarga: 'KeyR', granada: 'Digit4', fumaca: 'Digit5' };
 const o = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
 const volta = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -39,7 +40,7 @@ export class Toque {
       <div class="t-cima"><button type="button" class="t-loja" data-b="loja">Comprar</button>${botao('placar', 'Placar')}${botao('pausa', 'Pausar')}</div>
       <div class="t-armas">${[1, 2, 3].map((n) => `<button type="button" data-g="${n}"><b></b><span></span></button>`).join('')}</div>
       <button type="button" class="t-usar" data-b="usar" hidden></button>
-      <div class="t-lado">${botao('fumaca', 'Fumaça')}${botao('mirar', 'Mirar')}${botao('granada', 'Granada')}${botao('tiro', 'Atirar')}${botao('recarga', 'Recarregar')}${botao('baixar', 'Agachar')}${botao('pular', 'Pular')}</div>`;
+      <div class="t-lado">${botao('fumaca', 'Fumaça')}${botao('faca', 'Facada')}${botao('mirar', 'Mirar')}${botao('granada', 'Granada')}${botao('tiro', 'Atirar')}${botao('recarga', 'Recarregar')}${botao('baixar', 'Agachar')}${botao('pular', 'Pular')}</div>`;
     this.q = Object.fromEntries([...el.querySelectorAll('[data-b]')].map((b) => [b.dataset.b, b]));
     this.armas = [...el.querySelectorAll('[data-g]')]; this.zona = el.firstElementChild; this.pau = this.zona.firstElementChild; this.bola = this.pau.firstElementChild;
     on(el, 'pointerdown', (e) => this.desce(e)); on(el, 'contextmenu', (e) => e.preventDefault());
@@ -110,8 +111,8 @@ export class Toque {
   ajuda(dt, p, game, s) {
     const i = this.input; let alvo = null, menor = 1, ey = 0, ep = 0, gy = 0, gp = 0; p.eye(o);
     if (p.weapon.melee) { this.alvo = null; return; }
-    for (const f of game.fighters) {
-      if (f === p || !f.alive || !game.enemy(p, f)) continue;
+    for (const f of game.zumbis || game.fighters) {
+      if (f === p || !f.alive || f.estado === 'brota' || !(game.zumbis || game.enemy(p, f))) continue;
       c.set(f.pos.x, f.pos.y + 1.3 - f.crouch * 0.45, f.pos.z); d.subVectors(c, o); const l = Math.hypot(d.x, d.z), yaw = Math.atan2(-d.x, -d.z), pit = Math.atan2(d.y, l), a = volta(yaw - p.yaw - p.punch.x), b = pit - p.pitch - p.punch.y, k = Math.hypot(a, b * 0.8) / (0.05 + 0.6 / Math.max(l, 1.5));
       if (k < menor && game.map.clear(o, c) && !game.smoked(o, c)) { menor = k; alvo = f; ey = a; ep = b; gy = yaw; gp = pit; }
     }
@@ -127,14 +128,14 @@ export class Toque {
   acerta(p, game) {
     const w = p.weapon; if (w.melee || (w.scope && !p.scoped)) return false;
     const y = p.yaw + p.punch.x, t = p.pitch + p.punch.y; p.eye(o); d.set(-Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)); const max = game.map.ray(o, d, 60).dist;
-    return game.fighters.some((f) => { if (f === p || !f.alive || !game.enemy(p, f) || f.safe > 0) return false; const h = f.hit(o, d, max); return h && !game.smoked(o, c.copy(o).addScaledVector(d, h.dist)); });
+    return (game.zumbis || game.fighters).some((f) => { if (f === p || !f.alive || !(game.zumbis || game.enemy(p, f)) || f.safe > 0) return false; const h = f.hit(o, d, max); return h && !game.smoked(o, c.copy(o).addScaledVector(d, h.dist)); });
   }
 
   /** Mostra só o que serve agora */
-  mostra({ p, game, usar, loja }) {
+  mostra({ p, facada, usar, loja }) {
     const some = (el, v) => { if (el.hidden !== v) { el.hidden = v; if (v) this.larga(el); } }, diz = (el, v) => { if (el.textContent !== v) el.textContent = v; }, q = this.q, w = p.weapon, g = p.gun;
     this.el.classList.toggle('caido', !p.alive); some(q.usar, !usar); if (usar) diz(q.usar, usar); some(q.loja, !loja); if (loja) diz(q.loja, loja);
-    some(q.granada, !p.granada); some(q.fumaca, !p.fumaca); some(q.recarga, !!w.melee);
+    some(q.granada, !p.granada); some(q.fumaca, !p.fumaca); some(q.faca, !facada || p.slot === 3); some(q.recarga, !!w.melee);
     const faca = !!w.melee; if (faca !== this.faca) { this.faca = faca; q.mirar.querySelector('svg').innerHTML = faca ? ICO.golpe : ICO.mirar; q.mirar.ariaLabel = q.mirar.lastChild.textContent = faca ? 'Golpe forte' : 'Mirar'; }
     q.mirar.classList.toggle('usa', p.mira); q.baixar.classList.toggle('usa', this.baixo); q.placar.classList.toggle('usa', this.input.keys.has('Tab')); q.recarga.classList.toggle('pede', !faca && !p.reloading && g.ammo <= w.mag * 0.25 && g.reserve > 0);
     this.armas.forEach((b, i) => { const a = p.guns[i + 1], na = p.slot === i + 1; some(b, !a); if (!a) return; diz(b.children[0], WEAPONS[a.id].name); diz(b.children[1], a.ammo === undefined ? '' : `${a.ammo} / ${a.reserve}`); b.classList.toggle('usa', na); });

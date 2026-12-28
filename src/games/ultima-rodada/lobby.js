@@ -130,7 +130,7 @@ export class Lobby {
     const G = this.maquete; G.clear(); this.sobe = 0; const m = (this.matMaq ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })), k = (this.kMaq = Math.min(2.3 / (map.w2 * 2 + 3), 1.5 / (map.d2 * 2 + 3)));
     map.scene.updateMatrixWorld(true); const s = new THREE.Vector3(); map.scene.traverse((o) => { if (!o.isMesh || o.userData.fundo || !o.geometry.attributes.color || o.material.transparent || o.material.isMeshBasicMaterial || o.material.isShaderMaterial) return; o.geometry.computeBoundingBox(); if (o.geometry.boundingBox.getSize(s).x > map.w2 * 4) return; const tom = TOM[o.name] || (o.name.startsWith('piso_') ? '#d3cdc2' : ''), q = new THREE.Mesh(o.geometry, tom ? ((this.matTom ??= {})[tom] ??= new THREE.MeshStandardMaterial({ color: tom, vertexColors: true, roughness: 0.8 })) : m); q.matrixAutoUpdate = false; q.matrix.copy(o.matrixWorld); q.castShadow = q.receiveShadow = true; G.add(q); });
     const p = new THREE.Mesh(placa(map.w2 * 2 + 3, map.d2 * 2 + 3, 1, 3.4, 0.4).rotateX(-Math.PI / 2).translate(0, -1.02, 0), (this.matBase ??= new THREE.MeshStandardMaterial({ color: 0xf1f2f4, roughness: 0.55 }))); p.receiveShadow = p.castShadow = true; G.add(p); G.scale.setScalar(k);
-    this.matAB ??= new THREE.MeshBasicMaterial({ color: linear(AZUL, 1.2) }); for (const t of ['A', 'B']) { const l = new THREE.Mesh(letras(t, { tam: 4.4, prof: 0.9, chanfro: 0.08, alinha: 'c' }), this.matAB); l.position.set(map.sites[t].x, 5.6, map.sites[t].z + 0.5); l.rotation.x = -0.3; l.castShadow = true; G.add(l); }
+    this.matAB ??= new THREE.MeshBasicMaterial({ color: linear(AZUL, 1.2) }); for (const t in map.sites) { const l = new THREE.Mesh(letras(t, { tam: 4.4, prof: 0.9, chanfro: 0.08, alinha: 'c' }), this.matAB); l.position.set(map.sites[t].x, 5.6, map.sites[t].z + 0.5); l.rotation.x = -0.3; l.castShadow = true; G.add(l); }
   }
   montaArsenal() {
     this.peg = PECAS.map((id) => { const p = { id, p: new THREE.Group(), o: 0 }; this.cena.add(p.p); return p; }); for (const p of this.peg) this.pendura(p);
@@ -165,8 +165,10 @@ export class Lobby {
 
   vai(p) { if (this.aberta) { this.aberta = false; this.limpaCores(); this.vit.clear(); for (const q of this.peg) this.pendura(q); } this.parada = p; this.ajeita(); this.on.mudou(true); this.on.som('anda'); }
   estado({ mapa, modo, nivel }) {
+    // Cada modo só mostra os mapas que servem para ele
+    const M = this.kMapa.filter((k) => { k.fora = !!MAPS[k.id].horda !== (modo === 'zumbis'); k.g.visible = !k.fora; return !k.fora; }); this.bMapa.arruma([M]); if (this.w) this.ajeita();
     for (const [L, v] of [[this.kMapa, mapa], [this.kModo, modo], [this.kNivel, nivel]]) for (const k of L) k.escolhida = k.id === v; this.nomeMapa.userData.diz(MAPS[mapa].name);
-    const s = `${MODES[modo].name} em ${MAPS[mapa].name}`; if (this.kJogar.sub !== s) this.kJogar.escreve('Jogar', s); this.kJogar.rotulo = `Jogar: ${s}, bots no ${LEVELS[nivel].name.toLowerCase()}`;
+    const s = `${MODES[modo].name} em ${MAPS[mapa].name}`; if (this.kJogar.sub !== s) this.kJogar.escreve('Jogar', s); this.kJogar.rotulo = `Jogar: ${s}, ${modo === 'zumbis' ? 'dificuldade' : 'bots no'} ${LEVELS[nivel].name.toLowerCase()}`;
   }
 
   // ── Botões de verdade em cima das teclas ──
@@ -177,7 +179,7 @@ export class Lobby {
     on(b, 'pointermove', (e) => { const r = b.getBoundingClientRect(); k.px = ((e.clientX - r.left) / r.width) * 2 - 1; k.py = 1 - ((e.clientY - r.top) / r.height) * 2; }); on(b, 'pointerdown', () => { k.baixo = true; }); on(b, 'pointerup', () => { k.baixo = false; });
     on(b, 'click', () => { k.baixo = true; setTimeout(() => (k.baixo = false), 90); this.on.som('clique'); k.faz(); }); this.caixa.append(b); return b;
   }
-  mostra(k) { if (this.travado || k.parada !== this.parada) return false; if (k.peg) return !this.aberta; if (k === this.kLeva) return !!this.aberta && this.slot !== 'luvas'; if (k.modelo) return !!this.aberta && this.slot === 'faca'; return true; }
+  mostra(k) { if (this.travado || k.fora || k.parada !== this.parada) return false; if (k.peg) return !this.aberta; if (k === this.kLeva) return !!this.aberta && this.slot !== 'luvas'; if (k.modelo) return !!this.aberta && this.slot === 'faca'; return true; }
   projeta(w, h) {
     for (const k of this.teclas) {
       if (!this.mostra(k)) { if (k.el && !k.el.hidden) { k.el.hidden = true; k.aceso = k.baixo = false; } continue; }

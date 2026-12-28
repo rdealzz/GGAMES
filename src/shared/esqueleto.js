@@ -9,7 +9,7 @@ export const ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperL', 'foreL
 for (const n of ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot']) { const [p, x, y, z] = J[n + 'L']; J[n + 'R'] = [p.replace(/L$/, 'R'), -x, y, z]; }
 export const rest = (n) => v3(J[n][1], J[n][2], J[n][3]);
 
-const A = v3(), B = v3(), C = v3(), D = v3(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion();
+const A = v3(), B = v3(), C = v3(), D = v3(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), W = v3(), V = v3(), kA = v3(), kT = v3(), kS = v3(), kM = v3(), kE = v3(), kD = v3(); // rascunhos: evitam criar vetores a cada quadro
 // Rotação que leva a base (direção, dobra) de repouso para a nova
 export function basis(dir, pole, out) {
   const y = A.copy(dir).normalize(), x = B.crossVectors(y, pole).normalize(), z = C.crossVectors(x, y);
@@ -44,18 +44,16 @@ export class Esqueleto {
     if (p) b.quaternion.copy(this.bones[p].userData.q).invert().multiply(q); else b.quaternion.copy(q);
   }
   where(n, out) { // posição da junta no espaço do corpo
-    const p = this.J[n][0];
-    if (!p) return out.copy(this.bones[n].position);
-    const off = this.bones[n].position, pq = this.bones[p].userData.q;
-    const o = this.where(p, v3());
-    return out.copy(off).applyQuaternion(pq).add(o);
+    W.set(0, 0, 0);
+    for (let p = this.J[n][0]; p; n = p, p = this.J[n][0]) W.add(V.copy(this.bones[n].position).applyQuaternion(this.bones[p].userData.q));
+    return out.copy(W).add(this.bones[n].position);
   }
   ik(k, target, pole) {
-    const c = this.chain[k], a = this.where(c.a, D.clone()), to = v3().subVectors(target, a), L = clamp(to.length(), 0.08, (c.l1 + c.l2) * 0.998);
+    const c = this.chain[k], a = this.where(c.a, kA), to = kT.subVectors(target, a), L = clamp(to.length(), 0.08, (c.l1 + c.l2) * 0.998);
     to.normalize();
-    const cs = clamp((c.l1 * c.l1 + L * L - c.l2 * c.l2) / (2 * c.l1 * L), -1, 1), side = v3().copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
-    const mid = v3().copy(a).addScaledVector(to, c.l1 * cs).addScaledVector(side, c.l1 * Math.sqrt(1 - cs * cs)), end = v3().copy(a).addScaledVector(to, L);
-    this.set(c.a, basis(v3().subVectors(mid, a), side, q1).multiply(c.r1).clone());
-    this.set(c.b, basis(v3().subVectors(end, mid), side, q1).multiply(c.r2).clone());
+    const cs = clamp((c.l1 * c.l1 + L * L - c.l2 * c.l2) / (2 * c.l1 * L), -1, 1), side = kS.copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
+    const mid = kM.copy(a).addScaledVector(to, c.l1 * cs).addScaledVector(side, c.l1 * Math.sqrt(1 - cs * cs)), end = kE.copy(a).addScaledVector(to, L);
+    this.set(c.a, basis(kD.subVectors(mid, a), side, q1).multiply(c.r1));
+    this.set(c.b, basis(kD.subVectors(end, mid), side, q1).multiply(c.r2));
   }
 }

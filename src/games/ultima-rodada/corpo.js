@@ -12,7 +12,7 @@ const ELENCO = {
   mare: [
     { look: { tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, barba: 'cheia', fio: 0.55, corCabelo: '#1a1512', olhos: '#4a3420', tracos: { mandibula: 0.55, serio: 0.35, rosto_quadrado: 0.3 }, corBlusa: '#4b5a57', corBaixo: '#5f5b45', corPes: '#4a3a2a', cabeca: 'bone', corCabeca: '#3f4a44', altura: 1 }, kit: MARE },
     { look: { tom: 0.86, etnia: [0.1, 0.9, 0], idade: 0.3, forte: 0.65, barba: 'nada', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { mandibula: 0.35, serio: 0.3 }, corBlusa: '#51604f', corBaixo: '#54533f', corPes: '#2b2825', cabeca: 'balaclava', furos: 1, corCabeca: '#2c332f', altura: 1.02 }, kit: MARE },
-    { look: { tom: 0.2, etnia: [0.95, 0.05, 0], idade: 0.42, forte: 0.4, barba: 'cheia', fio: 0.35, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.45, serio: 0.4, nariz_comprido: 0.3 }, corBlusa: '#46565c', corBaixo: '#5c5a4a', corPes: '#4a3a2a', cabeca: 'boneTras', corCabeca: '#35403f', oculos: true, altura: 0.985 }, kit: MARE },
+    { look: { tom: 0.2, etnia: [0.95, 0.05, 0], idade: 0.42, forte: 0.4, barba: 'cheia', fio: 0.35, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.45, serio: 0.4, nariz_comprido: 0.3 }, camo: true, corBlusa: '#66705a', corBlusa2: '#39463a', corBaixo: '#6d6a52', corBaixo2: '#3f4a3a', corPes: '#4a3a2a', cabeca: 'boneTras', corCabeca: '#35403f', oculos: true, altura: 0.985 }, kit: MARE },
   ],
   brasa: [
     { look: { tom: 0.4, etnia: [0.65, 0.3, 0.05], idade: 0.25, forte: 0.5, barba: 'rala', fio: 0.7, corCabelo: '#1a1512', olhos: '#5d6b4a', tracos: { mandibula: 0.5, serio: 0.35 }, corBlusa: '#7a2f27', corBlusa2: '#211d1e', estampa: 6, corBaixo: '#4a4639', corPes: '#4b3826', cabeca: 'balaclava', corCabeca: '#222426', altura: 1 }, kit: BRASA },
@@ -26,6 +26,20 @@ export function loadBodies() {
   for (const t of ['mare', 'brasa']) prontos[t] = ELENCO[t].map((e) => { const look = { ...BASE, ...e.look }; return { look, corpo: montar(look), veste: { ...e.kit, calca: look.corBaixo }, kit: null }; });
 }
 export function soltarCorpos() { for (const l of Object.values(prontos)) for (const p of l) { for (const g of [p.corpo.perto, p.corpo.longe, ...(p.kit || [])]) g?.dispose(); p.kit = null; } delete prontos.mare; delete prontos.brasa; }
+
+// Queda: joelhos cedem, tronco tomba e os membros soltam. Vale para qualquer Boneco já posado
+export function tombar(b, d, dir) {
+  const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+  const h = b.bones.hips;
+  h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
+  const S = (n, q, w = k) => { const c = b.bones[n].userData.q.clone().slerp(q, w); b.set(n, c); };
+  S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
+  // De bruços as pernas deitam com o peito do pé no chão; de costas um joelho fica dobrado com a sola apoiada
+  if (dir > 0) { S('thighL', e(1.46, 0.2, 0.22)); S('shinL', e(1.68, 0.2, 0.1)); S('footL', e(2.5, 0.5, 0.2)); S('thighR', e(1.5, -0.2, -0.16)); S('shinR', e(1.64, -0.2, -0.1)); S('footR', e(2.5, -0.5, -0.2)); }
+  else { S('thighL', e(-1.7 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(-0.92, 0.2, 0.1)); S('footL', e(-0.1, 0.3, 0.1)); S('thighR', e(-1.52, -0.2, -0.16)); S('shinR', e(-1.42, -0.2, -0.1)); S('footR', e(-1.2, -0.5, -0.2)); }
+  S('upperL', e(dir > 0 ? 1.8 : -1.5, 0, 0.85)); S('foreL', e(dir > 0 ? 1.95 : -1.5, 0.2, 0.35)); S('handL', e(dir > 0 ? 1.72 : -1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+  return k;
+}
 
 const q2 = new THREE.Quaternion(), X = v3(1, 0, 0);
 
@@ -112,21 +126,12 @@ export class Corpo extends Boneco {
     if (d > 0) this.collapse(d, s.fallDir || 1);
     this.gun.visible = true;
   }
-  // Queda: joelhos cedem, tronco tomba e os membros soltam
   collapse(d, dir) {
-    const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-    const h = this.bones.hips;
-    h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
-    const S = (n, q, w = k) => { const c = this.bones[n].userData.q.clone().slerp(q, w); this.set(n, c); };
-    S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
-    // De bruços as pernas deitam com o peito do pé no chão; de costas um joelho fica dobrado com a sola apoiada
-    if (dir > 0) { S('thighL', e(1.46, 0.2, 0.22)); S('shinL', e(1.68, 0.2, 0.1)); S('footL', e(2.5, 0.5, 0.2)); S('thighR', e(1.5, -0.2, -0.16)); S('shinR', e(1.64, -0.2, -0.1)); S('footR', e(2.5, -0.5, -0.2)); }
-    else { S('thighL', e(-1.7 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(-0.92, 0.2, 0.1)); S('footL', e(-0.1, 0.3, 0.1)); S('thighR', e(-1.52, -0.2, -0.16)); S('shinR', e(-1.42, -0.2, -0.1)); S('footR', e(-1.2, -0.5, -0.2)); }
-    S('upperL', e(dir > 0 ? 1.8 : -1.5, 0, 0.85)); S('foreL', e(dir > 0 ? 1.95 : -1.5, 0.2, 0.35)); S('handL', e(dir > 0 ? 1.72 : -1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+    const k = tombar(this, d, dir);
     // Mão que passaria do chão, ou ficaria no ar com o corpo de costas, se apoia nele
     for (const l of ['L', 'R']) { const m = this.where('hand' + l, v3()); if (m.y > 0.055 && (dir > 0 || m.y < 0.09)) continue; const q = this.bones['hand' + l].userData.q.clone(); m.y = lerp(m.y, 0.055, k); this.ik('arm' + l, m, v3(l === 'L' ? 0.5 : -0.5, dir > 0 ? 1 : 0.15, 0)); this.set('hand' + l, q); }
     this.gun.position.lerp(v3(-0.55, 0.05, 0.3 + dir * 0.3), k);
-    this.gun.quaternion.slerp(e(0, 2.2, 1.5), k);
+    this.gun.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.2, 1.5, 'YXZ')), k);
   }
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = d < 9; this.colete[2].visible = d >= 9; } }
   // Copia o estado do combatente para o corpo
@@ -140,7 +145,7 @@ export class Corpo extends Boneco {
     this.setGun(f.gun.id);
     const k = f.alive ? 1 : 0;
     this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / f.weapon.reload : 0, since: f.sinceShot });
-    const longe = cam.distanceTo(f.pos); this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
+    const longe = cam.distanceTo(f.pos) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
   }
   dispose() { this.gun.clear(); super.dispose(); }
 }

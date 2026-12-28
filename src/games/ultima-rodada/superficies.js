@@ -122,6 +122,22 @@ function mato() {
   };
   m.customProgramCacheKey = () => 'supMato'; return comRebate(m, 0.3);
 }
+// Peça que se mexe (portão, tábua, máquina): a textura vem do uv, em metros / 1,6, e anda junto com ela
+const PECA = { chapa: ['chapa', 0.25], liso: ['metal', 0.2], madeira: ['madeira', 0], tijolo: ['tijolo', 0] };
+function peca(n) {
+  const [r, metalness] = PECA[n], t = receita(r).textures, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { ta: { value: t[0] }, tb: { value: t[1] }, ru: { value: banco.ru.texture }, esc: { value: 1.6 / RECEITA[r][0] } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=uv;\n#ifdef USE_INSTANCING\nvP+=vec2(float((gl_InstanceID*5)%8)*.09375,float(gl_InstanceID)*.37);\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;uniform sampler2D ta,tb,ru;uniform float esc;vec4 gB;')
+      .replace('#include <color_fragment>', `{vec3 V=vColor.rgb;vec4 A=texture(ta,vP*esc);gB=texture(tb,vP*esc);float n=texture(ru,vP*.31).r*.6+texture(ru,vP*1.3).g*.4;vec3 C=A.rgb*A.rgb*V*${r === 'madeira' ? '1.45' : r === 'tijolo' ? '1.2' : '1.25'};C*=.72+.5*n;${r === 'chapa' || r === 'metal' ? 'float fe=smoothstep(.70,.76,n);C=mix(C,vec3(.12,.05,.026),fe*.85);gB.z=mix(gB.z,.92,fe);' : ''}diffuseColor.rgb=C;}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gB.z;')
+      .replace('#include <normal_fragment_maps>', `{vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);vec2 c=dFdx(vP),d=dFdy(vP);vec3 q=cross(b,normal),w=cross(normal,a),T=q*c.x+w*d.x,B=q*c.y+w*d.y;float k=max(dot(T,T),dot(B,B));k=k==0.?0.:inversesqrt(k);vec2 h=(gB.xy-.5)*2.;normal=normalize(normal*sqrt(max(1.-dot(h,h),.04))+T*k*h.x+B*k*h.y);}`);
+  };
+  m.customProgramCacheKey = () => 'supPeca' + n; return comRebate(m);
+}
+/** Material das peças que se mexem: chapa, liso, madeira ou tijolo */
+export const materialPeca = (n) => (banco.M['peca_' + n] ??= peca(n));
 const liso = (o) => () => comRebate(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
 const OUTRO = {
   vidro, folha, pintura, janelas, mato, letra, luz: () => new THREE.MeshBasicMaterial({ vertexColors: true }), miolo: () => new THREE.MeshBasicMaterial({ vertexColors: true }),

@@ -114,7 +114,7 @@
 .m-celbtn { background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 'Archivo Variable', sans-serif; cursor: pointer; } .m-pausebtn { cursor: pointer; } .m-alto button:hover { background: #0f3a42; } .m-alto button:focus-visible { outline: 3px solid var(--sol); outline-offset: 2px; }
 .m-grana { font-size: 22px; font-weight: 780; font-variant-numeric: tabular-nums; margin-right: 6px; }
 .m-gps { position: absolute; left: 24px; bottom: 214px; font-size: 16px; font-weight: 680; background: #0a6cff; color: #fff; padding: 8px 13px; border-radius: 9px; text-shadow: none; }
-.m-hud.ape .m-speed, .m-hud.ape .m-touch { display: none; } .m-touch2 { display: none; }
+.m-hud.dentro .m-speed, .m-hud.ape .m-speed, .m-hud.ape .m-touch { display: none; } .m-touch2 { display: none; }
 .m-dupla { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .m-menu .m-dupla button { padding-inline: 6px; }
 .m-list button { grid-template-columns: 1fr auto; column-gap: 12px; } .m-list button span { grid-column: 1; } .m-list em { grid-column: 2; grid-row: 1 / 3; align-self: center; font-style: normal; font-weight: 720; font-variant-numeric: tabular-nums; } .m-vale { font-size: 17px; font-weight: 700; color: var(--sol); }
 .m-menu .m-ganhos { margin: 0; display: grid; gap: 5px; grid-template-columns: none; } .m-ganhos div { display: flex; justify-content: space-between; gap: 16px; } .m-ganhos dt { font-weight: 500; } .m-ganhos dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; } .m-ganhos .total { border-top: 2px solid #0f3a4222; padding-top: 7px; font-size: 21px; } .m-ganhos .total dt { font-weight: 720; } .m-ganhos .total dd { font-weight: 820; }

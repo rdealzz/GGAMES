@@ -84,6 +84,8 @@ export class Rebate {
   /** Luz que chega num ponto, vinda de todos os lados: [r, g, b] médio. Serve para a arma na mão */
   media(p, out = [0, 0, 0]) { const { nx, nz, w2, d2, cel, E } = this, i = Math.min(nx - 1, Math.max(0, Math.floor((p.x + w2) / cel))), j = Math.min(nz - 1, Math.max(0, Math.floor((p.z + d2) / cel))), k = Math.min(CAMADAS - 1, Math.max(0, Math.round((p.y - Y0) / PASSO_Y))), o = ((j * CAMADAS + k) * nx + i) * 12; for (let c = 0; c < 3; c++) out[c] = E[o + c * 4]; return out; }
   liga() { [U.rbR.value, U.rbG.value, U.rbB.value] = this.tex; U.rbMin.value.set(-this.w2, Y0 - PASSO_Y / 2, -this.d2); U.rbInv.value.set(1 / (this.nx * this.cel), 1 / (CAMADAS * PASSO_Y), 1 / (this.nz * this.cel)); U.rbCeu.value.set(...this.aberto); U.rbK.value = 1; }
+  /** Cai junto quando as lâmpadas enfraquecem: 1 = como foi calculada */
+  forca(k) { if (U.rbR.value === this.tex[0]) U.rbK.value = k; }
   solta() { for (const t of this.tex) t.dispose(); if (U.rbR.value === this.tex[0]) desliga(); }
 }
 const VIZ = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]];
