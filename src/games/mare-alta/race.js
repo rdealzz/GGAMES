@@ -78,10 +78,10 @@ export class Race {
       const d = 4 + (def.rivals - i) * 8, p = r.at(d), hd = r.heading(d), s = i % 2 ? 2.6 : -2.6;
       return [p.x + Math.cos(hd) * s, p.z - Math.sin(hd) * s, hd, d, s];
     };
-    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id && !c.moto === !player.spec.moto).sort(() => Math.random() - 0.5);
+    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id && !c.moto === !player.spec.moto && !c.picape === !player.spec.picape).sort(() => Math.random() - 0.5);
     const LOOKS = [{}, { kit: 'pista', asa: 'gt' }, { kit: 'largo' }, { asa: 'baixa', roda: 'estrela' }, { kit: 'total', asa: 'gt', roda: 'malha' }];
     for (let i = 0; i < def.rivals; i++) {
-      const spec = pool[i % pool.length], tint = spec.colors[Math.floor(Math.random() * Math.min(3, spec.colors.length))], model = buildCar(spec, spec.moto ? { cor: tint } : { ...LOOKS[i], cor: tint });
+      const spec = pool[i % pool.length], tint = spec.colors[Math.floor(Math.random() * Math.min(3, spec.colors.length))], model = buildCar(spec, spec.moto ? { cor: tint } : spec.picape ? { cor: tint, asa: i % 2 ? 'pato' : 'nenhum', altura: i % 3 === 1 ? 0.06 : 0 } : { ...LOOKS[i], cor: tint });
       if (spec.moto) { model.piloto = new Piloto(null, 'longe', [tint, i % 2 ? '#101114' : '#f0f1f2']); model.shell.add(model.piloto.b.root); }
       scene.add(model.group);
       const body = corpoDe(spec, model, world), g = grid(i);

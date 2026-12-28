@@ -49,8 +49,8 @@ export class Espelhos {
     this.raiz = new THREE.Group(); pai.add(this.raiz); this.vidros = []; this._l = false; const D = interno || MOTO[id], c = FORMAS[id];
     if (interno) return void this.poe(sup(D.w, D.h, 0.32), 0.0035, D.p, D.giro, 0);
     if (D) { const [w, h, d] = D.h || [0.082, 0.036, 0.022], g = D.giro || [-0.1, 0.22, 0.14]; for (const s of [1, -1]) this.poe(sup(w * 0.955, h * 0.93, 0.62), 0.0042, [s * D.e[0], D.e[1], D.e[2]], [g[0], s * g[1], s * g[2]], s, -d - 0.004); return; }
-    if (!c) return; const [z, y, x] = c.esp || [0.62, 1.02, 0.93], redondo = c.espTipo === 'redondo';
-    for (const s of [1, -1]) if (redondo) this.poe(sup(0.111, 0.0625, 1), 0.007, [s * x, y, z - 0.047], [0, 0, 0], s); else this.poe(sup(0.133, (k) => 0.0535 * (1 - 0.32 * sst(-0.2, 1, k * s)), 0.8), 0.0072, [s * x, y + 0.002, z - 0.053], [0, s * Math.atan(0.02 / 0.13), 0], s);
+    if (!c) return; const [z, y, x] = c.esp || [0.62, 1.02, 0.93], redondo = c.espTipo === 'redondo', T = c.espTipo === 'picape' && c.espT;
+    for (const s of [1, -1]) if (T) this.poe(sup(T[0] - 0.004, T[1] - 0.004, 0.3), 0.008, [s * x, y, z - 0.052], [0, 0, 0], s); else if (redondo) this.poe(sup(0.111, 0.0625, 1), 0.007, [s * x, y, z - 0.047], [0, 0, 0], s); else this.poe(sup(0.133, (k) => 0.0535 * (1 - 0.32 * sst(-0.2, 1, k * s)), 0.8), 0.0072, [s * x, y + 0.002, z - 0.053], [0, s * Math.atan(0.02 / 0.13), 0], s);
   }
   // Liga o reflexo de verdade (só no veículo de quem joga, em primeira pessoa)
   get liga() { return this._l; }

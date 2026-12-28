@@ -14,7 +14,7 @@ npm run dev
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
-Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Seis carros e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
+Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Sete carros, três picapes e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho. Nas picapes, o aerofólio dá lugar às peças de caçamba (santo-antônio e capota marítima).
 
 | Tecla | Ação |
 | --- | --- |
@@ -68,7 +68,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 
 - `src/main.js` e `src/abertura.js`: abertura, tela inicial e lista de jogos
 - `src/shared/`: loop, imagem, teclado e mouse, som, gravação local
-- `src/games/mare-alta/formas.js` e `pintura.js`: forma e detalhes de cada carro
+- `src/games/mare-alta/formas.js`, `pintura.js` e `letreiro.js`: forma, detalhes e letras em relevo de cada carro e picape
 - `tools/motos_formas.mjs`, `src/games/mare-alta/motos.js` e `motoPintura.js`: forma, medidas e grafismos de cada moto
 - `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
 - `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos

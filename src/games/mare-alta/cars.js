@@ -78,5 +78,33 @@ export const CARS = [
     stats: { top: 62, accel: 21.5, grip: 1.36, offroad: 0.95 }, som: 0.85,
     roda: { tipo: 'arame', aro: '#0f3fc4', cravo: 0.013, onda: 0.006, simples: true }, porCor: { '#d81f1a': { roda: { aro: '#1a1b1d' } }, '#e8651a': { roda: { aro: '#1a1b1d' } }, '#1d1f22': { roda: { aro: '#b0893f' } }, '#2f8f3a': { roda: { aro: '#2f8f3a' } } },
   },
+  // Sedã e picapes. `porCor` troca rodas, frisos e desenho conforme a cor de fábrica
+  {
+    id: 'marlim', name: 'Marlim', preco: 98000, note: 'Sedã equilibrado: firme na curva e bom de estrada',
+    color: '#eceded', metal: 0.05, colors: ['#eceded', '#0a0b0d', '#121a35', '#8d9196', '#7a1420', '#2c5a9c'],
+    stats: { top: 72, accel: 17.9, grip: 1.53, offroad: 0.45 },
+    roda: { n: 5, par: 0.17, junto: 0.6, w: 0.0165, abre: 0.05, cor: '#b9bdc2', aro: '#c9cdd1', pinca: '#3a3d42', fundo: 0.24, miolo: '#17323a' },
+    porCor: { '#0a0b0d': { roda: { n: 5, par: 0.27, w: 0.0135, cor: '#8f9499', aro: '#1b1d20', junto: 0.45 } }, '#121a35': { metal: 0.6, roda: { n: 5, par: 0.2, w: 0.0105, junto: 0.2, cor: '#aeb3b8', aro: '#c4c8cc', extra: { n: 5, meio: 0.5, par: 0.2, junto: 0.2 } } } },
+  },
+  {
+    id: 'barracuda', picape: true, name: 'Barracuda', preco: 245000, note: 'Picape de deserto: salta duna e não reclama',
+    color: '#1238b8', metal: 0.55, colors: ['#1238b8', '#0b0c0e', '#e6e8ea', '#c65a1c', '#5b6066', '#3f5140'],
+    stats: { top: 66, accel: 17.4, grip: 1.34, offroad: 0.97 }, som: 0.8,
+    roda: { n: 6, par: 0.2, w: 0.0135, junto: 0.35, cor: '#2a2c2f', aro: '#1d1f22', pinca: '#2a2c2f', fundo: 0.3, aroK: 0.62, terra: true, miolo: '#34373b' },
+  },
+  {
+    id: 'cachalote', picape: true, name: 'Cachalote', preco: 310000, note: 'Pesada e a diesel: empurra qualquer coisa',
+    color: '#0b0c0e', metal: 0.1, colors: ['#0b0c0e', '#eceded', '#7a1420', '#54585d', '#20458c', '#8a8172'],
+    stats: { top: 63, accel: 16.8, grip: 1.26, offroad: 0.85 }, som: 0.6,
+    roda: { n: 8, w: 0.02, abre: 0.5, cor: '#141517', aro: '#1a1b1e', pinca: '#26282b', fundo: 0.25, aroK: 0.64, terra: true, miolo: '#34373b' }, letra: ['#5d6268', 0.25, 0.9],
+    porCor: Object.fromEntries(['#eceded', '#7a1420', '#54585d', '#20458c', '#8a8172'].map((k) => [k, { friso: ['#d5d8db', 0.08, 1], letra: ['#d5d8db', 0.08, 1], roda: { n: 8, par: 0.12, w: 0.0105, junto: 0.5, abre: 0.3, cor: '#1a1b1e', aro: '#8d9196' } }])),
+  },
+  {
+    id: 'orca', picape: true, name: 'Orca', preco: 390000, note: 'Compressor e pneu enorme: a picape mais rápida da ilha',
+    color: '#d3141c', metal: 0.05, colors: ['#d3141c', '#4b4e53', '#0b0c0e', '#e6e8ea', '#1f4fa3', '#c9861a'], faixa: '',
+    stats: { top: 72, accel: 19.4, grip: 1.32, offroad: 0.95 }, som: 0.86,
+    roda: { n: 9, par: 0.14, w: 0.012, junto: 0.45, cor: '#1c1d20', aro: '#232528', pinca: '#c81f1a', fundo: 0.34, aroK: 0.6, terra: true, miolo: '#34373b' }, friso: ['#17181a', 0.3, 0.2], letra: ['#a4a9ae', 0.25, 0.9],
+    porCor: { '#d3141c': { faixa: 'racha', letra: ['#d3141c', 0.35, 0.1] }, '#4b4e53': { metal: 0.6, roda: { cor: '#a9adb2', aro: '#b9bdc2' } } },
+  },
 ];
 for (const c of CARS) c.wheelbase = 2.8;

@@ -8,7 +8,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { box, cone, ell, pack, polygonize, smin } from './sdf.mjs';
 
 const smax = (a, b, k) => -smin(-a, -b, k), { abs, hypot, sqrt, max, min, pow } = Math;
-const MAT = { corpo: 0, tinta: 1, brilho: 2, fosco: 3, metal: 4, carbono: 5, placa: 6 };
+const MAT = { corpo: 0, tinta: 1, brilho: 2, fosco: 3, metal: 4, carbono: 5, placa: 6, friso: 7 };
 
 // Distância até um polígono, com cantos arredondados
 function poly(pts, r = 0) {
@@ -93,15 +93,19 @@ export function carroceria(c) {
       const g = grad(...p); for (let k = 0; k < 3; k++) { m.pos[i + k] = p[k]; m.normal[i + k] = g[k]; }
     }
   };
-  return { f, liso, cuts, prender, front, rear, side, T, G, W, zf, zr };
+  const top = (x, z) => T(z) - (c.queda ?? 0.05) * pow(abs(x) / W(z), 2.6) + (c.capo?.(abs(x), z) ?? 0);
+  return { f, liso, cuts, prender, front, rear, side, top, T, G, W, zf, zr };
 }
 
 // Peças soltas: retrovisor, aerofólio, saídas de escape…
 const PECAS = {
-  retrovisor: (c) => { const z = c.esp?.[0] ?? 0.62, y = c.esp?.[1] ?? 1.02, x = c.esp?.[2] ?? 0.93, m = c.espMat ?? MAT.brilho; return c.espTipo === 'redondo' ? [
+  retrovisor: (c) => { const z = c.esp?.[0] ?? 0.62, y = c.esp?.[1] ?? 1.02, x = c.esp?.[2] ?? 0.93, m = c.espMat ?? MAT.brilho; if (c.espTipo === 'picape') { const [w, h] = c.espT; return [{ mat: m, cell: 0.009, lo: [x - w - 0.2, y - h - 0.16, z - 0.16], hi: [x + w + 0.04, y + h + 0.05, z + 0.2], k: 0.014, prims: [
+    { f: (px, py, pz) => { const u = (px - x) / w, v = (py - y) / h, back = z - 0.05; let d = smax(box([x, y, z], [w + 0.012, h + 0.012, 0.075 - 0.02 * u * u - 0.012 * v * v], 0.034)(px, py, pz), back - pz, 0.01); return max(d, -(max(abs(px - x) - w + 0.006, abs(py - y) - h + 0.006, pz - back - 0.014) - 0.004)); } },
+    { f: cone([x - w * 0.55, y - h * 0.72, z + 0.02], [x - w - 0.17, y - h * 0.72 - 0.055, z + 0.05], 0.026, 0.034) }] }]; }
+    return c.espTipo === 'redondo' ? [
     { mat: m, cell: 0.012, lo: [x - 0.24, y - 0.14, z - 0.16], hi: [x + 0.16, y + 0.14, z + 0.16], k: 0.02, prims: [{ f: (px, py, pz) => max(ell([x, y, z], [0.125, 0.07, 0.1])(px, py, pz), smax(z - 0.045 - pz, -1, 0.01)) }, { f: cone([x - 0.06, y - 0.04, z], [x - 0.2, y - 0.075, z + 0.02], 0.018, 0.022) }] }] : [
     // Carcaça com ponta, friso no meio e dois braços
-    { mat: m, cell: 0.0085, lo: [x - 0.26, y - 0.13, z - 0.14], hi: [x + 0.17, y + 0.12, z + 0.17], k: 0.012, prims: [{ f: (px, py, pz) => { const u = (px - x) / 0.13, t = 0.062 * (1 - 0.32 * sst(-0.2, 1, u)), back = z - 0.05 - 0.02 * u; let d = smax(ell([x, y, z - 0.02], [0.142, t, 0.118])(px, py, pz) * 1, abs(py - y - 0.004) - t * 0.86, 0.03); d = smax(d, back - pz, 0.012); d = max(d, -(max(abs(px - x) - 0.112, abs(py - y - 0.002) - t * 0.68, pz - back - 0.012) - 0.004)); return smax(d, -(hypot(py - y + 0.028 - (pz - z) * 0.05, max(0, back + 0.02 - pz)) - 0.0035), 0.004); } },
+    { mat: m, cell: 0.0085, lo: [x - 0.26, y - 0.13, z - 0.14], hi: [x + 0.17, y + 0.12, z + 0.17], k: 0.012, prims: [{ f: (px, py, pz) => { const u = (px - x) / 0.13, t = (c.espAlt ?? 0.062) * (1 - 0.32 * sst(-0.2, 1, u)), back = z - 0.05 - 0.02 * u; let d = smax(ell([x, y, z - 0.02], [0.142, t, 0.118])(px, py, pz) * 1, abs(py - y - 0.004) - t * 0.86, 0.03); d = smax(d, back - pz, 0.012); d = max(d, -(max(abs(px - x) - 0.112, abs(py - y - 0.002) - t * 0.68, pz - back - 0.012) - 0.004)); return smax(d, -(hypot(py - y + 0.028 - (pz - z) * 0.05, max(0, back + 0.02 - pz)) - 0.0035), 0.004); } },
       { f: cone([x - 0.09, y - 0.03, z + 0.01], [x - 0.24, y - 0.05, z + 0.035], 0.013, 0.015) }, { f: cone([x - 0.08, y - 0.05, z + 0.005], [x - 0.24, y - 0.088, z + 0.045], 0.012, 0.016) }] }]; },
   splitter: (c, b) => [{ mat: MAT.brilho, cell: 0.012, lo: [0, 0.09, b.zf + c.R], hi: [1.08, 0.24, 2.7], prims: [{ f: (x, y, z) => { const e = z - (b.front(x, 0.2) + (c.lip ?? 0.035)); return max(smax(smax(e, x - (b.W(z) - 0.005), 0.06), abs(y - (c.lipY ?? 0.145)) - 0.014, 0.018), b.zf + c.R + 0.09 - z); } }] }],
   saia: (c, b) => [{ mat: MAT.brilho, cell: 0.014, lo: [0.5, 0.09, b.zr], hi: [1.05, 0.3, b.zf], prims: [{ f: (x, y, z) => max(abs(y - (c.saiaY ?? 0.175)) - 0.016, x - (b.W(z) - 0.008 + 0.02 * sst(0.2, -0.8, z)), 0.6 - x, z - (b.zf - c.R - 0.07), b.zr + (c.Rt || c.R) + 0.07 - z) - 0.006 }] }],
@@ -109,12 +113,37 @@ const PECAS = {
   ducktail: (c, b) => { const yb = c.duckY ?? c.topo[1][1], zt = b.rear(0, yb), y0 = c.duck ?? 0.035, w = c.duckW ?? 0.72; return [{ mat: c.duckMat ?? MAT.brilho, cell: 0.012, lo: [0, yb - 0.16, zt - 0.09], hi: [w + 0.06, yb + 0.2, zt + 0.5], prims: [{ f: (x, y, z) => { const q = z - b.rear(x, yb) + 0.014 + y0 * 0.35, top = b.T(z) - (c.queda ?? 0.05) * pow(abs(x) / b.W(z), 2.6) + 0.002 + y0 * sst(0.24, 0.02, q) - 0.075 * sst(w - 0.2, w + 0.02, x); return smax(max(y - top, q - 0.24, -0.012 - b.liso(x, y, z), yb - 0.075 + 0.5 * q - y), max(-q, x - w), 0.012); } }] }]; },
   placa: (c, b) => { const [y0, w] = c.placaF, z0 = b.front(0, y0) + 0.012; return [{ mat: MAT.placa, cell: 0.012, lo: [0, y0 - w * 0.16, z0 - 0.05], hi: [w * 0.56, y0 + w * 0.16, z0 + 0.03], prims: [{ f: (x, y, z) => box([0, y0, 0], [w / 2, w * 0.145, 0.006], 0.004)(x, y, z - z0 + 0.12 * x * x) }] }]; },
   escapes: (c, b) => tubos(c, b, c.escX, c.escR ?? 0.05),
+  // Relevo: um desenho em qualquer vista vira peça sólida que acompanha a lataria. `a` = de quanto até quanto para fora
+  relevo: (c, b) => c.relevo.map((q) => {
+    const g = poly(q.p, q.r ?? 0.015), F = (q.furos || []).map((h) => poly(h, q.rf ?? 0.015)), us = q.p.map((v) => v[0]), vs = q.p.map((v) => v[1]), A = typeof q.a === 'function' ? q.a : () => q.a, k = q.k ?? 0.01, u0 = min(...us), u1 = max(...us), v0 = min(...vs), v1 = max(...vs);
+    const S = { f: (x, y, z) => z - b.front(x, y), t: (x, y, z) => b.rear(x, y) - z, l: (x, y, z) => x - b.side(y, z), c: (x, y, z) => y - b.top(x, z) }[q.v], uv = { f: (x, y) => [x, y], t: (x, y) => [x, y], l: (x, y, z) => [z, y], c: (x, y, z) => [x, z] }[q.v];
+    const E = []; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const u = max(q.v === 'l' ? -9 : 0, u0) + ((u1 - max(q.v === 'l' ? -9 : 0, u0)) * i) / 8, v = v0 + ((v1 - v0) * j) / 8, [a0, a1] = A(u, v), s = { f: () => b.front(u, v), t: () => -b.rear(u, v), l: () => b.side(v, u), c: () => b.top(u, v) }[q.v](); E.push(s + a0, s + a1); }
+    const e0 = min(...E) - 0.03, e1 = max(...E) + 0.03, m = 0.03, X = [u0 <= 0 ? 0 : u0 - m, u1 + m], Y = [v0 - m, v1 + m];
+    const [lo, hi] = { f: [[X[0], Y[0], e0], [X[1], Y[1], e1]], t: [[X[0], Y[0], -e1], [X[1], Y[1], -e0]], l: [[max(0.3, e0), Y[0], u0 - m], [e1, Y[1], u1 + m]], c: [[X[0], e0, Y[0]], [X[1], e1, Y[1]]] }[q.v];
+    return { mat: MAT[q.m ?? 'fosco'], cell: q.cell ?? (q.m === 'friso' ? 0.0085 : 0.011), alvo: 0.3, lo, hi, prims: [{ f: (x, y, z) => { const w = uv(x, y, z), [a0, a1] = A(...w), s = S(x, y, z); let d = smax(g(...w), max(s - a1, a0 - s), k); for (const h of F) d = smax(d, -h(...w), 0.012); return d; } }] };
+  }),
+  // Para-choque: casca grossa em volta da ponta do carro, com furos
+  choque: (c, b) => c.choque.map((q) => {
+    const F = (q.furos || []).map((h) => poly(h, q.rf ?? 0.02)), s = q.v === 'f' ? 1 : -1, L = c.wb / 2 + 1.6, k = q.k ?? 0.03; // q.z = onde começa, perto da roda
+    return { mat: MAT[q.m ?? 'fosco'], alvo: 0.16, cell: q.cell ?? 0.014, lo: [0, q.y[0] - 0.04, s > 0 ? q.z - 0.03 : -L], hi: [1.2, q.y[1] + 0.04, s > 0 ? L : -q.z + 0.03], prims: [{ f: (x, y, z) => { const l = b.liso(x, y, z), y0 = q.y[0] + (q.sobe ?? 0) * x * x, y1 = q.y[1] + (q.sobe1 ?? 0) * x * x; let d = smax(smax(l - q.t, y - y1, k), y0 - y, k); d = smax(d, q.z - s * z, 0.012); for (const h of F) if (s * z > c.wb / 2 + 0.55) d = smax(d, -h(x, y), 0.008); return max(d, -0.02 - l); } }] };
+  }),
+  // Alargadores de plástico em volta das rodas
+  abas: (c, b) => [b.zf, b.zr].map((w, i) => { const r = i ? c.Rt || c.R : c.R, a = r + (c.vao ?? 0.05), L = c.abaL ?? 0.05, H = c.abaH ?? 0.1; return { mat: MAT[c.abaM ?? 'fosco'], alvo: 0.16, cell: 0.013, lo: [0.6, 0.3, w - a - 0.2], hi: [1.24, r + a + 0.2, w + a + 0.2], prims: [{ f: (x, y, z) => { const d = hypot(z - w, y - r) - a, dq = pow(pow(abs(z - w), 3.2) + pow(max(0, y - r), 3.2), 1 / 3.2) - a, s = b.liso(x, y, z); return max(smax(smax(s - L * sst(H * 1.25, H * 0.35, dq), -d - 0.004, 0.014), smax(dq - H, (c.abaY ?? 0.42) - y, 0.01), 0.012), -0.03 - s); } }] }; }),
+  // Chassi, eixos e diferencial, que aparecem por baixo da picape
+  chassi: (c, b) => { const R = c.R, y = c.chaoY ?? 0.5, zf = b.zf, zr = b.zr; return [{ mat: MAT.fosco, alvo: 0.16, cell: 0.02, lo: [0, 0.18, zr - 1.0], hi: [0.9, y + 0.16, zf + 0.75], k: 0.02, prims: [
+    { f: box([0.44, y, (zf + zr) / 2 - 0.15], [0.045, 0.06, (zf - zr) / 2 + 0.75], 0.015) }, { f: cone([0, R, zr], [0.8, R, zr], 0.045) }, { f: ell([0.04, R, zr], [0.17, 0.155, 0.16]) }, { f: cone([0.02, R, zr], [0.08, y, zf - 0.6], 0.035) },
+    { f: cone([0.3, R - 0.06, zf - 0.05], [0.8, R - 0.1, zf], 0.032) }, { f: cone([0.3, R - 0.06, zf + 0.2], [0.8, R - 0.1, zf], 0.028) }, { f: box([0, R + 0.02, zf], [0.34, 0.09, 0.3], 0.04) }, { f: cone([0.62, R - 0.08, zr + 0.1], [0.55, y + 0.12, zr + 0.28], 0.032) }, { f: cone([0.44, y, zr + 0.75], [0.6, R - 0.05, zr], 0.028) }] }]; },
+  estribo: (c, b) => { const [y0, x0, z0, z1] = c.estribo; return [{ mat: MAT.fosco, cell: 0.012, lo: [0.55, y0 - 0.07, z0 - 0.04], hi: [x0 + 0.1, y0 + 0.16, z1 + 0.04], k: 0.02, prims: [{ f: (x, y, z) => smax(box([x0, y0, (z0 + z1) / 2], [0.078, 0.026, (z1 - z0) / 2], 0.022)(x, y, z), -(max(abs(x - x0) - 0.045, abs(((z * 14) % 1 + 1) % 1 - 0.5) / 14 - 0.022, y0 + 0.021 - y)), 0.004) }, ...[0.12, 0.5, 0.88].map((t) => ({ f: cone([x0 - 0.05, y0, z0 + (z1 - z0) * t], [x0 - 0.3, y0 + 0.08, z0 + (z1 - z0) * t], 0.02) }))] }]; },
+  // Lanterninhas do teto das picapes grandes
+  marcas: (c, b) => { const g = (x, z) => { let y = 2.3; for (let k = 0; k < 70; k++) y -= b.liso(x, y, z) * 0.7; return y; }; return c.marcas.map(([x, z]) => { const y = g(x, z); return { mat: MAT.brilho, cell: 0.008, lo: [x ? x - 0.09 : 0, y - 0.04, z - 0.09], hi: [x + 0.09, y + 0.06, z + 0.09], prims: [{ f: ell([x, y, z], [0.058, 0.026, 0.05]) }] }; }); },
+  // Santo-antônio: arco tubular na frente da caçamba
+  arco: (c, b) => { const [z, x, y0, y1] = c.arco; return [{ mat: MAT.brilho, cell: 0.014, lo: [0, y0 - 0.12, z - 1.1], hi: [x + 0.12, y1 + 0.1, z + 0.16], k: 0.03, prims: [{ f: cone([0, y1, z], [x - 0.2, y1 - 0.012, z], 0.034) }, { f: cone([x - 0.2, y1 - 0.012, z], [x - 0.07, y1 - 0.11, z], 0.034) }, { f: cone([x - 0.07, y1 - 0.11, z], [x, y0, z - 0.02], 0.034) }, { f: cone([x - 0.08, y1 - 0.13, z], [x, y0 + 0.02, z - 0.85], 0.032) }, { f: cone([0, y1 - 0.24, z], [x - 0.05, y1 - 0.24, z], 0.02) }, ...[0.16, 0.42].map((q) => ({ f: cone([q, y1 - 0.24, z], [q, y1, z], 0.016) })), { f: box([x, y0, z - 0.42], [0.05, 0.016, 0.5], 0.012) }] }]; },
   // Lâminas dentro da grade principal
-  laminas: (c, b) => { const q = b.cuts[c.laminaDe ?? 0], ys = q.p.map((v) => v[1]), y0 = min(...ys), n = c.laminaN ?? 9, st = (max(...ys) - y0) / n; return [{ mat: MAT.brilho, cell: 0.009, lo: [0, y0 - 0.03, b.zf + 0.4], hi: [max(...q.p.map((v) => v[0])) + 0.05, max(...ys) + 0.03, b.front(0, 0.5) + 0.06],
-    prims: [{ f: (x, y, z) => { const e = q.f(x, y), s = z - b.front(x, y), k = c.laminaPe ? x / 0.031 + 0.1 : (y - y0) / st, sp = c.laminaPe ? 0.031 : st; return min(max(e + 0.004, abs(k - Math.floor(k) - 0.5) * sp - (c.laminaPe ? 0.0055 : 0.0075), abs(s + 0.026) - 0.013) - 0.002, max(abs(e - 0.001) - 0.0055, abs(s - 0.001) - 0.012) - 0.002); } }] }]; },
-  puxador: (c, b) => { const [z0, y0] = c.puxador; return [{ mat: MAT.tinta, cell: 0.008, lo: [0.6, y0 - 0.05, z0 - 0.16], hi: [1.05, y0 + 0.05, z0 + 0.16], prims: [{ f: (x, y, z) => { const s = b.liso(x, y, z), u = (z - z0) / 0.112, h = 0.017 * sqrt(max(0.05, 1 - u * u * 0.75)); return max(smax(smax(abs(s - 0.008) - 0.007, abs(y - y0 - z * 0.02 + z0 * 0.02) - h, 0.008), abs(z - z0) - 0.112, 0.012), -0.01 - s); } }] }]; },
+  laminas: (c, b) => { const q = b.cuts[c.laminaDe ?? 0], ys = q.p.map((v) => v[1]), y0 = min(...ys), n = c.laminaN ?? 9, st = (max(...ys) - y0) / n, gr = c.laminaG ?? 0.0075; return [{ mat: MAT[c.laminaM ?? 'brilho'], cell: c.laminaCel ?? 0.009, lo: [0, y0 - 0.03, b.zf + 0.4], hi: [max(...q.p.map((v) => v[0])) + 0.05, max(...ys) + 0.03, max(b.front(0, y0), b.front(0, max(...ys))) + 0.06],
+    prims: [{ f: (x, y, z) => { const e = q.f(x, y), s = z - b.front(x, y), k = c.laminaPe ? x / 0.031 + 0.1 : (y - y0) / st, sp = c.laminaPe ? 0.031 : st; return min(max(e + 0.004, abs(k - Math.floor(k) - 0.5) * sp - (c.laminaPe && !c.laminaG ? 0.0055 : gr), abs(s + 0.026) - 0.013) - 0.002, c.laminaAro === false ? 9 : max(abs(e - 0.001) - (c.laminaG ? 0.009 : 0.0055), abs(s - 0.001) - 0.012) - 0.002); } }] }]; },
+  puxador: (c, b) => (Array.isArray(c.puxador[0]) ? c.puxador : [c.puxador]).flatMap(([z0, y0]) => { return [{ mat: MAT.tinta, cell: 0.008, lo: [0.6, y0 - 0.05, z0 - 0.16], hi: [1.12, y0 + 0.05, z0 + 0.16], prims: [{ f: (x, y, z) => { const s = b.liso(x, y, z), u = (z - z0) / 0.112, h = 0.017 * sqrt(max(0.05, 1 - u * u * 0.75)); return max(smax(smax(abs(s - 0.008) - 0.007, abs(y - y0 - z * 0.02 + z0 * 0.02) - h, 0.008), abs(z - z0) - 0.112, 0.012), -0.01 - s); } }] }]; }),
   barbatana: (c, b) => { const z0 = c.barbatana, y0 = b.G(z0) - 0.012; return [{ mat: MAT.brilho, cell: 0.008, lo: [0, y0 - 0.03, z0 - 0.14], hi: [0.05, y0 + 0.09, z0 + 0.14], prims: [{ f: (x, y, z) => { const t = (z0 + 0.1 - z) / 0.2, h = 0.062 * sst(0, 0.85, t); return smax(smax(y - y0 - h, x - 0.02 * (1 - 0.7 * (y - y0) / 0.07) * sst(-0.02, 0.35, t), 0.012), max(z0 - 0.095 - z + (y - y0) * 0.35, y0 - 0.03 - y), 0.01); } }] }]; },
-  limpadores: (c, b) => { const g = (x, z) => { let y = 1.4; for (let k = 0; k < 60; k++) y -= b.liso(x, y, z) * 0.7; return y + 0.012; }, z1 = c.limpa ?? 1.06, A = [[-0.1, z1], [0.18, z1 - 0.055], [0.46, z1 - 0.085], [0.62, z1 - 0.13]].map(([x, z]) => [x, g(x, z), z]); return [{ mat: MAT.fosco, cell: 0.0085, lo: [0.0, 0.85, z1 - 0.3], hi: [0.75, 1.15, z1 + 0.1], prims: [0, 1, 2].map((i) => ({ f: cone(A[i], A[i + 1], 0.0085) })) }]; },
+  limpadores: (c, b) => { const g = (x, z) => { let y = c.alto ?? 1.4; for (let k = 0; k < 70; k++) y -= b.liso(x, y, z) * 0.7; return y + 0.012; }, z1 = c.limpa ?? 1.06, A = [[-0.1, z1], [0.18, z1 - 0.055], [0.46, z1 - 0.085], [0.62, z1 - 0.13]].map(([x, z]) => [x, g(x, z), z]); return [{ mat: MAT.fosco, cell: 0.0085, lo: [0.0, min(...A.map((q) => q[1])) - 0.06, z1 - 0.3], hi: [0.75, max(...A.map((q) => q[1])) + 0.06, z1 + 0.1], prims: [0, 1, 2].map((i) => ({ f: cone(A[i], A[i + 1], 0.0085) })) }]; },
   difusor: (c, b) => { const z0 = b.rear(0, 0.4); return [{ mat: MAT.fosco, cell: 0.02, lo: [0, 0.12, z0 - 0.1], hi: [0.6, 0.42, z0 + 0.6], prims: (c.aletas ?? [0.08, 0.24]).map((x) => ({ f: box([x, 0.265, z0 + 0.13], [0.007, 0.075, 0.17], 0.006, [-0.32, 0, 0]) })) }]; },
 };
 // ── Peças da oficina ──
@@ -129,12 +158,12 @@ const KITS = {
   // Largo: para-lamas parafusados
   largo: (c, b) => [b.zf, b.zr].flatMap((w, i) => {
     const r = i ? c.Rt || c.R : c.R, a = r + (c.vao ?? 0.05), L = 0.052 + i * 0.012;
-    return [{ mat: MAT.tinta, cell: 0.014, lo: [0.55, 0.13, w - a - 0.2], hi: [1.16, r + a + 0.2, w + a + 0.2], ao: 1, prims: [{ f: (x, y, z) => { const d = hypot(z - w, y - r) - a, s = b.liso(x, y, z), e = L * sst(0.125, 0.0, d) ** 0.7; return smax(smax(s - e, -d - 0.004, 0.012), smax(d - 0.125, 0.15 - y, 0.01), 0.006) ; } }].map((p) => ({ f: (x, y, z) => max(p.f(x, y, z), -0.02 - b.liso(x, y, z)) })) },
-      { mat: MAT.metal, cell: 0.007, lo: [0.55, 0.2, w - a - 0.2], hi: [1.16, r + a + 0.2, w + a + 0.2], prims: [0.35, 0.85, 1.35, 1.79, 2.29, 2.79].map((t) => { const y = r + Math.sin(t) * (a + 0.097), z = w + Math.cos(t) * (a + 0.097); let x = 1.1; for (let k = 0; k < 40; k++) x -= max(0.0008, b.liso(x, y, z) * 0.8); return { f: ell([x + 0.012, y, z], [0.007, 0.011, 0.011]) }; }) }];
+    return [{ mat: MAT.tinta, cell: 0.014, lo: [0.55, 0.13, w - a - 0.2], hi: [1.28, r + a + 0.2, w + a + 0.2], ao: 1, prims: [{ f: (x, y, z) => { const d = hypot(z - w, y - r) - a, s = b.liso(x, y, z), e = L * sst(0.125, 0.0, d) ** 0.7; return smax(smax(s - e, -d - 0.004, 0.012), smax(d - 0.125, 0.15 - y, 0.01), 0.006) ; } }].map((p) => ({ f: (x, y, z) => max(p.f(x, y, z), -0.02 - b.liso(x, y, z)) })) },
+      { mat: MAT.metal, cell: 0.007, lo: [0.55, 0.2, w - a - 0.2], hi: [1.28, r + a + 0.2, w + a + 0.2], prims: [0.35, 0.85, 1.35, 1.79, 2.29, 2.79].map((t) => { const y = r + Math.sin(t) * (a + 0.097), z = w + Math.cos(t) * (a + 0.097); let x = 1.24; for (let k = 0; k < 50; k++) x -= max(0.0008, b.liso(x, y, z) * 0.8); return { f: ell([x + 0.012, y, z], [0.007, 0.011, 0.011]) }; }) }];
   }),
 };
 function tubos(c, b, xs, r) {
-  const y = c.escY ?? 0.3, z = b.rear(xs[0], y) - 0.02;
+  const y = c.escY ?? 0.3, z = b.rear(xs[0], y) - 0.02 + (c.escZ ?? 0);
   const o = c.escOval ?? 1; return [
     { mat: MAT.metal, cell: 0.0095, lo: [0, y - 0.1, z - 0.06], hi: [max(...xs) + 0.13, y + 0.1, z + 0.24], prims: xs.map((x) => ({ f: (px, py, pz) => { const q = hypot((px - x) / o, py - y); return min(max(abs(q - r) - 0.0045, z - pz, pz - z - 0.2), hypot(q - r, pz - z) - 0.0085) - 0.001; } })) },
     { mat: MAT.fosco, cell: 0.012, lo: [0, y - 0.1, z], hi: [max(...xs) + 0.13, y + 0.1, z + 0.24], prims: xs.map((x) => ({ f: (px, py, pz) => max(hypot((px - x) / o, py - y) - r + 0.002, z + 0.075 - pz, pz - z - 0.19) })) }];
@@ -157,7 +186,7 @@ function esculpir(b, layers, cell, small) {
     let m = polygonize(L, L.cell, L.lo, L.hi);
     if (L.lo[0] < 0) for (let i = 0; i < m.pos.length; i += 3) if (abs(m.pos[i]) < L.cell * 0.3) { m.pos[i] = 0; m.normal[i] = 0; }
     if (corpo) b.prender(m, L.cell);
-    m = simplificar(m, small ? 0.5 : corpo ? 0.16 : 0.35, small ? 0.01 : corpo ? 0.0012 : 0.002);
+    m = simplificar(m, small ? 0.5 : corpo ? 0.16 : L.alvo ?? 0.35, small ? 0.01 : corpo ? 0.0012 : 0.002);
     const base = out.pos.length / 3;
     for (let i = 0; i < m.pos.length; i += 3) {
       const [x, y, z] = m.pos.slice(i, i + 3), [nx, ny, nz] = m.normal.slice(i, i + 3);
@@ -177,12 +206,12 @@ await MeshoptSimplifier.ready;
 const only = process.argv.slice(2);
 for (const [id, c] of Object.entries(FORMAS)) {
   if (only.length && !only.includes(id)) continue;
-  const t = Date.now(), b = carroceria(c), len = c.wb / 2 + 1.35, parts = (l) => l.flatMap((p) => (typeof p === 'function' ? p(c, b, { MAT, box, cone, ell, smax, smin, sst, max, min, abs, hypot }) : PECAS[p](c, b)));
-  const corpo = (cell) => ({ mat: MAT.corpo, cell, lo: [-cell / 2, 0.06, -len], hi: [1.12, 1.62, len], prims: [{ f: b.f }] });
+  const t = Date.now(), b = carroceria(c), len = c.comp ?? c.wb / 2 + 1.35, W = c.meia ?? 1.12, H = c.alto ?? 1.62, fino = process.env.RAPIDO ? 0.022 : c.cel ?? 0.0145, parts = (l) => l.flatMap((p) => (typeof p === 'function' ? p(c, b, { MAT, box, cone, ell, smax, smin, sst, max, min, abs, hypot }) : PECAS[p](c, b)));
+  const corpo = (cell) => ({ mat: MAT.corpo, cell, lo: [-cell / 2, 0.06, -len], hi: [W, H, len], prims: [{ f: b.f }] });
   const all = {
-    corpo: esculpir(b, [corpo(0), ...parts(c.pecas)].map((L, i) => (i ? L : corpo(process.env.RAPIDO ? 0.022 : 0.0145))), process.env.RAPIDO ? 0.022 : 0.0145),
+    corpo: esculpir(b, [corpo(0), ...parts(c.pecas)].map((L, i) => (i ? L : corpo(fino))), fino),
     longe: esculpir(b, [corpo(0.045), ...parts([...c.pecas, ...c.kit])], 0.045, true),
-    original: esculpir(b, parts(c.kit)), pista: esculpir(b, KITS.pista(c, b)), largo: esculpir(b, KITS.largo(c, b)), pato: esculpir(b, PECAS.ducktail(c, b)),
+    original: esculpir(b, parts(c.kit)), pista: esculpir(b, c.picape ? parts(c.kit) : KITS.pista(c, b)), largo: esculpir(b, KITS.largo(c, b)), pato: esculpir(b, c.picape ? PECAS.arco(c, b) : PECAS.ducktail(c, b)),
   };
   const gz = gzipSync(pack(all, true), { level: 9 });
   writeFileSync(new URL(`../src/assets/malhas/carro-${id}.bin`, import.meta.url), gz);

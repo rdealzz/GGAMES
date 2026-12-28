@@ -11,8 +11,8 @@ import { Piloto } from './piloto.js';
 // ─────────────────────────────────────────────────────────────
 const PERTO = 90, LONGE = 260, COMUNS = ['#e6e8ea', '#c4c6c9', '#0c0d10', '#5b6066', '#1f2f4d', '#7a1a1c', '#8a8172'];
 const DIST = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const caixa = (o, x, z, h, W = 0.95, L = 2.2) => { o.x = x; o.z = z; o.hw = W; o.hd = L; o.s = Math.sin(h); o.c = Math.cos(h); o.alto = W < 0.6 ? 1.1 : 1.62; return o; };
-export const caixaDe = (o, b, x = b.pos.x, z = b.pos.z, h = b.heading) => (b.spec.moto ? caixa(o, x, z, h, 0.38, 1.02) : caixa(o, x, z, h));
+export const caixa = (o, x, z, h, W = 0.95, L = 2.2) => { o.x = x; o.z = z; o.hw = W; o.hd = L; o.s = Math.sin(h); o.c = Math.cos(h); o.alto = W < 0.6 ? 1.1 : W > 1 ? 1.95 : 1.62; return o; };
+export const caixaDe = (o, b, x = b.pos.x, z = b.pos.z, h = b.heading) => (b.spec.moto ? caixa(o, x, z, h, 0.38, 1.02) : b.spec.picape ? caixa(o, x, z, h, 1.05, b.base / 2 + 1.1) : caixa(o, x, z, h));
 
 export class Transito {
   constructor(world, scene, { rodando = 9, parados = 10, evita = [] } = {}) {

@@ -327,10 +327,10 @@ export async function start(root, exit) {
   function updateCamera(dt, t) {
     const v = Math.abs(body.speed);
     if (mode === 'oficina') { // câmera gira até a peça escolhida; dá para arrastar
-      const [a0, r1, h0, z1] = foco, mt = body.spec.moto, r0 = r1 * (mt ? 0.66 : 1), z0 = z1 * (mt ? 0.7 : 1), portrait = camera.aspect < 0.9, k = snapOf ? 1 : 1 - Math.exp(-3.2 * dt), a = body.heading + a0 + orb, r = r0 * (portrait ? 1.45 : 1.12), sn = Math.sin(body.heading), cs = Math.cos(body.heading);
-      tmp.set(body.pos.x + sn * z0 + Math.sin(a) * r, body.pos.y + h0, body.pos.z + cs * z0 + Math.cos(a) * r); tmp.y = Math.max(tmp.y, world.ground(tmp.x, tmp.z) + 0.45);
+      const [a0, r1, h0, z1] = foco, mt = body.spec.moto, pk = body.spec.picape ? 0.3 : 0, r0 = r1 * (mt ? 0.66 : 1 + pk * 0.75), z0 = z1 * (mt ? 0.7 : 1 + pk), portrait = camera.aspect < 0.9, k = snapOf ? 1 : 1 - Math.exp(-3.2 * dt), a = body.heading + a0 + orb, r = r0 * (portrait ? 1.45 : 1.12), sn = Math.sin(body.heading), cs = Math.cos(body.heading);
+      tmp.set(body.pos.x + sn * z0 + Math.sin(a) * r, body.pos.y + h0 + pk, body.pos.z + cs * z0 + Math.cos(a) * r); tmp.y = Math.max(tmp.y, world.ground(tmp.x, tmp.z) + 0.45);
       camera.position.lerp(tmp, k);
-      const o = portrait ? 0 : -r * 0.25; tmp.set(body.pos.x + sn * z0 + Math.cos(a) * o, body.pos.y + (portrait ? 0.62 - r * 0.24 : 0.62), body.pos.z + cs * z0 - Math.sin(a) * o); look.lerp(tmp, k);
+      const o = portrait ? 0 : -r * 0.25; tmp.set(body.pos.x + sn * z0 + Math.cos(a) * o, body.pos.y + pk + (portrait ? 0.62 - r * 0.24 : 0.62), body.pos.z + cs * z0 - Math.sin(a) * o); look.lerp(tmp, k);
       camera.lookAt(look); camera.fov = damp(camera.fov, 40, 4, dt); camera.updateProjectionMatrix(); snapCam = true; snapOf = false;
       return;
     }
@@ -339,11 +339,11 @@ export async function start(root, exit) {
     if (aPe) { ape.camera(camera, dt); snapCam = true; return; }
     if (mode === 'menu') {
       if (orbDrag === null) menuAngle += dt * 0.16;
-      const a = body.heading + menuAngle, portrait = camera.aspect < 0.9, r = (portrait ? 8.5 : 6.4) * (body.spec.moto ? 0.66 : 1);
+      const a = body.heading + menuAngle, portrait = camera.aspect < 0.9, r = (portrait ? 8.5 : 6.4) * (body.spec.moto ? 0.66 : body.spec.picape ? 1.36 : 1);
       camera.position.set(body.pos.x + Math.sin(a) * r, body.pos.y + 1.75, body.pos.z + Math.cos(a) * r);
       camera.position.y = Math.max(camera.position.y, world.ground(camera.position.x, camera.position.z) + 0.7);
       // Desloca o olhar para o carro ficar ao lado do painel
-      const o = portrait ? 0 : body.spec.moto ? -1.2 : -1.9;
+      const o = portrait ? 0 : body.spec.moto ? -1.2 : body.spec.picape ? -2.3 : -1.9;
       look.set(body.pos.x + Math.cos(a) * o, body.pos.y + (portrait ? -1.3 : 0.65), body.pos.z - Math.sin(a) * o);
       camera.lookAt(look);
       camera.fov = 45;
@@ -363,14 +363,14 @@ export async function start(root, exit) {
     if (cam === 2) {
       primeiraPessoa(G, v, real);
     } else {
-      const mt = body.spec.moto, back = (cam ? 9.5 : 5.9) * (mt ? 0.76 : 1) + v * 0.018, up = cam ? 3.6 : mt ? 1.95 : 2.15;
+      const mt = body.spec.moto, pk = body.spec.picape, back = (cam ? 9.5 : 5.9) * (mt ? 0.76 : pk ? 1.2 : 1) + v * 0.018, up = (cam ? 3.6 : mt ? 1.95 : 2.15) + (pk ? 0.55 : 0);
       const A = camH + G, alto = body.pos.y + up, perto = Math.cos(sobe * 0.9), livre = visada(world, body.pos.x, body.pos.z, -Math.sin(A), -Math.cos(A), back * perto, () => alto);
       recuo = snapCam || livre < recuo ? livre : damp(recuo, livre, 3, real);
       camPos.set(body.pos.x - Math.sin(A) * recuo, 0, body.pos.z - Math.cos(A) * recuo);
       const wantY = Math.max(body.pos.y + up + Math.sin(sobe * 0.9) * back, world.ground(camPos.x, camPos.z) + 1);
       camPos.y = snapCam ? wantY : damp(camera.position.y, wantY, 9, dt);
       camera.position.copy(camPos);
-      const fr = 3.5 * Math.max(0, Math.cos(G)) * perto; camera.lookAt(look.set(body.pos.x + Math.sin(A) * fr, body.pos.y + 1.05, body.pos.z + Math.cos(A) * fr));
+      const fr = 3.5 * Math.max(0, Math.cos(G)) * perto; camera.lookAt(look.set(body.pos.x + Math.sin(A) * fr, body.pos.y + (pk ? 1.35 : 1.05), body.pos.z + Math.cos(A) * fr));
     }
     shake = Math.max(shake * Math.exp(-7 * dt), body.impact * 0.5, body.surface !== 'road' && body.onGround ? v * 0.0009 : 0);
     camera.position.x += Math.sin(t * 61) * shake * 0.18;
@@ -622,7 +622,7 @@ export async function start(root, exit) {
     // Retrovisores: a rua atrás entra em imagem pequena, sem pressa: a cada 2 a 5 quadros
     const dentro = cam === 2 && !aPe && !['menu', 'oficina', 'estilo'].includes(mode) && shell.level > 0;
     for (const e of [body.model.espelhos, cabine?.esp]) if (e) { e.liga = dentro; e.base = body.model.group.matrixWorld; }
-    if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : 1.15, [body.model.group, ...markers]); }
+    if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : body.spec.picape ? 1.65 : 1.15, [body.model.group, ...markers]); }
     post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
   });
 

@@ -24,6 +24,7 @@ export class CarBody {
     this.stats = { freio: 1, drift: 0, ...spec.stats };
     this.base = (spec.moto ? MEDIDAS : FORMAS)[spec.id].wb;
     this.raio = 0.98; this.corpo = 1.175; this.vira = 0.56; this.reage = 14; // tamanho e agilidade
+    if (spec.picape) Object.assign(this, { raio: 1.07, vira: 0.54, reage: 11 }); // mais pesada: responde mais devagar
     this.heave = this.heaveV = 0; // molas da suspensão
     this.boost = 1; // ajuste dos rivais
     this.impact = 0;
