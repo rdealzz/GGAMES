@@ -158,7 +158,7 @@ export class GameMap {
       x.filter = 'blur(9px)'; x.globalAlpha = 0.9; x.drawImage(c, 0, 0);
     }, false);
     const am = new THREE.Mesh(new THREE.PlaneGeometry(w2 * 2, d2 * 2).rotateX(-Math.PI / 2).translate(0, 0.006, 0), new THREE.MeshBasicMaterial({ map: ao, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-    am.renderOrder = 1;
+    am.renderOrder = -2; // pintura do chão antes de tudo que é transparente: a fumaça fica por cima, e o resto segue por distância
     sc.add(am);
 
     this.rects('#').forEach((r, k) => this.building(r, k, T, pick, R));
@@ -312,7 +312,7 @@ export class GameMap {
         x.globalCompositeOperation = 'destination-out'; speckle(x, w, w, 9000, 0.9, 3, 5);
       }, false);
       const b = this.bounds[k], sq = new THREE.Mesh(new THREE.PlaneGeometry(b.max.x - b.min.x, b.max.z - b.min.z).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: paint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.9 }));
-      sq.position.set(p.x, 0.008, p.z); sq.receiveShadow = true; sq.renderOrder = 2; sc.add(sq);
+      sq.position.set(p.x, 0.008, p.z); sq.receiveShadow = true; sq.renderOrder = -1; sc.add(sq);
     }
   }
 

@@ -3,6 +3,7 @@ import '../../shared/inter.css';
 import './style.css';
 import './celular.css';
 import { Shell } from '../../shared/shell.js';
+import { tapaSombra } from '../../shared/post.js';
 import { store } from '../../shared/store.js';
 import { bindDisplay, displaySettings } from '../../shared/opcoes.js';
 import { clamp, damp, formatTime, lerp } from '../../shared/util.js';
@@ -107,11 +108,11 @@ export async function start(root, exit) {
   const PN = 140, pPos = new Float32Array(PN * 3), pA = new Float32Array(PN), pS = new Float32Array(PN), pC = new Float32Array(PN * 3), pV = [];
   const pg = new THREE.BufferGeometry();
   for (const [n, a, k] of [['position', pPos, 3], ['a', pA, 1], ['s', pS, 1], ['c', pC, 3]]) pg.setAttribute(n, new THREE.BufferAttribute(a, k).setUsage(THREE.DynamicDrawUsage));
-  const dust = new THREE.Points(pg, new THREE.ShaderMaterial({
+  const dust = new THREE.Points(pg, tapaSombra(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: 'attribute float a,s;attribute vec3 c;varying float A;varying vec3 C;void main(){A=a;C=c;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=s*700./-p.z;gl_Position=projectionMatrix*p;}',
     fragmentShader: 'varying float A;varying vec3 C;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(C,A*smoothstep(1.,.1,d));\n#include <colorspace_fragment>\n}',
-  }));
+  })));
   dust.frustumCulled = false;
   scene.add(dust);
   let pi = 0;
