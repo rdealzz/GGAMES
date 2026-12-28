@@ -15,6 +15,18 @@ const LEVELS = [
   { scale: 1.75, samples: 4, shadow: 4096, blur: 13, detail: 1 },
 ];
 
+let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
+export const avisarQueda = (motivo) => dispatchEvent(new CustomEvent('ggames:queda', { detail: motivo }));
+// Solta da placa de vídeo tudo que a cena usa. Sem isso, o que fica guardado entre partidas segura o jogo antigo inteiro na memória
+export function soltar(raiz) {
+  const feito = new Set(), larga = (x) => { if (x && !feito.has(x)) { feito.add(x); x.dispose?.(); } };
+  raiz.traverse((o) => {
+    larga(o.geometry); if (o.isInstancedMesh || o.isLight) o.dispose?.();
+    for (const m of [o.material, o.customDepthMaterial].flat()) if (m) { larga(m); for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value), ...Object.values(m.userData?.u || {}).map((u) => u?.value)]) if (v?.isTexture) larga(v); }
+  });
+  if (raiz.environment) larga(raiz.environment); if (raiz.background?.isTexture) larga(raiz.background);
+}
+
 // Base comum dos jogos: tela, loop, entrada, áudio e limpeza ao sair.
 export class Shell {
   constructor(root, className) {
@@ -40,6 +52,7 @@ export class Shell {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
     this.max = LEVELS.length - 1;
     while (this.max > 4 && LEVELS[this.max].scale > devicePixelRatio) this.max--;
+    this.max = Math.min(this.max, teto);
     this.level = Math.min(4, this.max);
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0 };
     this.resize = () => {
@@ -56,6 +69,17 @@ export class Shell {
     };
     addEventListener('resize', this.resize, { signal: this.abort.signal });
     this.applyLevel();
+    const o = { signal: this.abort.signal };
+    this.renderer.domElement.addEventListener('webglcontextlost', () => { teto = Math.max(1, Math.min(teto, this.level) - 1); avisarQueda('video'); }, o);
+    addEventListener('beforeunload', (e) => { if (this.input.jogando()) e.preventDefault(); }, o); // Ctrl + W no meio da partida pergunta antes de fechar
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.input.ctrlLivre = false; }, o);
+  }
+  /** Tela cheia ao entrar na partida. Chame num clique. É o único modo em que o navegador deixa Ctrl + W e Esc com o jogo */
+  telaCheia() {
+    const d = document, el = d.documentElement;
+    if (!opt.cheia || d.fullscreenElement || !d.fullscreenEnabled || matchMedia('(pointer: coarse)').matches) return;
+    this.input.trocaTela = performance.now() + 1500;
+    el.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN']).then(() => { this.input.ctrlLivre = true; })).catch(() => {});
   }
   get detail() { return LEVELS[this.level].detail; }
   applyLevel() {
@@ -84,22 +108,28 @@ export class Shell {
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
     } else if (bad < 0.02 && ++g.good > 8 + g.up && this.level < this.max) { this.level++; g.good = 0; g.wait = 1.5; this.applyLevel(); }
   }
-  fix() { const want = { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4; if (want !== this.level) { this.level = want; this.applyLevel(); } }
+  fix() { const want = Math.min(this.max, { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4); if (want !== this.level) { this.level = want; this.applyLevel(); } }
   run(frame) {
-    let last = performance.now();
+    let last = performance.now(), erros = 0;
     const tick = (now) => {
       if (this.abort.signal.aborted) return;
+      requestAnimationFrame(tick); // antes do quadro: um erro isolado não congela o jogo
       const raw = Math.max(0.0001, (now - last) / 1000);
       last = now;
       this.govern(raw);
-      frame(Math.min(raw, 0.05), now / 1000);
+      try { frame(Math.min(raw, 0.05), now / 1000); erros = 0; } catch (e) {
+        if (!erros++) console.error(e);
+        if (erros === 45) avisarQueda(String(e?.stack || e).slice(0, 400));
+      }
       this.input.endFrame();
-      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
-  dispose() {
+  dispose(...cenas) {
     this.abort.abort();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    navigator.keyboard?.unlock?.();
+    cenas.forEach(soltar);
     this.input.unlock();
     this.audio.dispose();
     this.post.free();

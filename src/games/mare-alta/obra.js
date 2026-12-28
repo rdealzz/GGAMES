@@ -26,6 +26,8 @@ function placas() { // atlas dos letreiros: 2 colunas x 16 linhas
 }
 export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.indexOf(n); return [(i % 2) * 0.5 + 0.004, 1 - Math.floor(i / 2) / 16 - 1 / 16 + 0.002, 0.492, 1 / 16 - 0.004]; };
 
+export function soltarObra() { ruidoTex?.dispose(); letras?.dispose(); ruidoTex = letras = null; }
+
 const FRAG = /* glsl */ `
 varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,letras;uniform vec3 olho;
 float rd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}

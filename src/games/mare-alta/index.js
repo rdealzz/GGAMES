@@ -5,10 +5,11 @@ import { store } from '../../shared/store.js';
 import { bindDisplay, displaySettings } from '../../shared/opcoes.js';
 import { clamp, damp, formatTime, lerp } from '../../shared/util.js';
 import { CARS } from './cars.js';
-import { buildCar, loadCars } from './carModel.js';
+import { buildCar, loadCars, soltarCarros } from './carModel.js';
 import { FOCO, guardarMods, modsDe, numeros, painelOficina } from './oficina.js';
 import { CarBody } from './physics.js';
 import { Race, makeMarker, makeRaces } from './race.js';
+import { soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { HALF, SIZE, World } from './world.js';
 
@@ -133,8 +134,10 @@ export async function start(root, exit) {
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.12 }); handlers[el.dataset.a](el.dataset.v); });
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
+  input.jogando = () => mode === 'drive';
   function drive() {
     mode = 'drive';
+    shell.telaCheia();
     ui.menu.hidden = true;
     ui.hud.hidden = false;
     audio.start();
@@ -434,5 +437,6 @@ export async function start(root, exit) {
   // Usado nos testes automáticos
   const api = { buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  return () => { endRace(); limparPintura(); shell.dispose(); };
+  const fim = () => { endRace(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }

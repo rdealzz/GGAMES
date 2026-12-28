@@ -18,7 +18,8 @@ const GAMES = [
 
 const app = document.getElementById('app');
 let stop = null, token = 0, ligado = false;
-const home = () => { location.hash = ''; };
+let saindo = false, atual = '';
+const home = () => { saindo = true; location.hash = ''; };
 
 function inicio() {
   const ac = new AbortController(), on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: ac.signal });
@@ -74,12 +75,16 @@ function inicio() {
   return () => { segue = false; clearInterval(relogio); ac.abort(); el.remove(); };
 }
 
-async function route() {
+async function route(recomeca = false) {
+  const quer = location.hash.slice(1);
+  // Voltar do navegador (tecla, gesto ou botão lateral do mouse) no meio da partida: pausa em vez de fechar o jogo
+  if (recomeca !== true && stop?.ocupado?.() && !saindo && quer !== atual) { history.pushState(null, '', '#' + atual); stop.pausa(); return; }
+  saindo = false; atual = quer;
   const me = ++token;
   stop?.();
   stop = null;
   app.innerHTML = '';
-  const game = GAMES.find((g) => g.id === location.hash.slice(1));
+  const game = GAMES.find((g) => g.id === quer);
   if (!game) {
     document.title = 'GGames';
     if (ligado) { stop = inicio(); return; }
@@ -104,5 +109,16 @@ async function route() {
     app.innerHTML = '<div class="erro"><p>Não consegui abrir o jogo. Seu navegador precisa de WebGL 2 ativado.</p><a href="#">Voltar para o início</a></div>';
   }
 }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => route());
+// Placa de vídeo caiu ou o jogo travou: reabre sozinho, com a qualidade um degrau abaixo
+let quedas = 0;
+addEventListener('ggames:queda', async (e) => {
+  if (!stop) return;
+  const video = e.detail === 'video';
+  store.set('queda', { jogo: atual, motivo: e.detail, quando: Date.now() });
+  if (++quedas > 3) { stop(); stop = null; app.innerHTML = `<div class="erro"><p>${video ? 'A placa de vídeo parou de responder várias vezes. Em Ajustes, escolha a qualidade Baixa.' : 'O jogo encontrou um erro e não conseguiu continuar.'}</p><a href="#">Voltar para o início</a></div>`; return; }
+  await route(true);
+  const aviso = document.createElement('p'); aviso.className = 'aviso'; aviso.role = 'status'; aviso.textContent = video ? 'A placa de vídeo parou de responder. Reabri o jogo com a qualidade um pouco menor.' : 'O jogo travou com um erro e foi reaberto.';
+  document.body.append(aviso); setTimeout(() => aviso.remove(), 7000);
+});
 route();

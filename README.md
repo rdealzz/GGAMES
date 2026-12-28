@@ -30,7 +30,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com i
 
 | Tecla | Ação |
 | --- | --- |
-| W A S D, Shift, Ctrl, Espaço | andar, silencioso, agachar, pular |
+| W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
 | Mouse | mirar e atirar; botão direito usa a luneta |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |

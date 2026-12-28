@@ -1,6 +1,6 @@
 @import '@fontsource-variable/archivo/wdth.css';
 * { box-sizing: border-box; }
-html, body, #app { height: 100%; margin: 0; }
+html, body, #app { height: 100%; margin: 0; overscroll-behavior: none; }
 body { font: 17px/1.45 'Archivo Variable', system-ui, sans-serif; background: #10272d; overflow: hidden; }
 .game { position: fixed; inset: 0; overflow: hidden; background: #10272d; }
 .game canvas { display: block; }
@@ -61,3 +61,5 @@ body { font: 17px/1.45 'Archivo Variable', system-ui, sans-serif; background: #1
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 .fps { position: absolute; right: 10px; top: 8px; z-index: 6; font: 650 12px/1 'Archivo Variable', sans-serif; font-variant-numeric: tabular-nums; color: #fff; background: #0008; padding: 5px 7px; border-radius: 6px; pointer-events: none; }
 .fps:empty { display: none; }
+
+.aviso { position: fixed; z-index: 20; left: 50%; top: 22px; translate: -50%; margin: 0; max-width: min(520px, calc(100% - 32px)); padding: 13px 20px; border-radius: 12px; background: #fff; color: #14181b; font-weight: 600; font-size: 16px; box-shadow: 0 8px 30px #0006; }

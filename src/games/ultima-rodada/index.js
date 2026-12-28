@@ -12,7 +12,7 @@ import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
 import { GUN_INFO, brass, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
-import { loadGente } from '../../shared/boneco.js';
+import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
 import { Visao } from './visao.js';
 import { displaySettings, bindDisplay } from '../../shared/opcoes.js';
@@ -224,7 +224,7 @@ export async function start(root, exit) {
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
   const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
-  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta ou o golpe forte da faca</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C ou Ctrl</dt><dd>agachar</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta ou o golpe forte da faca</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   // ── Lobby em 3D ──
   const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
   const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
@@ -275,7 +275,9 @@ export async function start(root, exit) {
     ui.hud.hidden = false;
     document.activeElement?.blur();
     if (!buyOpen) input.lock();
+    shell.telaCheia();
   }
+  input.jogando = () => mode === 'play';
   function showPause() {
     if (mode !== 'play') return;
     mode = 'pause';
@@ -337,11 +339,13 @@ export async function start(root, exit) {
     x.restore();
   }
 
+  let avisouCtrl = false;
   function playerInput(dt) {
     const p = game.player, w = p.weapon;
     const s = 0.0022 * sens * (p.scoped ? 0.32 : 1);
     p.yaw -= input.dx * s; p.pitch = clamp(p.pitch - input.dy * s, -1.53, 1.53);
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
+    if (input.pressed('ControlLeft') && !input.ctrlLivre && !avisouCtrl) { avisouCtrl = true; say('Agache com C', 'O Ctrl só funciona em tela cheia, senão Ctrl + W fecha a aba'); }
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump();
@@ -365,7 +369,7 @@ export async function start(root, exit) {
     if (!p.alive) return;
     const f = input.down('KeyW') - input.down('KeyS'), r = input.down('KeyD') - input.down('KeyA'), s = Math.sin(p.yaw), c = Math.cos(p.yaw), frozen = game.phase === 'buy' || buyOpen;
     if (input.down('Space') && !buyOpen && p.ground) p.askJump();
-    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight'), duck: input.down('ControlLeft', 'KeyC') });
+    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight'), duck: input.down('KeyC') || (input.ctrlLivre && input.down('ControlLeft')) });
   }
 
   function updateView(dt, t) {
@@ -462,5 +466,6 @@ export async function start(root, exit) {
   });
 
   if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
-  return () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(); };
+  const fim = () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); if (import.meta.env.DEV) delete window.__game; };
+  return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

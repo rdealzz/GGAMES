@@ -137,6 +137,9 @@ export function materialGente() {
   return m;
 }
 
+/** Larga a placa de vídeo ao sair do jogo. Os dados continuam prontos para a próxima abertura */
+export function soltarGente() { for (const t of Object.values(TX || {})) t?.dispose?.(); MAT?.dispose(); PROF?.dispose(); MAT = PROF = null; }
+
 const cc = new THREE.Color(), RGB = (h) => { cc.set(h).convertLinearToSRGB(); return [cc.r * 255, cc.g * 255, cc.b * 255]; };
 const PANO = { m_jeans: 1, m_calca: 1, f_jeans: 1, f_short: 1, m_terno: 4, m_calcaSocial: 4, f_vestido: 5, f_vestidoCurto: 5, f_vestidoFesta: 5, s_tenis: 6, s_trilha: 6, s_bota: 6, m_bermuda: 2, m_listrada: 3, f_listrada: 3 };
 /** Quais formas um visual usa, com o peso de cada uma */

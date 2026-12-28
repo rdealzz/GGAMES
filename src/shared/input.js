@@ -9,13 +9,17 @@ export class Input {
     this.locked = false;
     this.freeLook = false; // usado quando o navegador recusa prender o mouse
     this.onLockChange = null;
+    this.jogando = () => false; // o jogo diz quando está em partida
+    this.ctrlLivre = false; // em tela cheia o navegador entrega o Ctrl para o jogo
+    this.soltei = false;
     const o = { signal };
     addEventListener('keydown', (e) => {
-      if (e.target.matches?.('input, select')) return;
+      if (e.target.matches?.('input, select, textarea')) return;
+      const botao = e.target.matches?.('button, a');
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) {
         // Botões focados continuam funcionando com Espaço e Tab.
-        if (!e.target.matches?.('button, a')) e.preventDefault();
-      }
+        if (!botao) e.preventDefault();
+      } else if (this.jogando() && !(botao && e.code === 'Enter') && !/^(F5|F11|F12|Escape)$/.test(e.code)) e.preventDefault(); // Ctrl + R, D, S, 1… não podem recarregar nem trocar de aba no meio da partida
       if (!e.repeat) this.hits.add(e.code);
       this.keys.add(e.code);
     }, o);
@@ -27,12 +31,17 @@ export class Input {
     }, o);
     addEventListener('mouseup', (e) => this.buttons.delete(e.button), o);
     el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
+    for (const t of ['mousedown', 'mouseup', 'auxclick']) addEventListener(t, (e) => { if (e.button > 2) e.preventDefault(); }, { signal, capture: true }); // botões laterais do mouse são "voltar" e "avançar" no navegador
     addEventListener('mousemove', (e) => {
       if (this.locked || this.freeLook) { this.dx += e.movementX; this.dy += e.movementY; }
     }, o);
     el.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { signal, passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === el;
+      if (this.locked) this.freeLook = false;
+      const meu = this.soltei && !this.locked; this.soltei = false;
+      if (meu) return; // quem soltou o mouse foi o jogo (loja, pausa): não é para pausar
+      if (!this.locked && performance.now() < (this.trocaTela || 0) && this.jogando()) { this.lock(); return; } // entrar em tela cheia pode soltar o mouse
       this.onLockChange?.(this.locked);
     }, o);
   }
@@ -49,7 +58,7 @@ export class Input {
   }
   unlock() {
     this.freeLook = false;
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) { this.soltei = true; document.exitPointerLock(); }
   }
   down(...codes) { return codes.some((c) => this.keys.has(c)); }
   pressed(...codes) { return codes.some((c) => this.hits.has(c)); }

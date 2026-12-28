@@ -110,6 +110,13 @@ function contact() { // sombra de contato: segura o carro no chão
   return new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: shadowTex, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
 }
 
+// Ao sair do jogo: as malhas ficam guardadas para abrir rápido na próxima vez, mas largam a placa de vídeo antiga
+export function soltarCarros() {
+  for (const b of Object.values(bodies)) for (const g of Object.values(b)) g.dispose?.();
+  for (const q of wheelCache.values()) { q.spin.dispose(); q.stat.dispose(); } for (const g of asaCache.values()) g?.dispose();
+  wheelCache.clear(); asaCache.clear(); shadowTex?.dispose(); shadowTex = null; wheelMaterial().dispose();
+}
+
 // Tudo que a oficina muda na aparência. `kit`: original, pista, largo ou total (largo + pista)
 export const visualPadrao = (spec) => ({ cor: spec.color, acabamento: 'fabrica', kit: 'original', asa: spec.asa || (FORMAS[spec.id].pato ? 'pato' : 'nenhum'), roda: 'original', corRoda: null, pinca: null, altura: 0, cambagem: 0 });
 export const ACABAMENTOS = [{ id: 'fabrica', nome: 'De fábrica' }, { id: 'solido', nome: 'Sólida' }, { id: 'metalica', nome: 'Metálica' }, { id: 'perolada', nome: 'Perolada' }, { id: 'cromada', nome: 'Cromada' }, { id: 'fosca', nome: 'Fosca' }];
