@@ -215,7 +215,7 @@ export class Horda extends Game {
     if (paga) this.ganha(z.tipo === 'bruto' ? Z.pontos.bruto : modo === 'explosao' ? Z.pontos.explosao : modo === 'faca' ? Z.pontos.faca : cab ? Z.pontos.cabeca : Z.pontos.corpo);
     this.emit('kill', p, z, how, cab);
     const ultimo = !this.faltam && !this.vivos;
-    if (this.nevoa && ultimo) return this.solta1(z.pos, 'municao');
+    if (this.nevoa && ultimo) return this.solta1(z.estado === 'caca' ? z.pos : z.janela.dentro, 'municao'); // sempre do lado em que dá para pegar
     if (z.estado !== 'caca' || !paga) return; // item só cai do lado de dentro
     if (z.tipo === 'bruto') this.solta1(z.pos);
     else if (this.saiu < Z.itensPorRodada && (this.juntou >= this.meta || Math.random() < 0.02)) { this.saiu++; this.juntou = 0; this.meta *= 1.14; this.solta1(z.pos); }
@@ -234,13 +234,14 @@ export class Horda extends Game {
 
   // ── Tiro ──
   fire(f, forte = false) {
-    if (this.phase !== 'live' || !this.gatilho(f, forte)) return false;
-    const w = f.weapon; f.eye(o); f.sinceShot = 0;
+    const salvo = f.safe; if (this.phase !== 'live' || !this.gatilho(f, forte)) return false;
+    const w = f.weapon; f.eye(o); f.sinceShot = 0; f.safe = salvo; // aqui atirar não cancela a proteção de quem acabou de levantar
     if (w.melee) return this.corta(f, w, forte);
     if (w.orbe) {
       this.direcao(f, f.inaccuracy(), d); this.coice(f);
-      const pos = o.clone().addScaledVector(d, 0.7), fim = o.clone().addScaledVector(d, this.map.ray(o, d, 120).dist); pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06;
-      this.orbes.push({ pos, vel: fim.sub(pos).normalize().multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
+      const livre = this.map.ray(o, d, 120).dist, pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
+      if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
+      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
     }
     const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads), saidas = [];
     for (let k = 0; k < n; k++) {
@@ -262,7 +263,7 @@ export class Horda extends Game {
   }
   /** Facada rápida (V) sem trocar de arma: puxa a faca, corta e devolve a arma */
   facada(p) {
-    if (!p.alive || p.volta || (p.slot === 3 && p.cool > 0)) return; if (p.slot !== 3) { p.volta = p.slot; p.slot = 3; p.reloading = p.ads = 0; p.scoped = false; this.emit('z-facada'); } p.cool = 0; p.tVolta = 0.44; this.fire(p);
+    if (!p.alive || p.volta || (p.slot === 3 && p.cool > 0)) return; if (p.slot !== 3) { p.resta = p.cool; p.volta = p.slot; p.slot = 3; p.reloading = p.ads = 0; p.scoped = false; this.emit('z-facada'); } p.cool = 0; p.tVolta = 0.44; this.fire(p);
   }
   equip(f, slot) { if (f.volta) { if (!f.guns[slot]) return; f.volta = 0; } super.equip(f, slot); }
   estoura(n) {
@@ -318,7 +319,7 @@ export class Horda extends Game {
     if (it.tipo === 'janela') return { texto: 'Segure E para consertar a janela', solto: true, pode: true, preco: 0 };
     if (it.tipo === 'gerador') return this.luz ? null : B('Ligar o gerador');
     if (it.tipo === 'granada') return p.granada >= Z.granadas ? B('Granadas completas', 0, false) : B('Granadas', it.preco);
-    if (it.tipo === 'arma') { const g = this.tem(it.id); if (!g) return B(WEAPONS[it.id].name, it.preco); return g.reserve >= g.w.reserve ? B('Munição completa', 0, false) : B(`Munição para ${g.w.name}`, g.nivel ? Z.municaoForjada : Math.ceil(it.preco / 20) * 10); }
+    if (it.tipo === 'arma') { const g = this.tem(it.id); if (!g && this.forja.arma?.id === it.id) return B(`${WEAPONS[it.id].name}: a sua está na forja`, 0, false); if (!g) return B(WEAPONS[it.id].name, it.preco); return g.reserve >= g.w.reserve ? B('Munição completa', 0, false) : B(`Munição para ${g.w.name}`, g.nivel ? Z.municaoForjada : Math.ceil(it.preco / 20) * 10); }
     if (it.tipo === 'bebida') { const b = BEBIDAS[it.id]; if (!this.luz && !b.semLuz) return B(`${b.nome}: falta ligar o gerador`, 0, false); if (p.bebidas.has(it.id)) return B(`${b.nome}: você já tomou`, 0, false); if (it.id === 'coco' && this.cocos >= b.vezes) return B('Água de Coco: acabou', 0, false); return { ...B(b.nome, b.preco), sub: b.efeito }; }
     if (it.tipo === 'caixa') { const c = this.caixa; return c.estado === 'fechada' ? { ...B('Caixa Surpresa', Z.caixa), sub: 'Uma arma sorteada' } : c.estado === 'pronta' ? B(`Pegar ${WEAPONS[c.premio].name}`) : null; }
     if (it.tipo === 'forja') { const F = this.forja, g = p.gun; if (!this.luz) return B('Forja: falta ligar o gerador', 0, false); if (F.estado === 'pronta') return B(`Pegar ${F.arma.w.name}`); if (F.estado !== 'livre') return null; if (g.w.melee) return B('Forja: segure a arma que quer evoluir', 0, false); if (g.nivel >= 3) return B(`${g.w.name} já está no máximo`, 0, false); return { ...B(`Evoluir ${g.w.name} para ${FORJADAS[g.id][g.nivel]}`, Z.forja[g.nivel]), sub: 'Mais dano, pente e munição' }; }
@@ -338,9 +339,10 @@ export class Horda extends Game {
     return true;
   }
   sorteiaArma() { const l = Object.entries(SORTE).filter(([id]) => !this.tem(id) && this.forja.arma?.id !== id); let x = Math.random() * l.reduce((s, [, n]) => s + n, 0); for (const [id, n] of l) if ((x -= n) <= 0) return id; return l[0][0]; }
-  // Você leva duas armas e a faca: a nova ocupa o lugar vago ou o da arma na mão
+  // Você leva duas armas e a faca: a nova ocupa o lugar vago ou o da arma na mão. Se já tem uma igual, fica com a melhor das duas, cheia
   recebe(g) {
-    const p = this.player, s = !p.guns[1] ? 1 : !p.guns[2] ? 2 : p.slot !== 3 ? p.slot : p.last === 2 ? 2 : 1; if (p.slot !== s) p.last = p.slot; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
+    const p = this.player, igual = [1, 2].find((k) => p.guns[k]?.id === g.id); if (igual && p.guns[igual].nivel > g.nivel) { const a = p.guns[igual]; a.ammo = a.w.mag; a.reserve = a.w.reserve; g = a; }
+    const s = igual || (!p.guns[1] ? 1 : !p.guns[2] ? 2 : p.slot !== 3 ? p.slot : p.last === 2 ? 2 : 1); if (p.slot !== s) p.last = p.slot; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
   }
   stepUso(dt, usa) {
     const p = this.player, it = (this.perto = this.phase === 'live' ? this.acha() : null), J = it?.tipo === 'janela' ? it.J : null;
@@ -361,7 +363,7 @@ export class Horda extends Game {
     if (this.phase === 'fim') { p.fall = Math.min(1, p.fall + dt * 1.6); if ((this.time -= dt) <= 0) { this.phase = 'done'; this.emit('over'); return; } }
     this.stepArmas(dt); p.ferido += dt;
     if (p.alive && p.ferido > Z.cura && p.hp < p.vidaMax) p.hp = Math.min(p.vidaMax, p.hp + dt * p.vidaMax * 0.7);
-    if (p.volta && (p.tVolta -= dt) <= 0) { const s = p.volta; p.volta = 0; if (p.guns[s]) { p.slot = s; p.cool = 0.16; p.pronta = p.shots = 0; this.emit('z-guarda'); } }
+    if (p.volta && (p.tVolta -= dt) <= 0) { const s = p.volta; p.volta = 0; if (p.guns[s]) { p.slot = s; p.cool = Math.max(0.16, p.resta - 0.44); p.pronta = p.shots = 0; this.emit('z-guarda'); /* o intervalo da arma continua contando: a faca não acelera o tiro */ } }
     this.stepHorda(dt); this.stepNades(dt); this.stepOrbes(dt); this.stepItens(dt); this.stepUso(dt, usa);
   }
 }

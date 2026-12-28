@@ -81,7 +81,7 @@ export class Audio {
     g.gain.value = 0;
     src.connect(f).connect(g).connect(this.master);
     src.start();
-    return { gain: g.gain, freq: f.frequency };
+    return { gain: g.gain, freq: f.frequency, para: () => { src.stop(); g.disconnect(); } };
   }
   suspend() { this.ctx?.suspend(); }
   dispose() { this.ctx?.close(); this.ctx = null; }

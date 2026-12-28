@@ -238,7 +238,7 @@ export async function start(root, exit) {
     if (type === 'z-facada') { vm.set('faca', vm.faca); vm.draw = 0.12; vm.since = 1; }
     if (type === 'z-guarda') vm.equip();
     if (type === 'z-porta') radarImg = map.radar(8);
-    if (type === 'z-rodada') { say(`Rodada ${a[0]}`, a[1], 3.6); painel.rodada(a[1] && game.nevoa); for (const [f, t] of game.nevoa ? [[98, 0], [92, 0.9], [82, 1.8]] : [[110, 0], [82, 0.5]]) { audio.tone({ freq: f, to: f * 0.93, dur: 1.5, gain: 0.34, type: 'sawtooth', delay: t }); audio.tone({ freq: f * 1.5, to: f * 1.42, dur: 1.3, gain: 0.14, type: 'sawtooth', delay: t }); } }
+    if (type === 'z-rodada') { if (a[0] > store.get('rodada.zumbis', 0)) store.set('rodada.zumbis', a[0]); say(`Rodada ${a[0]}`, a[1], 3.6); painel.rodada(a[1] && game.nevoa); for (const [f, t] of game.nevoa ? [[98, 0], [92, 0.9], [82, 1.8]] : [[110, 0], [82, 0.5]]) { audio.tone({ freq: f, to: f * 0.93, dur: 1.5, gain: 0.34, type: 'sawtooth', delay: t }); audio.tone({ freq: f * 1.5, to: f * 1.42, dur: 1.3, gain: 0.14, type: 'sawtooth', delay: t }); } }
     if (type === 'z-limpa') { say('Rodada vencida', game.round === 1 ? 'Conserte as janelas e gaste seu dinheiro' : '', 2.6); [262, 330, 392, 523].forEach((f, i) => audio.tone({ freq: f, dur: 0.5, delay: i * 0.12, gain: 0.13, type: 'triangle' })); }
     if (type === 'z-luz') say('Gerador ligado', 'A forja e as máquinas de bebida já funcionam', 3.4);
     if (type === 'z-bebida') vm.equip();
@@ -247,7 +247,7 @@ export async function start(root, exit) {
     if (type === 'z-caiu') { say('Você caiu', `Rodada ${game.round}`, 9); audio.tone({ freq: 160, to: 40, dur: 1.8, gain: 0.5, type: 'sawtooth' }); shell.post.cutBlur(); }
   }
   // Gemidos espalhados, mais raivosos conforme eles chegam perto
-  let tVoz = 1;
+  let tVoz = 1, recorde = 0; // o recorde é guardado a cada rodada, para não se perder se você sair no meio
   function vozes(dt) {
     if ((tVoz -= dt) > 0) return; const l = game.zumbis.filter((z) => z.alive && z.estado !== 'brota'); tVoz = l.length ? clamp(2.2 / Math.sqrt(l.length), 0.35, 2) * (0.6 + Math.random() * 0.8) : 1;
     if (!l.length) return; const z = l[Math.floor(Math.random() * l.length)], s = at(z.pos, 36); audio.gemido({ gain: 0.3 * s.gain, pan: s.pan, freq: z.voz, dur: 0.7 + Math.random() * 1.1, raiva: z.passo > 3 ? 0.75 : z.perto ? 0.45 : 0.1 });
@@ -272,7 +272,7 @@ export async function start(root, exit) {
   const partida = () => lobby.estado({ mapa: mapaDaVez(), modo: kind, nivel: level });
   // No lobby, os zumbis são montados um por vez para a partida abrir sem espera
   function adianta() { if (kind === 'zumbis' && mode === 'menu' && !shell.abort.signal.aborted && preparar()) setTimeout(adianta, 90); }
-  function trocaMapa() { partida(); drop(); setTimeout(() => { setMap(mapaDaVez()); adianta(); }, 60); }
+  function trocaMapa() { partida(); drop(); setTimeout(() => { if (shell.abort.signal.aborted) return; setMap(mapaDaVez()); adianta(); }, 60); }
   lobby.liga(telaLobby.lastChild, on, {
     jogar: newGame, sair: exit, som: (n) => { audio.start(); somLobby[n](); }, pintou: () => { somLobby.troca(); vm.prepare(); },
     mapa: (k) => { if (k === mapaDaVez()) return; mapId = k; store.set('rodada.mapa', k); trocaMapa(); },
@@ -316,7 +316,7 @@ export async function start(root, exit) {
   }
   function novaHorda() {
     while (preparar());
-    game = new Horda(map, emit, level); radarImg = map.radar(8);
+    game = new Horda(map, emit, level); radarImg = map.radar(8); recorde = store.get('rodada.zumbis', 0);
     painel = new Painel(ui.hud); palco = new Palco({ map, audio, at, puff, addFx, muzzle, clarao: () => painel?.clarao() });
     for (const s of PINTURA_FORJA) if (s) vm.get('vento', { skin: s }); vm.faca = { skin: SKINS[inv.skin('faca')] ? inv.skin('faca') : 'original', knife: inv.knife };
     game.begin(); palco.update(0.016, game);
@@ -345,7 +345,7 @@ export async function start(root, exit) {
     mode = 'over'; palco?.pausa(true);
     input.unlock();
     if (game.horda) {
-      const r = game.round, antes = store.get('rodada.zumbis', 0), novo = r > antes; if (novo) store.set('rodada.zumbis', r);
+      const r = game.round, antes = recorde, novo = r > antes;
       menu(`<div class="u-card"><h2>${novo && antes ? 'Novo recorde' : 'Fim da linha'}</h2><p>Você resistiu até a rodada ${r}. ${novo ? (antes ? `O recorde anterior era a rodada ${antes}.` : 'É o seu primeiro recorde.') : `Seu recorde é a rodada ${antes}.`}</p>${painel.resumo(game)}<button class="primary" data-a="go">Jogar de novo</button><button data-a="quit">Menu</button></div>`, { go: newGame, quit: showMenu });
       return;
     }

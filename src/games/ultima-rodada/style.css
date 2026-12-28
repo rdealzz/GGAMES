@@ -133,4 +133,4 @@
 .z-clarao { inset: 0; background: #fff; opacity: 0; } .z-clarao.vai { animation: z-clarao 1.1s ease-out; } @keyframes z-clarao { 0% { opacity: 0.85; } 100% { opacity: 0; } }
 .horda .u-msg { inset-block-start: max(23%, 138px); } .horda .u-use { top: 69%; }
 @media (prefers-reduced-motion: reduce) { .z-rodada.vira b, .z-efeitos .fim { animation: none; } .z-clarao.vai { animation-duration: 0.3s; } }
-@media (max-width: 700px) { .z-rodada b { font-size: 48px; } .z-uso { white-space: normal; max-width: 92vw; } }
+@media (max-width: 700px) { .z-rodada b { font-size: 48px; } .z-rodada { left: auto; right: 18px; translate: none; top: 34px; } .z-uso { white-space: normal; width: max-content; max-width: 92vw; box-sizing: border-box; top: 56%; } .z-uso kbd { flex: none; } .z-uso em { white-space: nowrap; } } @media (max-width: 560px) { .z-efeitos { left: 24px; bottom: 178px; translate: none; } }

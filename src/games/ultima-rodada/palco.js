@@ -159,7 +159,6 @@ export class Palco {
     if (tipo === 'z-item') { this.item(a[0]); this.toca(a[0].pos, (g, p) => [880, 1320, 1760].forEach((f, i) => A.tone({ freq: f, dur: 0.3, gain: 0.16 * g, pan: p, type: 'triangle', delay: i * 0.07 })), 45); }
     if (tipo === 'z-pega') { [660, 880, 1320, 1760].forEach((f, i) => A.tone({ freq: f, dur: 0.26, gain: 0.18, type: 'triangle', delay: i * 0.06 })); if (a[0] === 'bomba') { this.clarao?.(); A.burst({ freq: 500, gain: 1.1, dur: 1.6, delay: 0.1 }); A.tone({ freq: 90, to: 24, dur: 1.4, gain: 0.9, delay: 0.1 }); } if (a[0] === 'carpinteiro') for (let i = 0; i < 6; i++) A.burst({ freq: 900, type: 'bandpass', q: 2, gain: 0.4, dur: 0.07, delay: 0.3 + i * 0.13 }); }
     if (tipo === 'z-orbe') { const s = this.at(a[0], 70); A.tone({ freq: 900, to: 120, dur: 0.35, gain: 0.5 * s.gain, pan: s.pan, type: 'triangle' }); A.burst({ freq: 1600, gain: 0.7 * s.gain, dur: 0.3, pan: s.pan }); this.muzzle.position.copy(a[0]); this.muzzle.intensity = 30; const h = this.brilho('#c4ff4a', 1); h.position.copy(a[0]); this.addFx(h, 0.32, (k) => { h.scale.setScalar(1 + (1 - k) * 4.6); h.material.opacity = k * k; }); for (let i = 0; i < 9; i++) this.puff(V.copy(a[0]).add(V2.set((Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.6)), i % 2 ? 0xc9f04b : 0x6fae2a, 0.9, 0.35 + Math.random() * 0.4, 1.2, 0.5); }
-    if (tipo === 'z-rodada') this.nevoaQuer = a[1] ? 1 : 0;
   }
   // O chiado do gerador para junto com o jogo
   pausa(p) { if (this.zumbido) this.zumbido.gain.value = p ? 0 : 0.0001; this.parado = p; }
@@ -173,7 +172,7 @@ export class Palco {
     this.map.luzes.forEach(([l, m], i) => { const f = i % 3 === 1 && !liga && Math.sin(t * 13 + i) * Math.sin(t * 3.1 + i * 2) > 0.55 ? 0.15 : 1, k = lerp(0.34, 1, liga) * f; l.intensity = this.lamp0[i][0] * k; m.color.copy(this.lamp0[i][1]).multiplyScalar(k); });
     if (this.volante) this.volante.rotation.x += dt * 26 * liga; if (this.zumbido && !this.parado) { const s = this.at(this.gera.pos, 22); this.zumbido.gain.value = 0.22 * s.gain * (0.8 + 0.2 * Math.sin(t * 60)); }
     // Névoa
-    this.nevoa = damp(this.nevoa, this.nevoaQuer || 0, 0.8, dt); const F = this.map.scene.fog, N = this.nevoa; F.near = lerp(this.fog0[0], 3, N); F.far = lerp(this.fog0[1], 30, N); F.color.copy(this.fog0[2]).lerp(VERDE, N * 0.8);
+    this.nevoa = damp(this.nevoa, j.nevoa ? 1 : 0, 0.8, dt); const F = this.map.scene.fog, N = this.nevoa; F.near = lerp(this.fog0[0], 3, N); F.far = lerp(this.fog0[1], 30, N); F.color.copy(this.fog0[2]).lerp(VERDE, N * 0.8);
     // Caixa
     const c = j.caixa; this.poeCaixa(c.local); const ab = c.estado === 'fechada' ? 0 : 1; this.abre = damp(this.abre || 0, ab, 7, dt); this.tampa.rotation.x = -this.abre * 1.85; this.hc.material.opacity = this.abre * 0.4; this.feixe.material.opacity = 0.75 + Math.sin(t * 2) * 0.15; this.feixe.visible = c.estado !== 'pato';
     let id = null; if (c.estado === 'girando') { const l = Object.keys(this.modelos), v = c.t * (9 - c.t * 1.9); id = l[Math.floor(v * 1.4) % l.length]; const n = Math.floor(v * 1.4); if (n !== this.nCx) { this.nCx = n; this.audio.burst({ freq: 2600, type: 'bandpass', q: 8, gain: 0.12, dur: 0.03 }); } } else if (c.estado === 'pronta') id = c.premio;
@@ -189,7 +188,7 @@ export class Palco {
     for (const [b, s] of this.orbes) { if (!j.orbes.includes(b)) { this.g.remove(s); s.material.dispose(); this.orbes.delete(b); continue; } s.position.copy(b.pos); if (Math.random() < dt * 60) this.puff(b.pos, 0x9fdc3a, 0.3, 0.25, 0.2, 0.6); }
   }
   dispose() {
-    if (this.zumbido) this.zumbido.gain.value = 0; const F = this.map.scene.fog; F.near = this.fog0[0]; F.far = this.fog0[1]; F.color.copy(this.fog0[2]); this.map.luzes.forEach(([l, m], i) => { l.intensity = this.lamp0[i][0]; m.color.copy(this.lamp0[i][1]); });
+    this.zumbido?.para(); const F = this.map.scene.fog; F.near = this.fog0[0]; F.far = this.fog0[1]; F.color.copy(this.fog0[2]); this.map.luzes.forEach(([l, m], i) => { l.intensity = this.lamp0[i][0]; m.color.copy(this.lamp0[i][1]); });
     // Solta o que foi feito para esta partida; armas e materiais do cenário são de todos
     const deTodos = new Set(['chapa', 'liso', 'madeira'].map(material)), solta = (o) => { if (o.userData.box) return; if (o.isMesh) o.geometry.dispose(); if (o.material && !deTodos.has(o.material)) { if (o.material.map !== this.halo) o.material.map?.dispose(); o.material.dispose(); } o.children.forEach(solta); };
     solta(this.g); for (const it of this.map.itens) it.grupo = null; this.halo.dispose(); this.inst.dispose(); this.g.removeFromParent();
