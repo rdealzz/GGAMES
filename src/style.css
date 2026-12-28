@@ -1,0 +1,28 @@
+@import '@fontsource-variable/archivo/wdth.css';
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { font: 17px/1.45 'Archivo Variable', system-ui, sans-serif; background: #10272d; overflow: hidden; }
+.game { position: fixed; inset: 0; overflow: hidden; background: #10272d; }
+.game canvas { display: block; }
+.game > canvas { outline: none; }
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.hud > .m-hud, .hud > .u-hud { pointer-events: none; }
+.loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #fff6e4; }
+
+.lib { height: 100%; display: grid; grid-template-rows: auto 1fr; background: #fff6e4; color: #0f3a42; overflow: auto; }
+.lib header { display: flex; align-items: baseline; gap: 20px; padding: 18px 28px; }
+.lib h1 { margin: 0; font-size: 34px; line-height: 1; font-weight: 880; font-stretch: 122%; letter-spacing: -0.02em; }
+.lib header p { margin: 0; }
+.shelf { display: grid; grid-template-columns: 1fr 1fr; min-height: 520px; }
+.shelf a { position: relative; overflow: hidden; display: grid; align-content: end; color: #fff; text-decoration: none; isolation: isolate; background: #10272d; }
+.shelf img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transition: scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.shelf a::after { content: ''; position: absolute; inset: 35% 0 0; z-index: -1; background: linear-gradient(transparent, var(--sh) 78%); }
+.shelf a:hover img { scale: 1.04; }
+.shelf a:focus-visible { outline: 5px solid #ffc21a; outline-offset: -5px; }
+.shelf div { padding: 28px; display: grid; gap: 8px; justify-items: start; }
+.shelf h2 { margin: 0; font-size: clamp(38px, 5vw, 74px); line-height: 0.92; font-weight: 880; font-stretch: 122%; letter-spacing: -0.02em; }
+.shelf p { margin: 0; max-width: 46ch; }
+.shelf b { margin-top: 8px; background: var(--ac); color: var(--on); padding: 13px 24px; border-radius: 10px; font-size: 19px; }
+@media (max-width: 760px) { .shelf { grid-template-columns: 1fr; grid-auto-rows: minmax(340px, 1fr); } .lib header { flex-wrap: wrap; gap: 4px 16px; padding: 16px 20px; } .shelf div { padding: 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

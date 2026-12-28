@@ -1,0 +1,75 @@
+.mare { --sol: #ffc21a; --coral: #ef4b2f; --noite: #0f3a42; --areia: #fff6e4; color: var(--areia); }
+.mare [hidden] { display: none !important; }
+.m-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 6px #0b2a30aa; }
+.m-race { position: absolute; top: 20px; left: 24px; display: grid; gap: 2px; }
+.m-pos { display: flex; align-items: baseline; gap: 8px; }
+.m-pos b { font-size: 68px; line-height: 0.9; font-weight: 850; font-stretch: 118%; }
+.m-pos span, .m-cp { font-size: 17px; font-weight: 600; }
+.m-time { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.m-bottom { position: absolute; inset: auto 24px 22px; display: flex; justify-content: space-between; align-items: end; }
+.m-map { width: 180px; height: 180px; border-radius: 50%; border: 4px solid var(--areia); box-shadow: 0 4px 18px #0b2a3066; }
+.m-speed { text-align: right; width: 210px; }
+.m-speed b { font-size: 92px; line-height: 0.85; font-weight: 850; font-stretch: 112%; font-variant-numeric: tabular-nums; }
+.m-speed span { font-size: 18px; font-weight: 650; margin-left: 6px; }
+.m-speed i { display: block; height: 8px; margin-top: 10px; background: #0f3a4299; border-radius: 4px; overflow: hidden; }
+.m-speed em { display: block; height: 100%; background: var(--sol); }
+.m-prompt { position: absolute; left: 50%; bottom: 26%; translate: -50%; font-size: 20px; font-weight: 700; background: var(--coral); padding: 12px 20px; border-radius: 10px; text-shadow: none; pointer-events: auto; cursor: pointer; text-align: center; }
+.m-prompt:empty { display: none; }
+.m-big { position: absolute; inset: 24% 16px auto; text-align: center; font-size: clamp(44px, 9vw, 112px); line-height: 1; font-weight: 880; font-stretch: 120%; opacity: 0; scale: 0.92; transition: opacity 0.18s, scale 0.18s; }
+.m-big.small { font-size: clamp(24px, 3.4vw, 38px); }
+.m-big.show { opacity: 1; scale: 1; }
+.m-pausebtn { position: absolute; top: 18px; right: 20px; pointer-events: auto; background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 inherit; font-family: inherit; }
+.m-touch { display: none; }
+
+.m-menu { position: absolute; inset: 0; overflow: auto; display: grid; }
+.m-menu button { font: 650 16px/1.25 'Archivo Variable', sans-serif; border: 0; border-radius: 10px; padding: 12px 16px; min-height: 46px; color: var(--noite); background: #fff; cursor: pointer; transition: background 0.12s; }
+.m-menu button:hover { background: #ffe9b8; }
+.m-menu button:focus-visible { outline: 3px solid var(--sol); outline-offset: 2px; }
+.m-menu .primary { background: var(--coral); color: #fff; font-size: 20px; font-weight: 780; padding: 15px 18px; }
+.m-menu .primary:hover { background: #d63c22; }
+.m-menu .quiet { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; justify-self: start; padding-inline: 2px; }
+.m-menu .quiet:hover { color: var(--coral); }
+.m-garage { width: min(430px, 100%); min-height: 100%; box-sizing: border-box; background: var(--areia); color: var(--noite); padding: 34px 32px 20px; display: grid; gap: 14px; align-content: safe center; }
+.m-garage h1 { margin: 0 0 6px; font-size: 62px; line-height: 0.88; font-weight: 880; font-stretch: 122%; letter-spacing: -0.02em; }
+.m-garage p { margin: 0; font-size: 17px; }
+.m-cars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.m-menu .m-cars button { padding-inline: 6px; }
+.m-menu .m-cars [aria-pressed='true'] { background: var(--noite); color: var(--areia); }
+.m-stats { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 15px; }
+.m-stats li { display: grid; grid-template-columns: 100px 1fr; align-items: center; }
+.m-stats i { height: 9px; border-radius: 5px; background: #0f3a4222; overflow: hidden; }
+.m-stats em { display: block; height: 100%; background: #12a5a0; }
+.m-colors { display: flex; gap: 8px; }
+.m-menu .m-colors button { flex: 1; min-width: 0; padding: 0; min-height: 40px; background: var(--c); box-shadow: inset 0 0 0 1px #0f3a4233; }
+.m-menu .m-colors [aria-pressed='true'] { box-shadow: 0 0 0 3px var(--areia), 0 0 0 6px var(--noite); }
+.m-list { display: grid; gap: 6px; }
+.m-list button { text-align: left; display: grid; gap: 2px; }
+.m-list span { font-weight: 450; font-size: 14px; }
+.m-card { place-self: center; width: min(420px, calc(100% - 32px)); box-sizing: border-box; background: var(--areia); color: var(--noite); border-radius: 18px; padding: 28px; display: grid; gap: 10px; margin: 16px; }
+.m-card h2 { margin: 0; font-size: 46px; line-height: 1; font-weight: 860; font-stretch: 116%; }
+.m-card p { margin: 0; }
+.m-card label { display: grid; grid-template-columns: 80px 1fr; align-items: center; font-weight: 600; }
+.m-card input { accent-color: var(--coral); height: 32px; }
+.m-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 0; font-size: 15px; }
+.m-card dt { font-weight: 700; } .m-card dd { margin: 0; }
+.m-card ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: p; font-variant-numeric: tabular-nums; }
+.m-card li { counter-increment: p; display: flex; gap: 10px; padding: 7px 10px; border-radius: 7px; }
+.m-card li::before { content: counter(p) 'º'; width: 26px; }
+.m-card li b { margin-left: auto; }
+.m-card .me { background: var(--sol); font-weight: 750; }
+
+@media (pointer: coarse) {
+  .m-touch { position: absolute; inset: auto 14px 18px; display: flex; gap: 10px; align-items: end; }
+  .m-touch button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; min-width: 62px; height: 72px; border: 0; border-radius: 16px; background: #0f3a4299; color: var(--areia); font: 700 15px 'Archivo Variable', sans-serif; padding: 0 8px; }
+  .m-touch button:nth-child(2) { margin-right: auto; }
+  .m-touch button:last-child { background: var(--coral); height: 92px; }
+  .m-bottom { inset: 70px 16px auto; align-items: start; flex-direction: row-reverse; }
+  .m-map { width: 112px; height: 112px; }
+  .m-speed { text-align: left; width: 130px; margin-top: 70px; }
+  .m-speed b { font-size: 46px; }
+  .m-race { top: 12px; left: 16px; } .m-pos b { font-size: 48px; } .m-time { font-size: 20px; }
+}
+@media (max-width: 700px) {
+  .m-garage { width: 100%; align-self: end; min-height: 0; margin-top: 46vh; border-radius: 20px 20px 0 0; padding: 22px 20px 16px; }
+  .m-garage h1 { font-size: 46px; }
+}
