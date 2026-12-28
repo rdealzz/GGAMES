@@ -61,6 +61,16 @@ export class Audio {
     o.start(t);
     o.stop(t + dur + 0.02);
   }
+  // Gemido: voz rouca que escorrega de um tom a outro, com duas ressonâncias de garganta
+  gemido({ gain = 0.3, freq = 95, dur = 1.1, pan = 0, raiva = 0, delay = 0 }) {
+    if (!this.ctx || gain < 0.004) return;
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), v = c.createOscillator(), vg = c.createGain(), g = this._out(gain, pan), n = c.createBufferSource(), ng = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq * (1.1 + raiva * 0.4), t); o.frequency.linearRampToValueAtTime(freq * (1.25 + raiva * 0.7), t + dur * 0.35); o.frequency.exponentialRampToValueAtTime(freq * 0.72, t + dur);
+    v.frequency.value = 17 + raiva * 16; vg.gain.value = freq * 0.16; v.connect(vg).connect(o.frequency); n.buffer = this.noise; ng.gain.value = 0.22 + raiva * 0.3;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.16, dur * 0.25)); g.gain.setValueAtTime(gain, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+    for (const [f, k, q] of [[430 + raiva * 240, 1, 5], [980 + raiva * 420, 0.6, 7], [2300, 0.18, 4]]) { const b = c.createBiquadFilter(), w = c.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f * 0.8, t); b.frequency.linearRampToValueAtTime(f * 1.15, t + dur * 0.4); b.frequency.linearRampToValueAtTime(f * 0.7, t + dur); w.gain.value = k * 2.2; o.connect(b); ng.connect(b); b.connect(w).connect(g); }
+    n.connect(ng); o.start(t); v.start(t); n.start(t, Math.random(), dur + 0.05); o.stop(t + dur + 0.05); v.stop(t + dur + 0.05);
+  }
   // Som contínuo de ruído filtrado (mar, vento, pneu).
   loop(freq, type = 'lowpass') {
     const src = this.ctx.createBufferSource();

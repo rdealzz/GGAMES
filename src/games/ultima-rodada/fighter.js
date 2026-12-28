@@ -36,7 +36,7 @@ export class Fighter {
     this.lives = (this.lives || 0) + 1;
   }
   get gun() { return this.guns[this.slot]; }
-  get weapon() { return WEAPONS[this.gun.id]; }
+  get weapon() { return this.gun.w || WEAPONS[this.gun.id]; } // no modo zumbis cada arma leva os próprios números
   get height() { return 1.8 - this.crouch * 0.52; }
   eye(out = eyeV) { return out.set(this.pos.x, this.pos.y + 1.64 - this.crouch * 0.5, this.pos.z); }
 
@@ -51,7 +51,7 @@ export class Fighter {
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
     if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
-    const l = Math.hypot(wishX, wishZ), max = 5.4 * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
+    const l = Math.hypot(wishX, wishZ), max = 5.4 * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
     if (l) { wishX /= l; wishZ /= l; }
     const vel = this.vel;
     this.jumpAsk -= dt;

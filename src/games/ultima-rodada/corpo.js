@@ -27,6 +27,19 @@ export function soltarCorpos() { for (const l of Object.values(prontos)) for (co
 
 const q2 = new THREE.Quaternion(), X = v3(1, 0, 0);
 
+// Queda: joelhos cedem, tronco tomba e os membros soltam. Vale para qualquer Boneco já posado
+export function tombar(b, d, dir) {
+  const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+  const h = b.bones.hips;
+  h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
+  const S = (n, q, w = k) => { const c = b.bones[n].userData.q.clone().slerp(q, w); b.set(n, c); };
+  S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
+  S('thighL', e(dir * 1.35 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(dir * 1.35 + 0.55 * kn, 0.2, 0.1)); S('footL', e(dir * 1.2, 0.5, 0.2));
+  S('thighR', e(dir * 1.5, -0.2, -0.16)); S('shinR', e(dir * 1.55 + 0.1, -0.2, -0.1)); S('footR', e(dir * 1.2, -0.5, -0.2));
+  S('upperL', e(dir * 1.5, 0, 0.85)); S('foreL', e(dir * 1.5, 0.2, 0.35)); S('handL', e(dir * 1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+  return k;
+}
+
 export class Corpo extends Boneco {
   constructor(team, scene, looks = null, n = 0) {
     const l = prontos[team], p = l[n % l.length];
@@ -109,18 +122,10 @@ export class Corpo extends Boneco {
     if (d > 0) this.collapse(d, s.fallDir || 1);
     this.gun.visible = true;
   }
-  // Queda: joelhos cedem, tronco tomba e os membros soltam
   collapse(d, dir) {
-    const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-    const h = this.bones.hips;
-    h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
-    const S = (n, q, w = k) => { const c = this.bones[n].userData.q.clone().slerp(q, w); this.set(n, c); };
-    S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
-    S('thighL', e(dir * 1.35 - 0.3 * kn, 0.2, 0.22)); S('shinL', e(dir * 1.35 + 0.55 * kn, 0.2, 0.1)); S('footL', e(dir * 1.2, 0.5, 0.2));
-    S('thighR', e(dir * 1.5, -0.2, -0.16)); S('shinR', e(dir * 1.55 + 0.1, -0.2, -0.1)); S('footR', e(dir * 1.2, -0.5, -0.2));
-    S('upperL', e(dir * 1.5, 0, 0.85)); S('foreL', e(dir * 1.5, 0.2, 0.35)); S('handL', e(dir * 1.4, 0.2, 0.2)); S('upperR', e(dir * 1.5, 0, -0.5)); S('foreR', e(dir * 1.52, 0, -1.15)); S('handR', e(dir * 1.5, 0, -1.1));
+    const k = tombar(this, d, dir);
     this.gun.position.lerp(v3(-0.55, 0.05, 0.3 + dir * 0.3), k);
-    this.gun.quaternion.slerp(e(0, 2.2, 1.5), k);
+    this.gun.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.2, 1.5, 'YXZ')), k);
   }
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = d < 9; this.colete[2].visible = d >= 9; } }
   // Copia o estado do combatente para o corpo

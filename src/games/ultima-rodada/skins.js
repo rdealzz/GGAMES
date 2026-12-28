@@ -76,12 +76,22 @@ const ART = {
     for (let i = 0; i < 80; i++) curl(x, r() * W, r() < 0.5 ? r() * H * 0.28 : H - r() * H * 0.28, 24 + r() * 66, r() < 0.5 ? 1 : -1, i % 3 ? '#0e2347' : '#a98a4c', 6 + r() * 7);
   },
 };
+// Pinturas da Forja, no modo zumbis: metal escuro com veios acesos, cada nível de uma cor
+const forja = (base, meio, vivo, seed) => (x) => {
+  fill(x, lin(x, [0, 0, W, H], [base, '#0b0a0d', base])); const r = rng(seed); smoke(x, seed, ['rgba(0,0,0,.5)', 'rgba(255,255,255,.05)'], 80, 200);
+  const veio = (a, b, t, l, w) => { x.beginPath(); x.moveTo(a, b); for (let i = 0; i < l; i++) { t += (r() - 0.5) * 1.5; a += Math.cos(t) * 46; b += Math.sin(t) * 30; x.lineTo(a, b); if (r() < 0.16 && w > 3) { const p = [a, b, t + (r() < 0.5 ? 1 : -1)]; fila.push([...p, l * 0.5, w * 0.55]); } } for (const [c, k] of [[meio, 5], [vivo, 1.7], ['#ffffff', 0.45]]) { x.lineWidth = w * k; x.strokeStyle = c; x.globalAlpha = k > 4 ? 0.28 : 1; x.stroke(); } x.globalAlpha = 1; };
+  x.lineCap = x.lineJoin = 'round'; const fila = Array.from({ length: 26 }, () => [r() * W, r() * H, r() * 6.3, 16 + r() * 16, 6 + r() * 6]); for (let i = 0; i < fila.length && i < 260; i++) veio(...fila[i]);
+  for (let i = 0; i < 260; i++) { x.fillStyle = i % 3 ? vivo : '#fff'; x.beginPath(); x.arc(r() * W, r() * H, 1 + r() * 4, 0, 7); x.fill(); }
+};
+Object.assign(ART, { forja1: forja('#122430', '#1f8bd6', '#59d0ff', 31), forja2: forja('#241432', '#8a2be0', '#d77bff', 47), forja3: forja('#33140a', '#ff4d12', '#ffb13a', 59) });
 // brilho: [rugosidade, metal]
 export const SKINS = {
   original: { name: 'Original' }, jardim: { name: 'Jardim Tropical', f: [0.42, 0.1] }, arcade: { name: 'Fliperama', f: [0.36, 0.05] }, baralho: { name: 'Carta do Sol', f: [0.36, 0.35] },
   grafite: { name: 'Muro da Orla', f: [0.36, 0.2] }, geada: { name: 'Geada', f: [0.24, 0.45] }, degrade: { name: 'Pôr do Sol', f: [0.2, 0.8] }, esmeralda: { name: 'Esmeralda', f: [0.18, 0.75] },
   marmore: { name: 'Mármore Quente', f: [0.2, 0.75] }, constelacao: { name: 'Constelação', f: [0.32, 0.3], glow: 0.9 }, onda: { name: 'Ressaca Noturna', f: [0.32, 0.25] }, serpente: { name: 'Serpente do Mar', f: [0.42, 0.1] },
 };
+/** Só saem da Forja: não aparecem no inventário nem nos bots */
+export const FORJADAS = { forja1: { name: 'Forja I', f: [0.3, 0.6], glow: 1.1 }, forja2: { name: 'Forja II', f: [0.26, 0.7], glow: 1.5 }, forja3: { name: 'Forja III', f: [0.22, 0.8], glow: 2 } };
 export const KNIVES = { tatica: { name: 'Tática' }, garra: { name: 'Garra' }, asa: { name: 'Asa' }, baioneta: { name: 'Baioneta' }, cacadora: { name: 'Caçadora' } };
 export const GLOVES = { padrao: { name: 'Padrão', c: ['#2b2a28', '#1c1c1d'] }, pitanga: { name: 'Pitanga', c: ['#c4207f', '#1f7fc0'] }, oceano: { name: 'Oceano', c: ['#1f6fb0', '#0d1d38'] }, osso: { name: 'Osso', c: ['#cfc6b2', '#4a4238'] }, mata: { name: 'Mata', c: ['#1f7a4c', '#15261c'] }, brasa: { name: 'Brasa', c: ['#c4481c', '#201715'] }, violeta: { name: 'Violeta', c: ['#6a2bb0', '#1b1030'] } };
 

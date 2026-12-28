@@ -20,20 +20,24 @@ export class GameMap {
     this.scene = new THREE.Scene();
     this.solids = [];
     this.random = rng(12);
-    this.zones = { A: [], B: [], T: [], D: [] };
+    this.horda = this.def.horda; // mapa de zumbis: janelas, portas e máquinas
+    this.zones = { A: [], B: [], T: [], D: [], I: [] };
     this.plan.forEach((row, j) => [...row].forEach((ch, i) => this.zones[ch]?.push(this.cell(i, j))));
     const mid = (l) => l.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(l.length);
-    this.sites = { A: mid(this.zones.A), B: mid(this.zones.B) };
-    this.center = mid([...this.zones.T, ...this.zones.D]);
+    this.sites = {};
+    for (const k of ['A', 'B']) if (this.zones[k].length) this.sites[k] = mid(this.zones[k]);
+    this.center = mid([...this.zones.T, ...this.zones.D, ...this.zones.I]);
+    this.janelas = []; this.portas = {}; this.itens = []; this.luzes = [];
+    if (this.horda) this.leHorda();
     this.bounds = {};
-    for (const k of ['A', 'B']) this.bounds[k] = new THREE.Box3().setFromPoints(this.zones[k]).expandByScalar(1);
+    for (const k in this.sites) this.bounds[k] = new THREE.Box3().setFromPoints(this.zones[k]).expandByScalar(1);
     this.build();
     this.light(renderer);
     this.buildNav();
   }
   cell(i, j) { return new THREE.Vector3((i + 0.5) * CELL - this.w2, 0, (j + 0.5) * CELL - this.d2); }
   inSite(p) {
-    for (const k of ['A', 'B']) { const b = this.bounds[k]; if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return k; }
+    for (const k in this.bounds) { const b = this.bounds[k]; if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return k; }
     return null;
   }
   // Ataque e defesa começam olhando para o meio do mapa
@@ -52,7 +56,56 @@ export class GameMap {
     }
     return out;
   }
-  solid(x0, y0, z0, x1, y1, z1) { this.solids.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) }); }
+  // `vaza`: barra gente, mas tiro e visão passam (janela)
+  solid(x0, y0, z0, x1, y1, z1, vaza = false) { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza }; this.solids.push(s); return s; }
+
+  // ── Zumbis: acha janelas, portas e máquinas na planta ──
+  leHorda() {
+    const { legenda, portas } = this.horda, em = (i, j) => this.plan[j]?.[i] ?? '#', L4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    this.plan.forEach((row, j) => [...row].forEach((ch, i) => {
+      const c = this.cell(i, j), acha = (f) => L4.find(([x, z]) => f(em(i + x, j + z)));
+      if (ch === 'j') { // n aponta para dentro
+        const d = acha((q) => q === 'z'), n = new THREE.Vector3(-d[0], 0, -d[1]);
+        this.janelas.push({ c, n, fora: c.clone().addScaledVector(n, 0.05), dentro: c.clone().addScaledVector(n, 1.75), plano: c.clone().addScaledVector(n, 0.8), toca: this.cell(i + d[0], j + d[1]) });
+      } else if (portas[ch]) {
+        const P = (this.portas[ch] ??= { id: ch, preco: portas[ch], celulas: [], solidos: [], aberta: false }); P.celulas.push(c);
+      } else if (legenda[ch]) {
+        const d = acha((q) => q === '#'); if (!d) throw new Error(`Item ${ch} sem parede ao lado em ${i},${j}`);
+        const n = new THREE.Vector3(-d[0], 0, -d[1]); this.itens.push({ ...legenda[ch], n, parede: c.clone().addScaledVector(n, -1), c });
+      }
+    }));
+    for (const P of Object.values(this.portas)) {
+      const b = new THREE.Box3().setFromPoints(P.celulas); P.pos = b.getCenter(new THREE.Vector3()); P.caixa = b.expandByVector(new THREE.Vector3(1, 0, 1));
+      // passagem ao longo de X quando há parede em cima e embaixo
+      const i = Math.floor((P.celulas[0].x + this.w2) / CELL), j = Math.floor((P.celulas[0].z + this.d2) / CELL); P.eixo = em(i, j - 1) === '#' || em(i, j + 1) === '#' ? 'x' : 'z';
+    }
+  }
+  montaHorda() {
+    const T = this.theme;
+    for (const J of this.janelas) {
+      const { c, n } = J, t = new THREE.Vector3(Math.abs(n.z), 0, Math.abs(n.x)); // t: ao longo da parede
+      const bloco = (f, a0, a1, y0, y1, p0, p1, ...r) => { const A = c.clone().addScaledVector(t, a0).addScaledVector(n, p0), B = c.clone().addScaledVector(t, a1).addScaledVector(n, p1); return f(Math.min(A.x, B.x), y0, Math.min(A.z, B.z), Math.max(A.x, B.x), y1, Math.max(A.z, B.z), ...r); };
+      const S = (...a) => bloco((...q) => this.solid(...q), ...a), V = (m, cor, ...a) => bloco((x0, y0, z0, x1, y1, z1) => this.box(m, x0, y0, z0, x1, y1, z1, cor, 2, 1.35), ...a);
+      S(-1, 1, 0, 0.95, 0.55, 1); S(-1, 1, 2.5, 14, -1, 1); J.solido = S(-1, 1, 0.95, 2.5, 0.6, 1, true);
+      V(T.wall, '#4f4540', -1, 1, 0, 0.88, 0.6, 1); V('liso', '#77706a', -1, 1, 0.88, 0.96, 0.52, 1.06); V(T.wall, '#4f4540', -1, 1, 2.5, 5.2, -1, 1); V('liso', '#77706a', -1, 1, 2.42, 2.52, 0.52, 1.06);
+      for (const s of [-1, 1]) V('liso', '#77706a', s > 0 ? 0.92 : -1, s > 0 ? 1 : -0.92, 0.96, 2.42, 0.52, 1.06);
+    }
+    for (const P of Object.values(this.portas)) { const b = P.caixa; P.solidos.push(this.solid(b.min.x, 0, b.min.z, b.max.x, 14, b.max.z)); }
+    const F = { gerador: [2.2, 1.1, 1.5], forja: [2.4, 1.2, 2.1], bebida: [1.1, 0.8, 2.15], caixa: [1.7, 0.8, 0.85] };
+    for (const it of this.itens) { // o que fica de pé no chão ocupa lugar; arma na parede não
+      const f = F[it.tipo], w = f ? f[0] / 2 : 0, d = f ? f[1] : 0; it.pos = it.parede.clone().addScaledVector(it.n, d / 2); it.uso = it.parede.clone().addScaledVector(it.n, d + 0.45); it.giro = Math.atan2(it.n.x, it.n.z);
+      if (!f) continue; const hx = it.n.x ? d / 2 : w, hz = it.n.x ? w : d / 2; this.solid(it.pos.x - hx, 0, it.pos.z - hz, it.pos.x + hx, f[2], it.pos.z + hz);
+    }
+  }
+  abrePorta(id) {
+    const P = this.portas[id]; if (!P || P.aberta) return;
+    P.aberta = true; this.solids = this.solids.filter((s) => !P.solidos.includes(s)); this.buildNav();
+  }
+
+  // Partida nova: portões fechados outra vez
+  fechaPortas() {
+    let mudou = false; for (const P of Object.values(this.portas)) if (P.aberta) { P.aberta = false; this.solids.push(...P.solidos); mudou = true; } if (mudou) this.buildNav();
+  }
 
   // ── Peças ──
   add(m, g, color) {
@@ -87,7 +140,7 @@ export class GameMap {
     // Sombra de contato: escurece o chão perto das paredes
     const ao = canvasTexture(this.cols * 16, this.rows * 16, (x, w, h) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d');
-      this.plan.forEach((r, j) => [...r].forEach((ch, i) => { if ('#CcwP'.includes(ch)) { q.fillStyle = ch === '#' || ch === 'C' ? 'rgba(0,0,0,.95)' : 'rgba(0,0,0,.6)'; const m = ch === 'c' ? 2 : 0; q.fillRect(i * 16 + m, j * 16 + m, 16 - m * 2, 16 - m * 2); } }));
+      this.plan.forEach((r, j) => [...r].forEach((ch, i) => { if ('#CcwPj'.includes(ch)) { q.fillStyle = ch === '#' || ch === 'C' ? 'rgba(0,0,0,.95)' : 'rgba(0,0,0,.6)'; const m = ch === 'c' ? 2 : 0; q.fillRect(i * 16 + m, j * 16 + m, 16 - m * 2, 16 - m * 2); } }));
       x.filter = 'blur(9px)'; x.globalAlpha = 0.9; x.drawImage(c, 0, 0);
     }, false);
     const am = new THREE.Mesh(new THREE.PlaneGeometry(w2 * 2, d2 * 2).rotateX(-Math.PI / 2).translate(0, 0.006, 0), new THREE.MeshBasicMaterial({ map: ao, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
@@ -107,8 +160,9 @@ export class GameMap {
       this.box('liso', x - 5.2, 4.75, z - 0.08, x + 5.2, 4.95, z + 0.08, '#2c3a3c'); this.box('liso', x - 0.08, 4.75, z - 3, x + 0.08, 4.95, z + 3, '#2c3a3c');
       for (const s of [-1, 1]) { this.box('liso', x + s * 2.6 - 0.7, 4.66, z - 0.12, x + s * 2.6 + 0.7, 4.76, z + 0.12, '#1f2526'); this.box('luz', x + s * 2.6 - 0.62, 4.63, z - 0.06, x + s * 2.6 + 0.62, 4.67, z + 0.06, new THREE.Color(5, 5.6, 6)); }
     });
-    if (T.wall === 'tijolo') this.rails();
+    if (T.tall === 'vagao') this.rails();
     if (T.cranes) this.cranes(sc);
+    if (this.horda) this.montaHorda();
     this.buildSites(sc);
     for (const [m, l] of Object.entries(this.parts)) { const mesh = new THREE.Mesh(mergeGeometries(l), material(m)); mesh.castShadow = m !== 'luz' && m !== 'vidro'; mesh.receiveShadow = m !== 'luz'; sc.add(mesh); }
     this.parts = null;
@@ -141,9 +195,10 @@ export class GameMap {
       for (let s = 1.8; s < len - 1.3; s += (col ? 2.7 : 4.2) + R() * 2) {
         const roll = R(); if (roll < 0.22) continue;
         const px = fx ? bx : r.x0 + s, pz = fz ? bz : r.z0 + s;
+        if (this.itens.some((q) => Math.hypot(q.parede.x - px, q.parede.z - pz) < 2.1)) continue; // parede ocupada por arma ou máquina
         // p: posição ao longo da parede, profundidade e altura
         const put = (m, a0, a1, y0, y1, t0, t1, c2) => { const A = (a, t) => [px + (fx ? fx * t : a), pz + (fz ? fz * t : a)], [x0, z0] = A(a0, t0), [x1, z1] = A(a1, t1); this.box(m, Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), c2, 1.6, 1.6); };
-        const trim = col ? '#f4ecdd' : '#cbbfae', door = roll < 0.42, lit = T.night && R() < 0.45, w = door ? 0.62 : 0.55, y0 = door ? 0 : col ? 1.3 : 2.4, y1 = door ? 2.35 : col ? 2.75 : 3.7;
+        const trim = col ? '#f4ecdd' : '#cbbfae', door = roll < 0.42, lit = T.night && R() < (T.acesas ?? 0.45), w = door ? 0.62 : 0.55, y0 = door ? 0 : col ? 1.3 : 2.4, y1 = door ? 2.35 : col ? 2.75 : 3.7;
         for (const e of [-1, 1]) put('liso', e * w - 0.09, e * w + 0.09, y0, y1 + 0.16, -0.05, 0.1, trim);
         put('liso', -w - 0.16, w + 0.16, y1, y1 + 0.18, -0.05, 0.15, trim);
         if (door) { put('madeira', -w, w, y0, y1, -0.05, 0.035, col ? pick(['#5f8f9b', '#93503a', '#5d7d58', '#8b6a48']) : pick(['#5d7072', '#7d5544'])); put('liso', w - 0.2, w - 0.14, 1, 1.12, 0.03, 0.09, '#c9a552'); put('liso', -w - 0.2, w + 0.2, 0, 0.1, 0, 0.3, '#8d8476'); }
@@ -224,7 +279,7 @@ export class GameMap {
   }
   buildSites(sc) {
     this.terminals = {};
-    for (const k of ['A', 'B']) {
+    for (const k in this.sites) {
       const p = this.sites[k];
       this.solid(p.x - 0.55, 0, p.z - 0.4, p.x + 0.55, 1.35, p.z + 0.4);
       this.box('liso', p.x - 0.55, 0, p.z - 0.4, p.x + 0.55, 1.0, p.z + 0.4, '#30383f'); this.box('liso', p.x - 0.62, 1.0, p.z - 0.47, p.x + 0.62, 1.09, p.z + 0.47, '#b8442a');
@@ -256,7 +311,8 @@ export class GameMap {
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 175 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
     sc.add(sun);
-    for (const [x, z, c] of T.lamps || []) { const l = new THREE.PointLight(c, 190, 30, 1.7); l.position.set(x, 6.4, z); sc.add(l); this.lamp(x, z, c); }
+    if (T.sombra) sc.add(new THREE.HemisphereLight(...T.sombra)); // clareia o lado que as lâmpadas não alcançam
+    for (const [x, z, c] of T.lamps || []) { const l = new THREE.PointLight(c, 190, 30, 1.7); l.position.set(x, 6.4, z); sc.add(l); this.luzes.push([l, this.lamp(x, z, c)]); }
     const U = { s: { value: dir.normalize() }, a: { value: new THREE.Color(T.sky[0]) }, b: { value: new THREE.Color(T.sky[1]) }, sc: { value: new THREE.Color(T.sunColor) }, g: { value: new THREE.Color(T.ground) }, cl: { value: T.cloud }, night: { value: T.night ? 1 : 0 }, disc: { value: 1 } };
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
@@ -286,6 +342,7 @@ export class GameMap {
     const e = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.04, 0.32), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(14) }));
     m.position.set(x, 0, z); e.position.set(x, 6.58, z); this.scene.add(m, e);
     this.solid(x - 0.14, 0, z - 0.14, x + 0.14, 7, z + 0.14);
+    return e.material;
   }
   dispose() { this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun.shadow.map?.dispose(); this.env?.dispose(); }
 
@@ -293,7 +350,8 @@ export class GameMap {
   // Devolve a distância até a primeira parede (ou `max`), com a normal da face.
   ray(o, d, max = 200) {
     let best = max, normal = null;
-    for (const { min, max: mx } of this.solids) {
+    for (const { min, max: mx, vaza } of this.solids) {
+      if (vaza) continue;
       let t0 = 0, t1 = best, ax = -1;
       for (const [i, k] of AX) {
         if (Math.abs(d[k]) < 1e-9) { if (o[k] < min[k] || o[k] > mx[k]) { t0 = 1; t1 = 0; break; } continue; }
@@ -323,8 +381,8 @@ export class GameMap {
     this.free = new Uint8Array(this.nw * this.nh);
     const p = new THREE.Vector3();
     for (let j = 0; j < this.nh; j++) for (let i = 0; i < this.nw; i++) { p.set(i + 0.5 - this.w2, 0.05, j + 0.5 - this.d2); this.free[j * this.nw + i] = this.overlaps(p, 0.42, 1.7) ? 0 : 1; }
-    // Só vale o que dá para alcançar a partir da defesa
-    const a = this.nearestFree(this.zones.D[0]), seen = new Uint8Array(this.free.length), q = [a]; seen[a] = 1;
+    // Só vale o que dá para alcançar a partir da defesa (ou de onde a horda encontra você)
+    const a = this.nearestFree(this.zones.D[0] || this.zones.I[0]), seen = new Uint8Array(this.free.length), q = [a]; seen[a] = 1;
     while (q.length) { const n = q.pop(); for (const m of [n - 1, n + 1, n - this.nw, n + this.nw]) if (this.free[m] && !seen[m]) { seen[m] = 1; q.push(m); } }
     this.free = seen;
     this.open = []; seen.forEach((v, n) => v && this.open.push(n));
@@ -366,6 +424,28 @@ export class GameMap {
     for (let n = b; n >= 0; n = prev[n]) out.push(this.point(n));
     return out.reverse();
   }
+  // ── Rota da horda ── uma conta só, a partir do jogador, serve para todos os zumbis: cada casa guarda a distância até ele
+  miraEm(p) {
+    const { nw, nh, free } = this, a = this.nearestFree(p); if (a < 0) return;
+    const D = (this.dist ??= new Uint16Array(nw * nh)), F = (this.fila ??= Array.from({ length: 16 }, () => [])); D.fill(65535); D[a] = 0; for (const l of F) l.length = 0; F[0].push(a);
+    for (let d = 0, vazias = 0; vazias < 16; d++) { // filas por distância: 10 em linha reta, 14 na diagonal
+      const l = F[d & 15]; if (!l.length) { vazias++; continue; } vazias = 0;
+      for (const n of l) {
+        if (D[n] !== d) continue; const x = n % nw, l1 = x > 0 && free[n - 1], r1 = x < nw - 1 && free[n + 1], u1 = n >= nw && free[n - nw], b1 = n < nw * (nh - 1) && free[n + nw], vai = (m, c) => { if (d + c < D[m]) { D[m] = d + c; F[(d + c) & 15].push(m); } };
+        if (l1) vai(n - 1, 10); if (r1) vai(n + 1, 10); if (u1) vai(n - nw, 10); if (b1) vai(n + nw, 10);
+        if (l1 && u1 && free[n - nw - 1]) vai(n - nw - 1, 14); if (r1 && u1 && free[n - nw + 1]) vai(n - nw + 1, 14); if (l1 && b1 && free[n + nw - 1]) vai(n + nw - 1, 14); if (r1 && b1 && free[n + nw + 1]) vai(n + nw + 1, 14);
+      }
+      l.length = 0;
+    }
+  }
+  /** Distância andando até o jogador, em metros (Infinity se não há caminho) */
+  longe(p) { const n = this.nearestFree(p), d = n < 0 || !this.dist ? 65535 : this.dist[n]; return d === 65535 ? Infinity : d / 10; }
+  /** Próximo ponto para quem está em `p` seguir a rota */
+  rumo(p, out) {
+    let n = this.nearestFree(p); if (n < 0 || !this.dist) return null; const { nw, free, dist: D } = this;
+    for (let k = 0; k < 2; k++) { let m = n; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = n + dy * nw + dx; if (!free[q] || D[q] >= D[m]) continue; if (dx && dy && (!free[n + dx] || !free[n + dy * nw])) continue; m = q; } n = m; }
+    return out.set((n % nw) + 0.5 - this.w2, 0, Math.floor(n / nw) + 0.5 - this.d2);
+  }
   // Ponto livre qualquer num raio em volta
   around(p, r) {
     for (let i = 0; i < 12; i++) {
@@ -378,9 +458,9 @@ export class GameMap {
     const c = document.createElement('canvas');
     c.width = this.cols * px; c.height = this.rows * px;
     const x = c.getContext('2d'), col = { '#': '#1d1a2200', '.': '#8d8378', T: '#8d8378', D: '#8d8378', A: '#c9784f', B: '#c9784f', C: '#4d4a50', c: '#645d58', w: '#645d58', p: '#5a5554' };
-    this.plan.forEach((r, j) => [...r].forEach((ch, i) => { x.fillStyle = col[ch]; x.fillRect(i * px, j * px, px, px); }));
+    this.plan.forEach((r, j) => [...r].forEach((ch, i) => { x.fillStyle = col[ch] || (ch === 'j' ? '#c9784f' : ch === 'z' ? '#3a2526' : /\d/.test(ch) && !this.portas[ch]?.aberta ? '#b8902e' : col['.']); x.fillRect(i * px, j * px, px, px); }));
     x.fillStyle = '#fff4df'; x.font = `800 ${px * 3}px Archivo Variable, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (const k of ['A', 'B']) x.fillText(k, ((this.sites[k].x + this.w2) / CELL) * px, ((this.sites[k].z + this.d2) / CELL) * px);
+    for (const k in this.sites) x.fillText(k, ((this.sites[k].x + this.w2) / CELL) * px, ((this.sites[k].z + this.d2) / CELL) * px);
     return c;
   }
 }
