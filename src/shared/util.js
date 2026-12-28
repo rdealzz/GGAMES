@@ -55,3 +55,11 @@ export function h(html) {
   t.innerHTML = html.trim();
   return t.content.firstElementChild;
 }
+
+/** Bytes de um arquivo. No build de arquivo único ele vem embutido na página, e aí não usa rede nenhuma */
+export async function lerBytes(url) {
+  if (!url.startsWith('data:')) return new Uint8Array(await (await fetch(url)).arrayBuffer());
+  const bin = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}

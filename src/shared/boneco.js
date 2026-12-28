@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import url from '../assets/malhas/gente.bin?url';
 import { Esqueleto, basis, v3 } from './esqueleto.js';
 import { opt } from './opcoes.js';
-import { clamp, damp, lerp } from './util.js';
+import { clamp, damp, lerBytes, lerp } from './util.js';
 
 // Pessoas: rosto, corpo, cabelo e roupa montados na hora. Os dados vêm do MakeHuman (CC0), preparados por tools/gente.mjs e tools/gente_texturas.py
 const IMAGENS = import.meta.glob('../assets/gente/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -22,7 +22,7 @@ export const LOOK = { sexo: 'm', tom: 0.42, etnia: [0.55, 0.4, 0.05], idade: 0, 
 let D = null, TX = null;
 export const loadGente = () => (D ? Promise.resolve(D) : (loadGente.p ??= Promise.all([dados(), texturas()]).then(([d, t]) => { TX = t; return (D = d); })));
 async function dados() {
-  const b = new Uint8Array(await new Response((await fetch(url)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(b.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n)));
+  const b = new Uint8Array(await new Response(new Blob([await lerBytes(url)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(b.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n)));
   let o = 4 + n; const onde = h.blocos.map(([t, q]) => { const k = o; o += q * (t === 'u8' ? 1 : 2); return k; }), feito = [];
   // Números guardados como diferenças, com os bytes separados: comprime melhor
   h.le = (i) => { if (i < 0) return null; if (feito[i]) return feito[i]; const [t, q, p] = h.blocos[i], k = onde[i], u8 = t === 'u8', r = u8 ? new Uint8Array(q) : t === 'u16' ? new Uint16Array(q) : new Int16Array(q), pp = Math.max(1, p), col = Math.ceil(q / pp); for (let j = 0; j < q; j++) { const z = pp > 1 ? (j % pp) * col + ((j / pp) | 0) : j; let v = b[k + z]; if (!u8) { v |= b[k + q + z] << 8; v = (v >>> 1) ^ -(v & 1); } r[j] = p && j >= p ? r[j - p] + v : v; } return (feito[i] = r); };
@@ -32,7 +32,7 @@ async function dados() {
 }
 async function texturas() {
   const leve = opt.quality === 'baixa', m = leve ? 0.5 : 1, F = (s) => Object.entries(IMAGENS).find(([k]) => k.endsWith(`/${s}.webp`))[1];
-  const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), pega = async (s) => createImageBitmap(await (await fetch(F(s))).blob());
+  const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), pega = async (s) => createImageBitmap(new Blob([await lerBytes(F(s))], { type: 'image/webp' }));
   const lista = async (n, base, w, h, cs, faz, px = 4) => { const d = new Uint8Array(w * h * px * n), im = await Promise.all(Array.from({ length: n }, (_, i) => pega(base + i))); im.forEach((b, i) => { faz(b, i, d.subarray(i * w * h * px, (i + 1) * w * h * px), w, h); b.close(); }); const t = new THREE.DataArrayTexture(d, w, h, n); t.format = px === 2 ? THREE.RGFormat : THREE.RGBAFormat; t.colorSpace = cs ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = leve ? 2 : 8; t.needsUpdate = true; return t; };
   const des = (b, w, h, sx = 0, sw = b.width) => { cv.width = w; cv.height = h; g.clearRect(0, 0, w, h); g.drawImage(b, sx, 0, sw, b.height, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
   const cor = (b, i, d, w, h) => d.set(des(b, w, h));

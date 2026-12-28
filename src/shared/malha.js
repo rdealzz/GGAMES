@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { lerBytes } from './util.js';
 
 // Lê as malhas compactadas que `npm run esculpir` gera.
 export async function loadMeshes(url) {
-  let buf;
-  if (url.startsWith('data:')) { // embutida no arquivo único
-    const bin = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    buf = u.buffer;
-  } else buf = await (await fetch(url)).arrayBuffer();
+  let buf = (await lerBytes(url)).buffer;
   // Arquivos menores: vêm em gzip e o navegador abre
   if (new Uint8Array(buf, 0, 2)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const hl = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
