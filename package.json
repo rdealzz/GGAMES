@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "carros": "node tools/carros.mjs",
-    "esculpir": "node tools/esculpir.mjs"
+    "esculpir": "node tools/esculpir.mjs",
+    "mao": "node tools/mao.mjs",
+    "pegada": "node tools/pegada.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

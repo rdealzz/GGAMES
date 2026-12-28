@@ -123,8 +123,13 @@ export function materialGente() {
       .replace('#include <normal_fragment_maps>', `vec3 TF=vec3(0.);{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);vec2 d1=dFdx(vU),d2=dFdy(vU);vec3 T=r1*d1.x+r2*d2.x,B=r1*d1.y+r2*d2.y;float iv=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));TF=normalize(B*iv+vec3(1e-6));
         if(tp==4)normal=normalize(T*iv*NT.x+B*iv*NT.y+normal*NT.z);float de=dot(sx,r1);normal=normalize((abs(de)+1e-7)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        {vec3 Ld=directionalLights[0].direction;float w=dot(normal,Ld);vec3 lc=directionalLights[0].color;
+        #if NUM_DIR_LIGHTS > 0 || NUM_SUN_LIGHTS > 0
+        #if NUM_SUN_LIGHTS > 0
+        #define SOL sunLights[0]
+        #else
+        #define SOL directionalLights[0]
+        #endif
+        {vec3 Ld=SOL.direction;float w=dot(normal,Ld);vec3 lc=SOL.color;
          reflectedLight.directDiffuse+=PL*diffuseColor.rgb*lc*vec3(.075,.021,.012)*smoothstep(-.5,.1,w)*smoothstep(.55,.0,w);
          if(FI>.0){vec3 H=normalize(Ld+normalize(vViewPosition));vec3 dn=(viewMatrix*vec4(0.,-1.,0.,0.)).xyz,Tg=dn-normal*dot(dn,normal);Tg=normalize(Tg+TF*.0+vec3(1e-4));float jt=(nn(vec3(vU*vec2(260.,7.),3.))-.5)*.22;float a=dot(normalize(Tg+normal*(.12+jt)),H),b=dot(normalize(Tg-normal*(.10+jt)),H);float so=smoothstep(-.2,.35,w);reflectedLight.directSpecular+=lc*so*(vec3(.016)*FI*pow(sqrt(max(0.,1.-a*a)),110.)+diffuseColor.rgb*.36*FI*pow(sqrt(max(0.,1.-b*b)),22.));}}
         #endif`)

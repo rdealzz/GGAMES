@@ -21,6 +21,8 @@ import { soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
 import { HALF, SIZE, World } from './world.js';
+import { Sonda } from '../../shared/reflexo.js';
+import { RUA } from './carModel.js';
 
 const PASSO = 1 / 120;
 const CAMS = ['perseguição', 'longe', 'capô'];
@@ -29,12 +31,16 @@ export async function start(root, exit) {
   await Promise.all([loadCars(), loadGente(), document.fonts.load("800 20px 'Archivo Variable'")]);
   const shell = new Shell(root, 'mare');
   const { renderer, camera, input, audio, hud, post } = shell;
-  Object.assign(post.look, { exposure: 0.9, contrast: 1.27, saturation: 0.98, bloom: 0.055, vignette: 0.32, adapt: 0.35 });
+  Object.assign(post.look, { exposure: 0.84, contrast: 1.21, saturation: 1.02, bloom: 0.05, vignette: 0.3, adapt: 0.35 });
+  Object.assign(post.luz.som, { ao: 1, contato: 0.9, ar: 0.32, raio: 0.9, longe: 80, nevoa: 0.012 });
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
   const world = new World(scene);
   world.environment(renderer);
   shell.setSun(world.sun);
+  const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
+  // A rua em volta do carro vira reflexo na lataria
+  function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group]); world.disco.value = 1; }
   const races = makeRaces(world);
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
@@ -44,7 +50,7 @@ export async function start(root, exit) {
   const vazio = {}; // o carro do jogador, quando está parado e vazio, também é obstáculo
 
   let mode = 'menu'; // menu | oficina | drive | pause | result
-  let foco = FOCO.pintura, orb = 0, orbDrag = null;
+  let snapFoco = true, foco = FOCO.pintura, orb = 0, orbDrag = null;
   let race = null, near = null, cam = 0, toast = 0, menuAngle = 2.4;
   let carIdx = Math.max(0, CARS.findIndex((c) => c.id === save.ativo));
   let aPe = false, gps = null; // fora do carro; rota do GPS
@@ -56,7 +62,7 @@ export async function start(root, exit) {
   function setCar(i) {
     const old = body, spec = CARS[i], m = modsDe(spec);
     carIdx = i;
-    const model = buildCar(spec, m.visual, { px: devicePixelRatio > 1 || innerWidth > 1500 ? 512 : 400 });
+    const model = buildCar(spec, m.visual, { px: shell.level > 2 ? 560 : 400 });
     model.detail(shell.detail);
     scene.add(model.group);
     body = new CarBody(spec, model, world);
@@ -573,6 +579,9 @@ export async function start(root, exit) {
     markers.forEach((m) => (m.visible = !race && mode !== 'menu'));
     updateCamera(dt, t);
     if (import.meta.env.DEV && window.__game?.fixo) { const { P, L, f } = window.__game.fixo; camera.position.set(...P); camera.lookAt(...L); camera.fov = f; camera.updateProjectionMatrix(); post.cutBlur(); world.update(t, tmp.set(...P).lerp(look.set(...L), Math.min(1, 40 / Math.hypot(P[0] - L[0], P[2] - L[2])))); } else world.update(t, mode === 'estilo' ? ape.pos : onde());
+    // Lente aberta quando o carro posa ou o tempo desacelera: ele fica nítido e a rua desfoca
+    const F = post.luz.foco, posa = mode === 'menu' || mode === 'oficina' || mode === 'estilo'; F.f = snapFoco ? (posa ? 0.62 : 0) : damp(F.f, posa ? 0.62 : (1 - lento) * 0.5, 5, real); snapFoco = false;
+    F.d = damp(F.d, Math.max(1.2, camera.position.distanceTo(mode === 'estilo' || aPe ? ape.pos : body.pos) - (mode === 'estilo' || aPe ? 0 : 0.9)), 9, real);
     sound(t, throttle);
 
     if (toast > 0 && (toast -= real) <= 0) ui.big.classList.remove('show');
@@ -591,12 +600,13 @@ export async function start(root, exit) {
       if (ui.prompt.textContent !== prompt) ui.prompt.textContent = prompt;
       if ((mapaT += real) > 1 / 32) { mapaT = 0; drawMap(); }
     }
+    if (shell.lados && !(aPe && ape.pos.distanceTo(body.pos) > 45)) espelhar(shell.lados); else if (!shell.lados) RUA.sondaK.value.x = 0;
     post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
   });
 
   // Usado nos testes automáticos
   const api = { ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  const fim = () => { lembrar(); aoMudar(null); endRace(); soltarGente(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { lembrar(); aoMudar(null); endRace(); soltarGente(); sonda.dispose(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Sol } from '../../shared/sol.js';
 import { rng } from '../../shared/util.js';
 import { canvasTexture, speckle } from '../../shared/textures.js';
 import { MAPS } from './maps.js';
@@ -250,14 +251,14 @@ export class GameMap {
   light(renderer) {
     const sc = this.scene, T = this.theme, dir = new THREE.Vector3(...T.sun);
     sc.fog = new THREE.Fog(T.fog[0], T.fog[1], T.fog[2]);
-    const sun = (this.sun = new THREE.DirectionalLight(T.sunColor, T.sunPower)), S = Math.max(this.w2, this.d2) + 5;
-    sun.position.copy(dir).normalize().multiplyScalar(85);
-    sun.castShadow = true;
-    Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 175 });
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+    const sun = (this.sun = new Sol(T.sunColor, T.sunPower)), S = Math.max(this.w2, this.d2) + 5;
+    sun.position.copy(dir).normalize();
+    Object.assign(sun.longe, { raio: S, alcance: 85, normal: 0.035, folga: 0.07 }); Object.assign(sun.perto, { raio: 13, alcance: 85, normal: 0.012, folga: 0.012 });
     sc.add(sun);
-    for (const [x, z, c] of T.lamps || []) { const l = new THREE.PointLight(c, 190, 30, 1.7); l.position.set(x, 6.4, z); sc.add(l); this.lamp(x, z, c); }
+    this.lampadas = [];
+    for (const [x, z, c] of T.lamps || []) { const l = new THREE.PointLight(c, 190, 30, 1.7); l.position.set(x, 6.4, z); sc.add(l); this.lampadas.push(l); this.lamp(x, z, c); }
     const U = { s: { value: dir.normalize() }, a: { value: new THREE.Color(T.sky[0]) }, b: { value: new THREE.Color(T.sky[1]) }, sc: { value: new THREE.Color(T.sunColor) }, g: { value: new THREE.Color(T.ground) }, cl: { value: T.cloud }, night: { value: T.night ? 1 : 0 }, disc: { value: 1 } };
+    this.disco = U.disc; this.halos = this.lampadas.map((l) => ({ p: l.position, c: l.color, k: 0.012 })); // luz dos postes no ar da noite
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
       vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',

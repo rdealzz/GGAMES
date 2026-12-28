@@ -18,6 +18,8 @@ import { SKINS, KNIVES } from './skins.js';
 import { Visao, sua } from './visao.js';
 import { displaySettings, bindDisplay, opt } from '../../shared/opcoes.js';
 import { GEAR, WEAPONS } from './weapons.js';
+import { MAO } from './models.js';
+import { Sonda } from '../../shared/reflexo.js';
 
 const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
@@ -34,9 +36,12 @@ export async function start(root, exit) {
   let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = store.get('rodada.mapa', 'porto'), kind = store.get('rodada.modo', 'rodadas'), sens = store.get('rodada.sens', 1);
   let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, dipY = 0, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
 
+  const frente = new THREE.Vector3();
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
   vm.prepare();
+  const sonda = new Sonda(renderer, MAO, { lado: 128, longe: 140, perto: 0.1, rua: 7 }), luz = shell.post.luz;
+  Object.assign(luz.som, { ao: 1, contato: 0.8, ar: 0.28, raio: 0.7, longe: 60, nevoa: 0.014 });
   shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
   shell.resize();
 
@@ -52,7 +57,7 @@ export async function start(root, exit) {
   }
   // Luz e cor da imagem: cada mapa tem as suas, e o lobby também
   const padrao = { vignette: shell.post.look.vignette, adapt: shell.post.look.adapt };
-  function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
+  function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); luz.som.raio = sol.isSunLight ? 0.7 : 0.16; shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
 
   // ── Efeitos ──
   const fx = [];
@@ -178,8 +183,8 @@ export async function start(root, exit) {
       if (by === p && t !== p) audio.tone({ freq: 620, to: 1240, dur: 0.16, gain: 0.18 });
       if (t === p) { say(by === p ? 'Você caiu' : `${by.name} derrubou você`, game.ffa ? '' : 'Clique para trocar de companheiro'); if (!game.ffa) toggleBuy(false); }
     }
-    if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.15, 1500], [0.6, 1100], [0.88, 2100]]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
-    if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.24, 1300], [0.37, 2300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
+    if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
+    if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
     if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
     if (type === 'bounce') audio.tone({ freq: 1300, to: 800, dur: 0.05, gain: 0.25 * at(a[0].pos, 25).gain, type: 'triangle' });
@@ -467,12 +472,16 @@ export async function start(root, exit) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
-    if (mode === 'menu') { const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
+    if (mode === 'menu') { luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     const arms = game && mode !== 'menu' && vm.root.visible;
+    map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
+    luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
+    luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
+    if (arms && shell.lados) { map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados); map.disco.value = 1; } else if (!shell.lados) MAO.sondaK.value.x = 0;
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
   if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
-  const fim = () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

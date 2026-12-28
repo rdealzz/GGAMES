@@ -90,8 +90,9 @@ export function build(layers, bones) {
       out.ao.push(Math.max(0.12, 1 - occ * 1.05));
       out.mat.push(L.paint?.(x, y, z, best.mat ?? L.mat) ?? best.mat ?? L.mat);
       if (bones) {
-        let w;
-        if (best.bone) w = [[names.indexOf(best.bone), 1]];
+        let w = L.pesos?.(x, y, z, best);
+        if (w) w = w.sort((p, q) => q[1] - p[1]).slice(0, 4);
+        else if (best.bone) w = [[names.indexOf(best.bone), 1]];
         else { w = (best.bones || names).map((n) => { const q = names.indexOf(n); return [q, 1 / Math.pow(segs[q](x, y, z) + 0.012, best.sharp ?? 5)]; }).sort((p, q) => q[1] - p[1]).slice(0, 4); }
         const t = w.reduce((s, e) => s + e[1], 0); while (w.length < 4) w.push([0, 0]);
         for (const e of w) { out.si.push(e[0]); out.sw.push(e[1] / t); }

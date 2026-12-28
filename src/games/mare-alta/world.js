@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Sol } from '../../shared/sol.js';
 import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
 import { matagal, plantar } from './natureza.js';
@@ -7,7 +8,6 @@ import { construir } from './cidade.js';
 
 export { SIZE, HALF, inland };
 export const SUN = new THREE.Vector3(0.6, 0.47, 0.64).normalize();
-const LX = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), LY = SUN.clone().cross(LX), foco = new THREE.Vector3();
 const CEU = `
   float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -92,27 +92,24 @@ export class World extends Mapa {
     this.scene.add(new THREE.Mesh(g, mat));
   }
 
+  disco = { value: 1 }; // o reflexo do carro não leva o disco do sol: a luz direta já faz esse brilho
   ceu() {
     const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } },
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, disco: this.disco },
       vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
-      fragmentShader: `varying vec3 d;uniform vec3 sun;${CEU}
+      fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float disco;${CEU}
         void main(){vec3 v=normalize(d),c=ceu(v,sun);float s=max(dot(v,sun),0.);
           if(v.y>.005){vec2 q=v.xz/(v.y+.14);float f=fb(q*.95+4.),k=smoothstep(.50,.76,f)*smoothstep(.01,.16,v.y),lu=smoothstep(.0,.22,f-fb(q*.95+4.+sun.xz*.16));
             float ci=smoothstep(.55,.9,fb(q*vec2(.55,2.1)+11.))*.32*smoothstep(.1,.4,v.y);
             c=mix(c,vec3(.95,.96,1.),ci);c=mix(c,mix(vec3(.42,.49,.60),mix(vec3(1.25,1.2,1.12),vec3(1.7,1.4,1.05),s),lu),k*.93);}
-          c+=vec3(1.,.82,.55)*(pow(s,2600.)*110.+pow(s,90.)*.55+pow(s,10.)*.14);gl_FragColor=vec4(c,1.);}`,
+          c+=vec3(1.,.82,.55)*(pow(s,2600.)*110.*disco+pow(s,90.)*.55+pow(s,10.)*.14);gl_FragColor=vec4(c,1.);}`,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
     sky.frustumCulled = false; sky.renderOrder = -1;
     this.scene.add(sky);
     this.scene.fog = new THREE.FogExp2(0x86a4b4, 0.00052);
-    this.sun = new THREE.DirectionalLight(0xffd9a6, 5.6);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 1, far: 520 });
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.07;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0x8fc0ee, 0xa8865a, 0.55));
+    this.sun = new Sol(0xffd9a6, 5.6); this.sun.position.copy(SUN); this.sun.shadow.mapSize.set(2048, 2048);
+    this.scene.add(this.sun, new THREE.HemisphereLight(0x8fc0ee, 0xa8865a, 0.55));
   }
 
   environment(renderer) { // reflexos na lataria e nos vidros
@@ -175,10 +172,7 @@ export class World extends Mapa {
 
   update(t, focus, dt = 0) {
     this.seaTime.value = t; this.vento.value = t;
-    // A luz anda de pixel em pixel do mapa de sombra: a borda das sombras não treme quando o carro se move
-    const px = 170 / this.sun.shadow.mapSize.x, f = foco.copy(focus), a = f.dot(LX), b = f.dot(LY); f.addScaledVector(LX, Math.round(a / px) * px - a).addScaledVector(LY, Math.round(b / px) * px - b);
-    this.sun.position.copy(f).addScaledVector(SUN, 260);
-    this.sun.target.position.copy(f);
+    this.sun.longe.centro.copy(focus); this.sun.perto.centro.copy(focus);
     for (const c of this.chunks) { const d = Math.hypot(c.x - focus.x, c.z - focus.z), l = d < 270 ? 0 : d < 620 ? 1 : 2; c.l = l; c.m.geometry = c.gs[l]; }
     for (const b of this.blocos) { const v = b.cs.every((c) => c.l === 2); b.m.visible = v; for (const c of b.cs) c.m.visible = !v; }
     this.bosque.update(focus);

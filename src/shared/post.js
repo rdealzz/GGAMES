@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { opt } from './opcoes.js';
+import { Luz } from './luz.js';
 
-// Imagem final: cena em HDR (16 bits por canal) → desfoque de movimento → brilho → adaptação
-// de luz → curva de filme → contraste e cor.
+// Imagem final: cena em HDR (16 bits por canal) → oclusão, contato e luz no ar (luz.js) → desfoque de
+// movimento → brilho → adaptação de luz → curva de filme → contraste e cor.
+// Alfa 2 no alvo marca peça nítida (arma, carro do jogador): o desfoque de movimento pula
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (uniforms, fs, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
 
@@ -17,6 +19,7 @@ export class Post {
     this.samples = 4;
     this.bloomOn = true;
     this.look = { exposure: 1, contrast: 1.12, saturation: 1.06, bloom: 0.05, vignette: 0.28, adapt: 0.3, tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(0.0, 0.0, 0.0) };
+    this.luz = new Luz(this);
     this.prev = new THREE.Matrix4();
     this.vp = new THREE.Matrix4();
     this.down = pass({ t: { value: null }, p: { value: new THREE.Vector2() }, first: { value: 0 } }, `
@@ -42,11 +45,11 @@ export class Post {
         return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);}
       void main(){
         vec4 c0=texture2D(t,u);vec3 c=c0.rgb;
-        if(amt>0.&&c0.a>.5){
+        if(amt>0.&&c0.a<1.5){
           vec4 q=re*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.);
           vec2 v=(u-(q.xy/q.w*.5+.5))*amt;v.x*=asp;float l=length(v);v*=min(1.,.055/max(l,1e-5));v.x/=asp;
           if(l>.0012){float j=h(gl_FragCoord.xy+fract(time)*61.)-.5,W=1.;
-            for(int i=0;i<13;i++){if(i>=SAMP)break;float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(.5,s.a);c+=s.rgb*w;W+=w;}c/=W;}
+            for(int i=0;i<13;i++){if(i>=SAMP)break;float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(s.a,1.5);c+=s.rgb*w;W+=w;}c/=W;}
         }
         if(bloom>0.)c=mix(c,texture2D(b,u).rgb,k_bloom);
         float ex=k_exposure;
@@ -67,11 +70,12 @@ export class Post {
     Object.assign(this, { w, h, made: this.samples });
     this.free();
     this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.luz.tamanho(w, h);
     this.mips = [];
     let a = w, b = h;
     for (let i = 0; i < 7; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); }
   }
-  free() { this.main?.depthTexture.dispose(); this.main?.dispose(); this.mips?.forEach((m) => m.dispose()); }
+  free() { this.main?.depthTexture.dispose(); this.main?.dispose(); this.luz.livra(); this.mips?.forEach((m) => m.dispose()); }
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   cutBlur() { this.skip = true; }
 
@@ -84,6 +88,7 @@ export class Post {
     r.render(scene, camera);
     if (after) { r.autoClear = false; after(r); }
     r.autoClear = false;
+    const feita = this.luz.liga ? this.luz.aplica(camera, this.main) : this.main;
     const F = this.final.uniforms;
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     F.re.value.copy(this.vp).invert().premultiply(this.prev);
@@ -93,7 +98,7 @@ export class Post {
     this.skip = false;
     if (this.bloomOn) {
       const D = this.down.uniforms, U = this.up.uniforms;
-      let src = this.main;
+      let src = feita;
       this.mips.forEach((m, i) => { D.t.value = src.texture; D.p.value.set(1 / src.width, 1 / src.height); D.first.value = i ? 0 : 1; this.draw(this.down, m); src = m; });
       F.tiny.value = this.mips.at(-1).texture;
       for (let i = this.mips.length - 2; i > 0; i--) { U.t.value = this.mips[i].texture; U.p.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.draw(this.up, this.mips[i - 1]); }
@@ -101,7 +106,7 @@ export class Post {
     }
     F.bloom.value = this.bloomOn ? 1 : 0;
     for (const k in this.look) F['k_' + k].value = this.look[k];
-    F.t.value = this.main.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;
+    F.t.value = feita.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;
     this.draw(this.final, null);
     r.autoClear = true;
   }

@@ -2,18 +2,20 @@ import * as THREE from 'three';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
+import './sol.js'; // troca o filtro de sombra antes de qualquer material nascer
 import { opt } from './opcoes.js';
 import { store } from './store.js';
 
 // Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo.
+// filtro: amostras da sombra. ao e ar: amostras dos cantos escuros e da luz no ar (0 desliga). sonda: lados do reflexo por quadro
 const LEVELS = [
-  { scale: 0.5, samples: 0, shadow: 1024, blur: 5, detail: 0 },
-  { scale: 0.62, samples: 0, shadow: 1024, blur: 5, detail: 0 },
-  { scale: 0.75, samples: 2, shadow: 1536, blur: 7, detail: 0 },
-  { scale: 0.88, samples: 2, shadow: 2048, blur: 9, detail: 1 },
-  { scale: 1, samples: 4, shadow: 2048, blur: 9, detail: 1 },
-  { scale: 1.35, samples: 4, shadow: 3072, blur: 11, detail: 1 },
-  { scale: 1.75, samples: 4, shadow: 4096, blur: 13, detail: 1 },
+  { scale: 0.5, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 4, ao: 0, ar: 0, sonda: 0 },
+  { scale: 0.62, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 1 },
+  { scale: 0.75, samples: 2, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 1 },
+  { scale: 0.88, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 1 },
+  { scale: 1, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 1 },
+  { scale: 1.35, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 2 },
+  { scale: 1.75, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 2 },
 ];
 
 let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
@@ -100,11 +102,14 @@ export class Shell {
       for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; }
     }
   }
+  get lados() { return LEVELS[this.level].sonda; }
   get detail() { return LEVELS[this.level].detail; }
   applyLevel() {
     const L = LEVELS[this.level], F = this.post.final;
     F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
     if (this.sun && this.sun.shadow.mapSize.x !== L.shadow) { this.sun.shadow.mapSize.set(L.shadow, L.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    if (this.sun?.isSunLight) this.sun.shadow.radius = L.filtro;
+    this.post.luz.sol = this.sun; this.post.luz.amostras = L.ao; this.post.luz.passos = L.ar;
     this.resize();
     this.onLevel?.(L);
   }
