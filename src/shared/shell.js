@@ -62,9 +62,9 @@ export class Shell {
     this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max); // começa onde a última partida ficou firme
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0 };
     this.resize = () => {
-      const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
-      const fit = Math.min(1, Math.sqrt(3.7e6 / (w * h * L.scale * L.scale))); // teto de pixels para telas enormes
-      this.renderer.setPixelRatio(L.scale * fit);
+      const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level], e = Math.max(L.scale, Math.min(this.escala || 0, devicePixelRatio));
+      const fit = Math.min(1, Math.sqrt(3.7e6 / (w * h * e * e))); // teto de pixels para telas enormes
+      this.renderer.setPixelRatio(e * fit);
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
       this.post.samples = L.samples;
@@ -81,9 +81,13 @@ export class Shell {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.input.ctrlLivre = false; }, o);
   }
   /** Tela cheia ao entrar na partida. Chame num clique. É o único modo em que o navegador deixa Ctrl + W e Esc com o jogo */
-  telaCheia() {
+  telaCheia(deitado = false) {
     const d = document, el = d.documentElement;
-    if (!opt.cheia || d.fullscreenElement || !d.fullscreenEnabled || matchMedia('(pointer: coarse)').matches) return;
+    if (!opt.cheia || d.fullscreenElement || !d.fullscreenEnabled) return;
+    if (this.input.toque) { // celular: só para jogo que pede a tela deitada. Onde o navegador não deixa, segue como está
+      if (deitado) el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+      return;
+    }
     this.input.trocaTela = performance.now() + 1500;
     el.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN']).then(() => { this.input.ctrlLivre = true; })).catch(() => {});
   }
@@ -115,6 +119,8 @@ export class Shell {
   }
   setSun(light) { this.sun = light; this.applyLevel(); }
   // Mede meio segundo por vez e ajusta a qualidade
+  /** Nitidez mínima para tela com texto desenhado em 3D (lobby no celular). Se o aparelho não aguentar, desiste dela */
+  nitidez(v) { if (this.fraco) v = 0; if (v !== (this.escala || 0)) { this.escala = v; this.resize(); } }
   govern(raw) {
     const g = this.gov;
     if (raw > 0.4) return; // aba em segundo plano
@@ -126,6 +132,7 @@ export class Shell {
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS`;
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0;
+    if (this.escala) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(0); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
     if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
     if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') { if (opt.quality !== 'auto') this.fix(); return; }
     if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa

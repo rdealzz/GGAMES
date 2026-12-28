@@ -107,7 +107,7 @@ export class Visao {
       P.set(lerp(P.x, Math.cos(b) * 0.0009 * a, e), lerp(P.y, -M.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
       A.set(lerp(A.x, kick * 0.045 + F[3] * 0.5, e), lerp(A.y, 0, e), lerp(A.z, roll * 0.12 - tilt * 0.35, e) + arco * 0.07 * pesa);
     }
-    this.cam.fov = lerp(54, MIRA[this.id]?.arma || 54, e); this.cam.updateProjectionMatrix();
+    { const f = this.cam.aspect < 1 ? 74 : 54; this.cam.fov = lerp(f, MIRA[this.id]?.arma || f, e); } this.cam.updateProjectionMatrix();
 
     // Peças que se mexem: ferrolho recua a cada tiro e trava aberto com o pente vazio
     let bolt = w.scope ? 0 : Math.max(0, 1 - T / 0.085) * (T < 0.012 ? T / 0.012 : 1), ergue = 0, mg = null;

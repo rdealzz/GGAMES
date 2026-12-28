@@ -30,6 +30,7 @@ export function soltarCorpos() { for (const l of Object.values(prontos)) for (co
 const q2 = new THREE.Quaternion(), X = v3(1, 0, 0);
 
 export class Corpo extends Boneco {
+  static leve = 1; // nos níveis baixos o modelo leve entra mais perto: ele também é desenhado nos dois mapas de sombra
   constructor(team, scene, looks = null, n = 0) {
     const l = prontos[team], p = l[n % l.length];
     super(p.look, 'dois', p.corpo);
@@ -129,6 +130,7 @@ export class Corpo extends Boneco {
   }
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = d < 9; this.colete[2].visible = d >= 9; } }
   // Copia o estado do combatente para o corpo
+  sombra(v) { if (v === (this.fazSombra ?? true)) return; this.fazSombra = v; this.root.traverse((o) => { if (o.isMesh) o.castShadow = v && (o.userData.sombra ??= o.castShadow); }); }
   follow(f, dt, cam) {
     const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel;
     if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; }
@@ -138,7 +140,7 @@ export class Corpo extends Boneco {
     this.setGun(f.gun.id);
     const k = f.alive ? 1 : 0;
     this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / f.weapon.reload : 0, since: f.sinceShot });
-    this.lod(cam.distanceTo(f.pos));
+    const longe = cam.distanceTo(f.pos); this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
   }
   dispose() { this.gun.clear(); super.dispose(); }
 }

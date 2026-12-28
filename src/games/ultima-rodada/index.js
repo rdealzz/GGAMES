@@ -18,6 +18,7 @@ import { capricho, soltaSuperficies } from './superficies.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
 import { Visao, sua } from './visao.js';
+import { Toque, optToque } from './toque.js';
 import { displaySettings, bindDisplay, opt } from '../../shared/opcoes.js';
 import { GEAR, WEAPONS } from './weapons.js';
 import { MAO } from './models.js';
@@ -50,7 +51,7 @@ export async function start(root, exit) {
   function setMap(id) {
     if (map?.id === id) return;
     if (map) { map.dispose(); clearFx(); }
-    map = new GameMap(id, renderer, shell.level < 2 ? 512 : 1024);
+    map = new GameMap(id, renderer, shell.level < 2 || input.toque ? 512 : 1024);
     scene = map.scene;
     scene.add(muzzle);
     vm.use(map);
@@ -139,6 +140,7 @@ export async function start(root, exit) {
   const $ = (s) => hud.querySelector(s);
   const ui = Object.fromEntries(['hud', 'hurt', 'dirs', 'scope', 'cross', 'hit', 'clock', 'feed', 'msg', 'use', 'hint', 'money', 'gun', 'slots', 'buy', 'score', 'menu'].map((k) => [k, $('.u-' + k)]));
   const radar = $('.u-radar').getContext('2d');
+  const toque = new Toque(input, on, { pausa: () => showPause(), loja: () => toggleBuy(!buyOpen), lojaAberta: () => buyOpen, vivo: () => !!game?.player.alive }); ui.hud.append(toque.el);
   const text = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
   const crossBars = [...ui.cross.children];
 
@@ -183,7 +185,7 @@ export async function start(root, exit) {
       ui.feed.append(li);
       setTimeout(() => li.remove(), 5500);
       if (by === p && t !== p) audio.tone({ freq: 620, to: 1240, dur: 0.16, gain: 0.18 });
-      if (t === p) { say(by === p ? 'Você caiu' : `${by.name} derrubou você`, game.ffa ? '' : 'Clique para trocar de companheiro'); if (!game.ffa) toggleBuy(false); }
+      if (t === p) { say(by === p ? 'Você caiu' : `${by.name} derrubou você`, game.ffa ? '' : `${input.toque ? 'Toque na tela' : 'Clique'} para trocar de companheiro`); if (!game.ffa) toggleBuy(false); }
     }
     if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
     if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
@@ -208,7 +210,7 @@ export async function start(root, exit) {
       for (const h of holes) scene.remove(h);
       holes.length = 0; spect = 0; vm.equip();
       for (const f of [...fx]) if (f.max > 10) f.life = 0;
-      if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. B troca de arma`); return; }
+      if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. ${input.toque ? 'Toque em Armas para trocar' : 'B troca de arma'}`); return; }
       const atk = game.attack === 'mare';
       say(`Rodada ${game.round}`, atk ? 'Ataque: invada o terminal A ou B' : 'Defesa: proteja os terminais');
       if (mode === 'play') toggleBuy(true);
@@ -216,7 +218,7 @@ export async function start(root, exit) {
     if (type === 'spawn' && a[0] === p) { vm.equip(); ui.msg.classList.remove('show'); shell.post.cutBlur(); }
     if (type === 'live') { toggleBuy(false); audio.tone({ freq: 520, to: 780, dur: 0.25, gain: 0.2, type: 'triangle' }); }
     if (type === 'use') audio.tone({ freq: 880, to: 1200, dur: 0.12, gain: 0.25 * at(a[0].pos, 30).gain, type: 'square' });
-    if (type === 'hacked') { say(`Terminal ${a[0]} invadido`, game.attack === 'mare' ? `Segure por ${RULES.hackTime} segundos` : 'Chegue lá e segure E para desligar', 3); beep = 0; for (const f of [660, 660, 990]) audio.tone({ freq: f, dur: 0.2, gain: 0.2, type: 'square', delay: f === 990 ? 0.4 : 0 }); }
+    if (type === 'hacked') { say(`Terminal ${a[0]} invadido`, game.attack === 'mare' ? `Segure por ${RULES.hackTime} segundos` : `Chegue lá e segure ${input.toque ? 'Desligar' : 'E para desligar'}`, 3); beep = 0; for (const f of [660, 660, 990]) audio.tone({ freq: f, dur: 0.2, gain: 0.2, type: 'square', delay: f === 990 ? 0.4 : 0 }); }
     if (type === 'swap') say('Troca de lado', '', 2);
     if (type === 'end') { const win = a[0] === 'mare'; say(win ? 'Rodada vencida' : 'Rodada perdida', a[1], 4.5); (win ? [523, 659, 784] : [392, 330, 262]).forEach((f, i) => audio.tone({ freq: f, dur: 0.35, delay: i * 0.14, gain: 0.2, type: 'triangle' })); }
     if (type === 'over') showOver();
@@ -228,12 +230,13 @@ export async function start(root, exit) {
     ui.menu.hidden = false;
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); handlers[el.dataset.a](el.dataset.v); });
     { const el = ui.menu.querySelector('[name=mira]'); if (el) on(el, 'change', () => (opt.mira = el.value)); }
-    for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['sens', (v) => { sens = v; store.set('rodada.sens', v); }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
+    for (const k of ['ajuda', 'sozinho']) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'change', () => (optToque[k] = el.checked)); }
+    for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['sens', (v) => { if (input.toque) optToque.sens = v; else { sens = v; store.set('rodada.sens', v); } }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
     bindDisplay(ui.menu, on);
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
-  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
-  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${input.toque ? optToque.sens : sens}"></label>${input.toque ? `<label>Ajuda na mira<input name="ajuda" type="checkbox" ${optToque.ajuda ? 'checked' : ''}></label><label>Atirar sozinho ao mirar no inimigo<input name="sozinho" type="checkbox" ${optToque.sozinho ? 'checked' : ''}></label>` : `<label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label>`}<label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
+  const keys = () => input.toque ? `<dl><dt>Polegar esquerdo</dt><dd>andar; perto do meio anda em silêncio, até a borda corre</dd><dt>Resto da tela</dt><dd>arraste para olhar. Atirar e Mirar também giram a câmera enquanto você segura</dd><dt>Mirar</dt><dd>um toque levanta a mira, outro abaixa (na faca, golpe forte)</dd><dt>Agachar</dt><dd>um toque abaixa, outro levanta</dd><dt>Armas</dt><dd>toque para trocar; tocar na que está na mão inspeciona</dd><dt>Invadir, Desligar</dt><dd>aparece perto do terminal; segure até o fim</dd></dl>` : `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   // ── Lobby em 3D ──
   const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
   const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
@@ -243,7 +246,7 @@ export async function start(root, exit) {
     jogar: newGame, sair: exit, som: (n) => { audio.start(); somLobby[n](); }, pintou: () => { somLobby.troca(); vm.prepare(); },
     mapa: (k) => { if (k === mapId) return; mapId = k; store.set('rodada.mapa', k); partida(); drop(); setTimeout(() => setMap(k), 60); },
     modo: (k) => { kind = k; store.set('rodada.modo', k); partida(); }, nivel: (k) => { level = k; store.set('rodada.nivel', k); partida(); },
-    ajustes: () => { lobby.travado = true; menu(`<div class="u-card"><h2>Ajustes</h2>${settings()}<details><summary>Controles</summary>${keys}</details><button class="primary" data-a="ok">Pronto</button></div>`, { ok: fechaAjustes }); },
+    ajustes: () => { lobby.travado = true; menu(`<div class="u-card"><h2>Ajustes</h2>${settings()}<details><summary>Controles</summary>${keys()}</details><button class="primary" data-a="ok">Pronto</button></div>`, { ok: fechaAjustes }); },
     mudou: (anda) => { const r = lobby.resumo; ficha.hidden = !r; if (r) { text(ficha.children[0], r[0]); text(ficha.children[1], r[1]); } if (anda && telaLobby.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) setTimeout(() => foca(0, 1), 80); },
   });
   function fechaAjustes() { lobby.travado = false; ui.menu.hidden = true; }
@@ -259,7 +262,7 @@ export async function start(root, exit) {
   for (const ev of ['pointerup', 'pointercancel']) on(telaLobby, ev, () => { puxa = null; lobby.arrasta = false; });
   on(telaLobby, 'wheel', (e) => { if (!lobby.aberta) return; lobby.zoom = clamp(lobby.zoom - Math.sign(e.deltaY) * 0.08, 0.7, 1.6); e.preventDefault(); });
   function showMenu() {
-    mode = 'menu';
+    mode = 'menu'; shell.nitidez(input.toque ? 1.25 : 0);
     ui.hud.hidden = ui.menu.hidden = true; telaLobby.hidden = false; lobby.travado = false;
     toggleBuy(false); partida(); tema(lobby.sol, { ...lobby.look, tint: '#ffffff', shadow: '#000000' });
     if (lobby.parada !== 'base') lobby.vai('base');
@@ -280,23 +283,23 @@ export async function start(root, exit) {
     resume();
   }
   function resume() {
-    mode = 'play';
+    mode = 'play'; shell.nitidez(0);
     ui.menu.hidden = true;
     ui.hud.hidden = false;
     document.activeElement?.blur();
     if (!buyOpen) input.lock();
-    shell.telaCheia();
+    shell.telaCheia(true);
   }
   input.jogando = () => mode === 'play';
   function showPause() {
     if (mode !== 'play') return;
     mode = 'pause';
-    input.unlock();
-    menu(`<div class="u-card"><h2>Pausado</h2><button class="primary" data-a="go">Continuar</button>${settings()}<details><summary>Controles</summary>${keys}</details><button data-a="quit">Sair da partida</button><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, { go: resume, quit: showMenu, exit });
+    toque.solta(); input.unlock();
+    menu(`<div class="u-card"><h2>Pausado</h2><button class="primary" data-a="go">Continuar</button>${settings()}<details><summary>Controles</summary>${keys()}</details><button data-a="quit">Sair da partida</button><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, { go: resume, quit: showMenu, exit });
   }
   function showOver() {
     mode = 'over';
-    input.unlock();
+    toque.solta(); input.unlock();
     if (game.ffa) {
       const pos = game.top().indexOf(game.player) + 1, best = Math.max(store.get('rodada.melhor', 0), game.player.kills);
       store.set('rodada.melhor', best);
@@ -307,6 +310,7 @@ export async function start(root, exit) {
     if (mare > brasa) store.set('rodada.vitorias', store.get('rodada.vitorias', 0) + 1);
     menu(`<div class="u-card"><h2>${mare > brasa ? 'Vitória' : mare < brasa ? 'Derrota' : 'Empate'}</h2><p class="u-final"><b class="mare">${mare}</b> a <b class="brasa">${brasa}</b></p>${table()}<button class="primary" data-a="go">Jogar de novo</button><button data-a="quit">Menu</button></div>`, { go: newGame, quit: showMenu });
   }
+  on(document, 'visibilitychange', () => { if (document.hidden) showPause(); }); // atendeu uma ligação, trocou de aplicativo
   input.onLockChange = (l) => { if (!l && mode === 'play' && !buyOpen) showPause(); };
   on(renderer.domElement, 'mousedown', () => { if (mode === 'play' && !buyOpen && !input.locked) input.lock(); });
 
@@ -315,14 +319,14 @@ export async function start(root, exit) {
     const was = buyOpen;
     buyOpen = open;
     ui.buy.hidden = !open;
-    if (open) { input.unlock(); drawBuy(); } else if (was && mode === 'play') input.lock();
+    if (open) { toque.solta(); input.unlock(); drawBuy(); } else if (was && mode === 'play') input.lock();
   }
   function drawBuy() {
     const p = game.player, item = (id) => {
       const w = WEAPONS[id] || GEAR[id], own = WEAPONS[id] ? p.guns[w.slot]?.id === id : id === 'colete' ? p.armor >= 100 : id === 'capacete' ? p.helmet && p.armor >= 100 : p[id];
       return `<button data-id="${id}" ${own || (!game.ffa && p.money < w.price) ? 'disabled' : ''}><b>${w.name}</b><span>${own ? 'Você já tem' : game.ffa ? 'Livre' : '$ ' + w.price}</span></button>`;
     };
-    ui.buy.innerHTML = `<div class="u-buyhead"><h2>${game.ffa ? 'Armas' : 'Comprar'}</h2><b>${game.ffa ? '' : '$ ' + p.money}</b><button class="close">Fechar (B)</button></div>
+    ui.buy.innerHTML = `<div class="u-buyhead"><h2>${game.ffa ? 'Armas' : 'Comprar'}</h2><b>${game.ffa ? '' : '$ ' + p.money}</b><button class="close">Fechar${input.toque ? '' : ' (B)'}</button></div>
       <div class="u-shop"><section><h3>Pistolas</h3>${(game.ffa ? ['vento', 'trovao'] : ['trovao']).map(item).join('')}<h3>Leve</h3>${item('brisa')}</section><section><h3>Rifles</h3>${['marreta', 'falcao', 'arpao'].map(item).join('')}</section>${game.ffa ? '' : `<section><h3>Equipamento</h3>${['colete', 'capacete', 'granada', 'fumaca'].map(item).join('')}</section>`}</div>`;
     for (const b of ui.buy.querySelectorAll('[data-id]')) on(b, 'click', () => { if (game.buy(b.dataset.id)) { audio.tone({ freq: 700, to: 1050, dur: 0.1, gain: 0.2 }); game.ffa ? toggleBuy(false) : drawBuy(); } });
     on(ui.buy.querySelector('.close'), 'click', () => toggleBuy(false));
@@ -352,7 +356,8 @@ export async function start(root, exit) {
   let avisouCtrl = false;
   function playerInput(dt) {
     const p = game.player, w = p.weapon;
-    const s = 0.0022 * sens * Math.pow(Math.tan((camera.fov * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
+    const s = 0.0022 * (input.toque ? optToque.sens : sens) * Math.pow(Math.tan((camera.fov * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
+    if (input.toque) toque.olha(dt, p, game, s);
     p.yaw -= input.dx * s; p.pitch = clamp(p.pitch - input.dy * s, -1.53, 1.53);
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
     if (input.pressed('ControlLeft') && !input.ctrlLivre && !avisouCtrl) { avisouCtrl = true; say('Agache com C', 'O Ctrl só funciona em tela cheia, senão Ctrl + W fecha a aba'); }
@@ -360,7 +365,7 @@ export async function start(root, exit) {
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump();
     if (buyOpen) { p.mira = false; return; }
-    const swap = (n) => { game.equip(p, n); };
+    const swap = (n) => { if (input.toque && n !== p.slot) p.mira = false; game.equip(p, n); };
     if (input.pressed('Digit1')) swap(1);
     if (input.pressed('Digit2')) swap(2);
     if (input.pressed('Digit3')) swap(3);
@@ -372,17 +377,17 @@ export async function start(root, exit) {
     if (w.melee && input.buttons.has(2) && p.use <= 0) game.fire(p, true);
     if (input.pressed('KeyR')) game.reload(p);
     if (!w.melee) { // segura o botão direito para mirar (ou clica, se preferir nos ajustes)
-      const antes = p.mira; if (opt.mira === 'clique') { if (input.pressed('Mouse2')) p.mira = !p.mira; } else p.mira = input.buttons.has(2);
+      const antes = p.mira; if (opt.mira === 'clique' || input.toque) { if (input.pressed('Mouse2')) { p.mira = !p.mira; if (p.mira) toque.puxa = 0.16; } } else p.mira = input.buttons.has(2);
       if (p.mira !== antes) audio.burst({ freq: p.mira ? 1500 : 900, type: 'bandpass', q: 0.9, gain: 0.09, dur: 0.07 });
     } else p.mira = false;
-    if (p.use <= 0 && (w.auto || w.melee ? input.buttons.has(0) : input.pressed('Mouse0'))) game.fire(p);
+    if (p.use <= 0 && ((input.toque && toque.vendo > 0.12) || (w.auto || w.melee ? input.buttons.has(0) : input.pressed('Mouse0')))) game.fire(p);
   }
   function movePlayer(dt) {
     const p = game.player;
     if (!p.alive) return;
-    const f = input.down('KeyW') - input.down('KeyS'), r = input.down('KeyD') - input.down('KeyA'), s = Math.sin(p.yaw), c = Math.cos(p.yaw), frozen = game.phase === 'buy' || buyOpen;
+    const f = input.down('KeyW') - input.down('KeyS') + toque.z, r = input.down('KeyD') - input.down('KeyA') + toque.x, s = Math.sin(p.yaw), c = Math.cos(p.yaw), frozen = game.phase === 'buy' || buyOpen;
     if (input.down('Space') && !buyOpen && p.ground) p.askJump();
-    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight'), duck: input.down('KeyC') || (input.ctrlLivre && input.down('ControlLeft')) });
+    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight') || toque.manso, duck: toque.baixo || input.down('KeyC') || (input.ctrlLivre && input.down('ControlLeft')) });
   }
 
   function updateView(dt, t) {
@@ -397,7 +402,8 @@ export async function start(root, exit) {
     camera.position.set(v.pos.x, v.pos.y + (v.alive ? eyeY - dipY + Math.sin(bob * 2) * 0.012 * amt : Math.max(0.28, eyeY - v.fall * 1.4)), v.pos.z);
     camera.rotation.set(v.pitch + v.punch.y * pn - dipY * 0.22 * (1 - ads * 0.7), v.yaw + v.punch.x * pn + Math.cos(bob) * 0.0012 * amt, v.alive ? -(v.vel.x * Math.cos(v.yaw) - v.vel.z * Math.sin(v.yaw)) * 0.0022 : v.fall * 0.5);
     const luneta = v.scoped && own; if (luneta !== lunetaAntes) { lunetaAntes = luneta; shell.post.cutBlur(); }
-    camera.fov = luneta ? M.fov : v.weapon.scope ? 74 - ads * 22 : lerp(74, M?.fov || 74, ads); shell.post.look.vignette = vinheta + ads * 0.16;
+    const largo = camera.aspect < 1 ? 92 : 74; // celular em pé: abre mais, senão os lados somem
+    camera.fov = luneta ? M.fov : v.weapon.scope ? largo - ads * 22 : lerp(largo, M?.fov || largo, ads); shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
     for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
@@ -440,7 +446,11 @@ export async function start(root, exit) {
     ui.use.hidden = !(v.use > 0);
     if (v.use > 0) { text(ui.use.firstChild, game.hack ? 'Desligando' : 'Invadindo'); ui.use.querySelector('em').style.width = (v.use / need) * 100 + '%'; }
     const near = !game.ffa && p.alive && game.phase === 'live' && !p.use && ['A', 'B'].some((k) => Math.hypot(map.sites[k].x - p.pos.x, map.sites[k].z - p.pos.z) < RULES.reach && (p.team === game.attack ? !game.hack : game.hack?.site === k));
-    text(ui.hint, near ? `Segure E para ${game.hack ? 'desligar' : 'invadir'}` : game.phase === 'buy' && !buyOpen && p.alive ? 'B abre a loja' : !input.locked && !buyOpen ? 'Clique para prender o mouse' : '');
+    if (hud.classList.contains('dedo') !== input.toque) hud.classList.toggle('dedo', input.toque);
+    if (input.toque) {
+      toque.mostra({ p, usar: near || p.use > 0 ? (game.hack ? 'Desligar' : 'Invadir') : '', loja: buyOpen || !p.alive ? '' : game.ffa ? 'Armas' : game.phase === 'buy' ? 'Comprar' : '' });
+      text(ui.hint, innerHeight > innerWidth && !buyOpen && (game.phase === 'buy' || p.safe > 0) ? 'Vire o celular para enxergar mais' : '');
+    } else text(ui.hint, near ? `Segure E para ${game.hack ? 'desligar' : 'invadir'}` : game.phase === 'buy' && !buyOpen && p.alive ? 'B abre a loja' : !input.locked && !buyOpen ? 'Clique para prender o mouse' : '');
     drawRadar(v);
     const show = input.down('Tab');
     if (show !== scoreHold) { scoreHold = show; ui.score.hidden = !show; if (show) ui.score.innerHTML = table(); }
@@ -477,14 +487,14 @@ export async function start(root, exit) {
     if (mode === 'menu') { luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     religa();
     const arms = game && mode !== 'menu' && vm.root.visible;
-    capricho(shell.level); map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
+    capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
-    if (arms && shell.lados) { map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados); map.disco.value = 1; } else if (!shell.lados) MAO.sondaK.value.x = 0;
+    if (arms && shell.lados) { const some = shell.level < 3 ? [...[...bodies.values()].map((b) => b.root), ...map.miudos].filter((o) => o.visible) : []; for (const o of some) o.visible = false; /* no reflexo do nível baixo não se vê gente nem miudeza */ map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados); map.disco.value = 1; for (const o of some) o.visible = true; } else if (!shell.lados) MAO.sondaK.value.x = 0;
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
+  if (import.meta.env.DEV) window.__game = { toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
   const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }
