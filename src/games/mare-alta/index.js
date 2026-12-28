@@ -12,18 +12,21 @@ import { CARS } from './cars.js';
 import { Celular } from './celular.js';
 import { buildCar, loadCars, soltarCarros } from './carModel.js';
 import { FOCO, guardarMods, modsDe, numeros, painelOficina } from './oficina.js';
-import { CarBody } from './physics.js';
+import { corpoDe } from './physics.js';
+import { Piloto } from './piloto.js';
+import { Interior, soltarInterior } from './interior.js';
+import { soltarEspelhos, verAtras } from './espelhos.js';
 import { Gente } from './gente.js';
 import { Race, makeMarker, makeRaces } from './race.js';
 import { CASAS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, save } from './save.js';
-import { Transito, caixa } from './transito.js';
+import { Transito, caixaDe } from './transito.js';
 import { soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
 import { HALF, SIZE, World } from './world.js';
 
 const PASSO = 1 / 120;
-const CAMS = ['perseguição', 'longe', 'capô'];
+const CAMS = ['perseguição', 'longe', 'primeira pessoa'];
 
 export async function start(root, exit) {
   await Promise.all([loadCars(), loadGente(), document.fonts.load("800 20px 'Archivo Variable'")]);
@@ -45,12 +48,23 @@ export async function start(root, exit) {
 
   let mode = 'menu'; // menu | oficina | drive | pause | result
   let foco = FOCO.pintura, orb = 0, orbDrag = null;
-  let race = null, near = null, cam = 0, toast = 0, menuAngle = 2.4;
+  let race = null, near = null, cam = save.cam || 0, toast = 0, menuAngle = 2.4;
   let carIdx = Math.max(0, CARS.findIndex((c) => c.id === save.ativo));
   let aPe = false, gps = null; // fora do carro; rota do GPS
   const onde = () => (aPe ? ape.pos : body.pos);
   const shells = new Set(store.get('mare.conchas', []));
-  let body, snd = null;
+  let body, snd = null, piloto = null; // quem pilota a moto
+  let cabine = null; // interior do carro: só existe em primeira pessoa
+  function cuidarCabine() {
+    const quer = !['menu', 'oficina', 'estilo'].includes(mode) && cam === 2 && !aPe && !body.spec.moto; if (cabine && (!quer || cabine.de !== body)) { cabine.dispose(); cabine = null; }
+    if (quer && !cabine) { cabine = new Interior(body.spec, body.model.look.cor, save.look, ui.map.canvas); cabine.de = body; body.model.shell.add(cabine.raiz); }
+  }
+  const V = () => (body.spec.moto ? 'moto' : 'carro');
+  function vestirPiloto(novo) {
+    if (!body.spec.moto) return; const c = [body.model.look.cor, '#14161a'];
+    if (novo) { piloto?.dispose(); piloto = null; } if (!piloto) piloto = new Piloto(save.look, 'perto', c); else piloto.cores(...c);
+    body.model.piloto = piloto; body.model.shell.add(piloto.b.root);
+  }
 
   // ── Carro do jogador ──
   function setCar(i) {
@@ -59,13 +73,13 @@ export async function start(root, exit) {
     const model = buildCar(spec, m.visual, { px: devicePixelRatio > 1 || innerWidth > 1500 ? 512 : 400 });
     model.detail(shell.detail);
     scene.add(model.group);
-    body = new CarBody(spec, model, world);
-    body.stats = numeros(spec, m);
+    piloto?.b.root.removeFromParent(); body = corpoDe(spec, model, world);
+    body.stats = numeros(spec, m); vestirPiloto();
     if (old) { body.place(old.pos.x, old.pos.z, old.heading); scene.remove(old.model.group); old.model.dispose(); }
     save.ativo = spec.id; guardar(); if (aPe) estacionado(true);
   }
   // Carro vazio na rua vira obstáculo
-  function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixa(vazio, body.pos.x, body.pos.z, body.heading)); }
+  function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixaDe(vazio, body)); }
   shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1, 1][shell.level]; };
   shell.onLevel();
   setCar(carIdx);
@@ -102,7 +116,7 @@ export async function start(root, exit) {
   scene.add(dust);
   let pi = 0;
   function puff(b, strength) {
-    const i = pi = (pi + 1) % PN, s = Math.sin(b.heading), c = Math.cos(b.heading), side = Math.random() < 0.5 ? -0.75 : 0.75;
+    const i = pi = (pi + 1) % PN, s = Math.sin(b.heading), c = Math.cos(b.heading), side = b.spec.moto ? 0 : Math.random() < 0.5 ? -0.75 : 0.75;
     pPos.set([b.pos.x - s * 1.3 + c * side, b.pos.y + 0.25, b.pos.z - c * 1.3 - s * side], i * 3);
     pA[i] = strength; pS[i] = 0.5;
     pC.set(b.surface === 'road' ? [0.78, 0.78, 0.78] : b.surface === 'sand' ? [0.78, 0.62, 0.38] : [0.4, 0.38, 0.22], i * 3);
@@ -130,7 +144,7 @@ export async function start(root, exit) {
         <button data-k="ArrowLeft" aria-label="Virar à esquerda">◀</button><button data-k="ArrowRight" aria-label="Virar à direita">▶</button>
         <button data-k="KeyX">Lenta</button><button data-k="KeyS">Freio</button><button data-k="Space">Drift</button><button data-k="KeyW">Acelera</button>
       </div>
-      <div class="m-alto"><b class="m-grana"></b><button class="m-celbtn">Celular</button><button class="m-pausebtn">Pausar</button></div>
+      <div class="m-alto"><b class="m-grana"></b><button class="m-cambtn">Câmera</button><button class="m-celbtn">Celular</button><button class="m-pausebtn">Pausar</button></div>
       <div class="m-gps" hidden></div>
       <div class="m-touch2"><div class="m-pad" aria-label="Andar"><i></i></div><button data-t="pular">Pular</button><button data-t="correr">Correr</button></div>
     </div>
@@ -144,6 +158,7 @@ export async function start(root, exit) {
     for (const ev of ['pointerup', 'pointercancel']) on(b, ev, () => input.keys.delete(b.dataset.k));
   }
   on($('.m-pausebtn'), 'click', () => mode === 'drive' && showPause());
+  on($('.m-cambtn'), 'click', () => (toque.camera = true));
   on($('.m-celbtn'), 'click', () => (cel.aberto ? cel.fecha() : cel.abre()));
   on(ui.prompt, 'click', () => acao?.faz());
   // Toque: alavanca para andar, arrastar a tela para olhar em volta
@@ -191,13 +206,13 @@ export async function start(root, exit) {
         <p>${c.note}</p>
         <ul class="m-stats">${barras(numeros(c, m), c.stats)}</ul>
         <div class="m-colors">${c.colors.map((k) => `<button data-a="color" data-v="${k}" style="--c:${k}" aria-label="Cor ${k}" aria-pressed="${k === m.visual.cor}"></button>`).join('')}</div>
-        <button class="primary" data-a="go">Sair dirigindo</button>
+        <button class="primary" data-a="go">${c.moto ? 'Sair pilotando' : 'Sair dirigindo'}</button>
         <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="estilo">Personagem</button><button data-a="loja">Veículos e casas</button></div>
         <div class="m-list">${races.map((r) => `<button data-a="race" data-v="${r.id}"><b>${r.name}</b><span>${best(r.id) ? 'Recorde ' + formatTime(best(r.id)) : r.note}</span></button>`).join('')}</div>
         <button class="quiet" data-a="exit">Voltar para a biblioteca</button>
       </div>`, {
       car: (i) => { setCar(+i); showMenu(); },
-      color: (k) => { m.visual.cor = k; guardarMods(c, m); body.model.setLook(m.visual); showMenu(); },
+      color: (k) => { m.visual.cor = k; guardarMods(c, m); body.model.setLook(m.visual); vestirPiloto(); showMenu(); },
       go: drive, oficina: () => showOficina(showMenu), estilo: () => showEstilo(showMenu), loja: () => cel.abre('loja'),
       race: (id) => beginRace(races.find((r) => r.id === id)),
       exit,
@@ -214,7 +229,7 @@ export async function start(root, exit) {
     painelOficina({
       el: ui.menu, on, spec, barras,
       foco: (k) => { foco = FOCO[k]; orb = 0; },
-      mudou: (m, k) => { if (!k || !(k in m.perf)) body.model.setLook(m.visual); body.stats = numeros(spec, m); if (k === 'altura') body.heaveV -= 0.25; },
+      mudou: (m, k) => { if (!k || !(k in m.perf)) { body.model.setLook(m.visual); vestirPiloto(); } body.stats = numeros(spec, m); if (k === 'altura') body.heaveV -= 0.25; },
       som: (peca) => { audio.start(); if (peca) { audio.burst({ freq: 2600, gain: 0.25, dur: 0.12 }); audio.tone({ freq: 180, to: 90, dur: 0.16, gain: 0.25, type: 'square' }); } else audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); },
       sair: () => { body.place(de.x, de.z, de.h); snapCam = true; volta(); },
     });
@@ -227,7 +242,7 @@ export async function start(root, exit) {
       ${race ? '<button data-a="again">Recomeçar corrida</button><button data-a="quit">Abandonar corrida</button>' : ''}
       <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="garage">Menu do jogo</button></div>
       <label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}
-      <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>F</dt><dd>entrar e sair do carro</dd><dt>T</dt><dd>celular: mapa, casas, veículos</dd><dt>E ou Enter</dt><dd>usar o que aparecer na tela</dd><dt>A pé</dt><dd>mouse olha, Shift corre, Espaço pula</dd><dt>Mouse</dt><dd>gira a câmera</dd><dt>X (segurar)</dt><dd>câmera lenta</dd><dt>C / V</dt><dd>trocar câmera / olhar para trás</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
+      <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>Shift</dt><dd>empinar a moto</dd><dt>F</dt><dd>entrar e sair do veículo</dd><dt>T</dt><dd>celular: mapa, casas, veículos</dd><dt>E ou Enter</dt><dd>usar o que aparecer na tela</dd><dt>A pé</dt><dd>mouse olha, Shift corre, Espaço pula</dd><dt>Mouse</dt><dd>gira a câmera</dd><dt>X (segurar)</dt><dd>câmera lenta</dd><dt>C / V</dt><dd>trocar câmera (tem primeira pessoa) / olhar para trás</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
       <button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
       go: drive, again: () => beginRace(race.def), quit: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); }, oficina: () => { endRace(); showOficina(); }, exit,
     });
@@ -275,7 +290,7 @@ export async function start(root, exit) {
     const live = mode === 'drive' && !aPe, now = audio.ctx.currentTime, v = Math.abs(body.speed), g = gear(v);
     const lo = [0, 0, 9, 18, 28, 39, 51][g], hi = [0, 12, 22, 33, 45, 58, 74][g];
     rpm = lerp(rpm, g === 1 ? 0.12 + (v / 12) * 0.85 : 0.35 + ((v - lo) / (hi - lo)) * 0.6, 0.2);
-    const fr = (34 + rpm * 118) * (0.45 + 0.55 * lento);
+    const fr = (34 + rpm * 118) * (body.spec.som || 1) * (0.45 + 0.55 * lento);
     snd.o1.frequency.setTargetAtTime(fr, now, 0.03);
     snd.o2.frequency.setTargetAtTime(fr * 0.502, now, 0.03);
     snd.f.frequency.setTargetAtTime((260 + rpm * 900 + throttle * 700) * (0.3 + 0.7 * lento), now, 0.05);
@@ -291,14 +306,28 @@ export async function start(root, exit) {
   // ── Câmera ──
   const camPos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
   let giro = 0, sobe = 0, parada = 9, recuo = 6; // mouse: gira e levanta a câmera; volta sozinha depois de um tempo
-  let camH = 0, snapCam = true, snapOf = false, shake = 0;
+  let quadroR = 0, camH = 0, snapCam = true, snapOf = false, shake = 0;
   on(shell.el, 'pointerdown', (e) => { if ((mode === 'oficina' || mode === 'menu' || mode === 'estilo') && e.target === renderer.domElement) orbDrag = e.clientX; });
   on(window, 'pointermove', (e) => { if (orbDrag === null) return; const d = (e.clientX - orbDrag) * 0.008; orbDrag = e.clientX; if (mode === 'oficina' || mode === 'estilo') orb -= d; else menuAngle -= d; });
   on(window, 'pointerup', () => (orbDrag = null));
+  // Primeira pessoa: a cabeça acompanha a moto deitada, mas segura um pouco o horizonte
+  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), Q0 = new THREE.Vector3(0, 1, 0), forca = new THREE.Vector2(); let olhaCurva = 0;
+  function trocaCam() { cam = aPe ? (cam === 2 ? 0 : 2) : (cam + 1) % 3; save.cam = cam; guardar(); snapCam = true; big('Câmera: ' + (aPe && cam !== 2 ? 'por cima do ombro' : CAMS[cam]), 0.8, 'small'); }
+  function primeiraPessoa(G, v, dt) {
+    const m = body.model, g = clamp(G, -2.6, 2.6), D = m.medidas; if (!D) { // carro: o corpo balança com a força da curva e da freada
+      if (!cabine) cuidarCabine(); if (snapCam) forca.set(0, 0); const [x, y, z] = cabine.D.olho; forca.x = damp(forca.x, clamp((body.yawRate || 0) * body.speed * -0.0016, -0.045, 0.045), 4, dt); forca.y = damp(forca.y, clamp((body.accel || 0) * -0.0018, -0.05, 0.05), 4, dt); olhaCurva = snapCam ? 0 : damp(olhaCurva, clamp((body.yawRate || 0) * 0.16, -0.2, 0.2), 4, dt);
+      m.shell.updateWorldMatrix(true, false); camera.position.copy(tmp.set(x + forca.x, y, z + forca.y + Math.max(0, Math.abs(g) - 1.2) * 0.06).applyMatrix4(m.shell.matrixWorld)); q1.copy(m.group.quaternion).multiply(q2.setFromEuler(e1.set(m.shell.rotation.x * 0.6, 0, m.shell.rotation.z * 0.6)));
+      const a = g + olhaCurva, b = -0.13 - sobe * 0.8; cabine.atras(Math.abs(g) > 1.15); tmp.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).applyQuaternion(q1); camera.up.copy(Q0).applyQuaternion(q1); camera.lookAt(look.copy(camera.position).add(tmp)); camera.up.copy(Q0); return;
+    }
+    olhaCurva = snapCam ? 0 : damp(olhaCurva, clamp((body.yawRate || 0) * 0.22, -0.3, 0.3), 5, dt);
+    m.inclina.updateWorldMatrix(true, false); const t = body.tuck; tmp.set(0, D.olho[0] - t * 0.075, D.olho[1] + t * 0.05).applyMatrix4(m.inclina.matrixWorld); camera.position.copy(tmp);
+    q1.copy(m.group.quaternion).multiply(q2.setFromEuler(e1.set(m.inclina.rotation.x * 0.8, 0, m.inclina.rotation.z * 0.62)));
+    const a = g + olhaCurva, b = (D.baixo ?? (D.inc > 0.3 ? -0.23 : -0.24)) + t * 0.09 - sobe * 0.8; tmp.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).applyQuaternion(q1); camera.up.copy(Q0).applyQuaternion(q1); camera.lookAt(look.copy(camera.position).add(tmp)); camera.up.copy(Q0);
+  }
   function updateCamera(dt, t) {
     const v = Math.abs(body.speed);
     if (mode === 'oficina') { // câmera gira até a peça escolhida; dá para arrastar
-      const [a0, r0, h0, z0] = foco, portrait = camera.aspect < 0.9, k = snapOf ? 1 : 1 - Math.exp(-3.2 * dt), a = body.heading + a0 + orb, r = r0 * (portrait ? 1.45 : 1.12), sn = Math.sin(body.heading), cs = Math.cos(body.heading);
+      const [a0, r1, h0, z1] = foco, mt = body.spec.moto, r0 = r1 * (mt ? 0.66 : 1), z0 = z1 * (mt ? 0.7 : 1), portrait = camera.aspect < 0.9, k = snapOf ? 1 : 1 - Math.exp(-3.2 * dt), a = body.heading + a0 + orb, r = r0 * (portrait ? 1.45 : 1.12), sn = Math.sin(body.heading), cs = Math.cos(body.heading);
       tmp.set(body.pos.x + sn * z0 + Math.sin(a) * r, body.pos.y + h0, body.pos.z + cs * z0 + Math.cos(a) * r); tmp.y = Math.max(tmp.y, world.ground(tmp.x, tmp.z) + 0.45);
       camera.position.lerp(tmp, k);
       const o = portrait ? 0 : -r * 0.25; tmp.set(body.pos.x + sn * z0 + Math.cos(a) * o, body.pos.y + (portrait ? 0.62 - r * 0.24 : 0.62), body.pos.z + cs * z0 - Math.sin(a) * o); look.lerp(tmp, k);
@@ -310,11 +339,11 @@ export async function start(root, exit) {
     if (aPe) { ape.camera(camera, dt); snapCam = true; return; }
     if (mode === 'menu') {
       if (orbDrag === null) menuAngle += dt * 0.16;
-      const a = body.heading + menuAngle, portrait = camera.aspect < 0.9, r = portrait ? 8.5 : 6.4;
+      const a = body.heading + menuAngle, portrait = camera.aspect < 0.9, r = (portrait ? 8.5 : 6.4) * (body.spec.moto ? 0.66 : 1);
       camera.position.set(body.pos.x + Math.sin(a) * r, body.pos.y + 1.75, body.pos.z + Math.cos(a) * r);
       camera.position.y = Math.max(camera.position.y, world.ground(camera.position.x, camera.position.z) + 0.7);
       // Desloca o olhar para o carro ficar ao lado do painel
-      const o = portrait ? 0 : -1.9;
+      const o = portrait ? 0 : body.spec.moto ? -1.2 : -1.9;
       look.set(body.pos.x + Math.cos(a) * o, body.pos.y + (portrait ? -1.3 : 0.65), body.pos.z - Math.sin(a) * o);
       camera.lookAt(look);
       camera.fov = 45;
@@ -332,12 +361,9 @@ export async function start(root, exit) {
     if (parada > (v > 4 ? 1.1 : 6)) { giro = damp(giro, 0, 2.6, real); sobe = damp(sobe, 0, 2.6, real); }
     const tras = input.down('KeyV') ? Math.PI : 0, G = giro + tras;
     if (cam === 2) {
-      tmp.set(0, 1.22, 0.72).applyQuaternion(body.model.group.quaternion);
-      camera.position.copy(body.model.group.position).add(tmp);
-      tmp.set(Math.sin(clamp(G, -2.4, 2.4)) * 14, 0.85 - sobe * 6, Math.cos(clamp(G, -2.4, 2.4)) * 14).applyQuaternion(body.model.group.quaternion);
-      camera.lookAt(look.copy(body.model.group.position).add(tmp));
+      primeiraPessoa(G, v, real);
     } else {
-      const back = (cam ? 9.5 : 5.9) + v * 0.018, up = cam ? 3.6 : 2.15;
+      const mt = body.spec.moto, back = (cam ? 9.5 : 5.9) * (mt ? 0.76 : 1) + v * 0.018, up = cam ? 3.6 : mt ? 1.95 : 2.15;
       const A = camH + G, alto = body.pos.y + up, perto = Math.cos(sobe * 0.9), livre = visada(world, body.pos.x, body.pos.z, -Math.sin(A), -Math.cos(A), back * perto, () => alto);
       recuo = snapCam || livre < recuo ? livre : damp(recuo, livre, 3, real);
       camPos.set(body.pos.x - Math.sin(A) * recuo, 0, body.pos.z - Math.cos(A) * recuo);
@@ -349,7 +375,7 @@ export async function start(root, exit) {
     shake = Math.max(shake * Math.exp(-7 * dt), body.impact * 0.5, body.surface !== 'road' && body.onGround ? v * 0.0009 : 0);
     camera.position.x += Math.sin(t * 61) * shake * 0.18;
     camera.position.y += Math.sin(t * 73) * shake * 0.18;
-    camera.fov = damp(camera.fov, 60 + Math.min(v, 70) * 0.32 - (1 - lento) * 9, 5, real);
+    camera.fov = damp(camera.fov, (cam === 2 ? 74 : 60) + Math.min(v, 70) * (cam === 2 ? 0.2 : 0.32) - (1 - lento) * 9, 5, real);
     camera.updateProjectionMatrix();
     snapCam = false;
   }
@@ -403,14 +429,14 @@ export async function start(root, exit) {
   let mapaT = 1, acao = null, lento = 1, voltou = true, relogio = 0, abaEstilo = 'corpo', quadros = 0;
   const visor = () => { ui.hud.classList.toggle('ape', aPe); };
   function descer() {
-    if (race || Math.abs(body.speed) > 3) { if (!race) big('Pare o carro para descer', 1, 'small'); return; }
+    if (race || Math.abs(body.speed) > 3) { if (!race) big(`Pare ${V() === 'moto' ? 'a moto' : 'o carro'} para descer`, 1, 'small'); return; }
     const h = body.heading; body.speed = body.slip = 0; body.vel.set(0, 0, 0); aPe = true; estacionado(true);
-    for (const l of [1.5, -1.5]) { ape.poe(body.pos.x + Math.cos(h) * l, body.pos.z - Math.sin(h) * l, h); if (world.livra({ x: ape.pos.x, z: ape.pos.z }, 0.3) < 0.3) break; }
+    for (const l of body.spec.moto ? [0.8, -0.8] : [1.5, -1.5]) { ape.poe(body.pos.x + Math.cos(h) * l, body.pos.z - Math.sin(h) * l, h); if (world.livra({ x: ape.pos.x, z: ape.pos.z }, 0.3) < 0.3) break; }
     ape.aparece(true); visor(); audio.burst({ freq: 420, gain: 0.35, dur: 0.12 }); input.lock(); lembrar();
   }
   function entrar() { aPe = false; ape.aparece(false); estacionado(false); visor(); snapCam = true; camH = body.heading; audio.burst({ freq: 300, gain: 0.4, dur: 0.14 }); }
   const pertoDoCarro = () => Math.hypot(ape.pos.x - body.pos.x, ape.pos.z - body.pos.z) < 3.4;
-  function trocaPe() { if (!aPe) descer(); else if (pertoDoCarro()) entrar(); else big('Chegue perto do seu carro', 1, 'small'); }
+  function trocaPe() { if (!aPe) descer(); else if (pertoDoCarro()) entrar(); else big(body.spec.moto ? 'Chegue perto da sua moto' : 'Chegue perto do seu carro', 1, 'small'); }
   // Rua mais próxima, já na faixa certa
   function naRua(p, min = 0) {
     let m = null, d = 1e9; for (const r of world.ruas) for (let i = 0; i < r.pts.length - 1; i += 2) { const a = r.pts[i], q = Math.hypot(a.x - p.x, a.z - p.z); if (q >= min && q < d) { d = q; m = [r, i]; } }
@@ -418,11 +444,11 @@ export async function start(root, exit) {
   }
   function acoes() {
     const p = onde(), L = (q) => Math.hypot(q.x - p.x, q.z - p.z), i = races.findIndex((r, k) => L(markers[k].position) < 9), O = world.lugares.oficina, lento = Math.abs(body.speed) < 14; acao = null;
-    if (i >= 0) acao = aPe ? { texto: `${races[i].name}: volte de carro para largar`, faz() {} } : { texto: `${races[i].name}: aperte E para largar`, faz: () => beginRace(races[i]) };
-    else if (Math.min(L(O), L(O.entrada)) < 10) acao = aPe ? { texto: 'Oficina Maré Alta: traga seu carro', faz() {} } : lento ? { texto: 'Oficina Maré Alta: aperte E para entrar', faz: () => showOficina(drive, true) } : null;
+    if (i >= 0) acao = aPe ? { texto: `${races[i].name}: volte ${V() === 'moto' ? 'de moto' : 'de carro'} para largar`, faz() {} } : { texto: `${races[i].name}: aperte E para largar`, faz: () => beginRace(races[i]) };
+    else if (Math.min(L(O), L(O.entrada)) < 10) acao = aPe ? { texto: 'Oficina Maré Alta: traga seu veículo', faz() {} } : lento ? { texto: 'Oficina Maré Alta: aperte E para entrar', faz: () => showOficina(drive, true) } : null;
     else if (L(world.lugares.concessionaria.frente ? { x: world.lugares.concessionaria.frente[0], z: world.lugares.concessionaria.frente[1] } : world.lugares.concessionaria) < 13 && lento) acao = { texto: 'Loja de veículos: aperte E para ver', faz: () => cel.abre('loja') };
     else for (const c of CASAS) { const q = world.lugares.casas[c.id]; if (aPe ? L(q.porta) < 3.6 : Math.abs(body.speed) < 4 && Math.min(L(q.vaga), L(q.rua)) < 5) { acao = save.casas.includes(c.id) ? { texto: `${c.nome}: aperte E para entrar`, faz: () => showCasa(c.id) } : { texto: `${c.nome} à venda: aperte E para ver`, faz: () => cel.abre('imoveis', c.id) }; break; } }
-    if (!acao && aPe && pertoDoCarro()) acao = { texto: `${body.spec.name}: aperte F para dirigir`, faz: trocaPe };
+    if (!acao && aPe && pertoDoCarro()) acao = { texto: `${body.spec.name}: aperte F para ${V() === 'moto' ? 'pilotar' : 'dirigir'}`, faz: trocaPe };
     if (acao && !cel.aberto && input.pressed('Enter', 'KeyE')) acao.faz();
   }
   function usar(id) { const i = CARS.findIndex((c) => c.id === id); if (i !== carIdx) setCar(i); }
@@ -435,7 +461,7 @@ export async function start(root, exit) {
   // Editor do personagem: ele aparece de frente para a câmera
   function showEstilo(volta) {
     const eraAPe = aPe; if (!aPe) { const h = body.heading; ape.poe(body.pos.x + Math.cos(h) * 1.9, body.pos.z - Math.sin(h) * 1.9, h + 0.9); ape.aparece(true); } mode = 'estilo'; orb = 0; snapOf = true; ui.hud.hidden = true; input.unlock(); ape.vel.set(0, 0, 0);
-    editor({ el: ui.menu, on, look: save.look, foco: (k) => { abaEstilo = k; }, mudou: (l) => { ape.vestir(l); ape.b.root.visible = true; save.look = structuredClone(l); guardar(); }, som: () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); }, sair: () => { if (!eraAPe) ape.aparece(false); ui.menu.hidden = true; snapCam = true; ape.corta = true; volta(); } });
+    let refaz = false; editor({ el: ui.menu, on, look: save.look, foco: (k) => { abaEstilo = k; }, mudou: (l) => { ape.vestir(l); ape.b.root.visible = true; refaz = true; save.look = structuredClone(l); guardar(); }, som: () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); }, sair: () => { if (refaz) { piloto?.dispose(); piloto = null; vestirPiloto(); } if (!eraAPe) ape.aparece(false); ui.menu.hidden = true; snapCam = true; ape.corta = true; volta(); } });
   }
   function camEstilo(dt) {
     ape.update(dt, { x: 0, z: 0, dx: 0, dy: 0 }); ape.b.root.visible = true; const [a0, r0, h0] = ENQUADRA[abaEstilo], portrait = camera.aspect < 0.9, r = r0 * (portrait ? 1.35 : 1), a = ape.h + a0 + orb, k = snapOf ? 1 : 1 - Math.exp(-5 * dt), alt = ape.b.look.altura || 1; snapOf = false;
@@ -445,7 +471,7 @@ export async function start(root, exit) {
   const lugares = () => {
     const p = onde(), W = world.lugares, L = [], poe = (id, nome, nota, q, cor) => L.push({ id, nome, nota, x: q.x, z: q.z, cor, d: Math.hypot(q.x - p.x, q.z - p.z) });
     races.forEach((r, i) => poe('corrida:' + r.id, r.name, 'Corrida', markers[i].position, '#f09a1a')); poe('oficina', 'Oficina Maré Alta', 'Peças, pintura e rodas', W.oficina.entrada, '#17323a'); poe('loja', 'Loja de veículos', 'Carros à venda', { x: W.concessionaria.x, z: W.concessionaria.z }, '#e0452f'); poe('mirante', 'Mirante da Serra', 'A vista mais alta', W.mirante, '#8b52d6'); poe('pier', 'Píer', 'Praia central', W.pier, '#0e8c93');
-    for (const c of CASAS) { const meu = save.casas.includes(c.id); poe('casa:' + c.id, c.nome, meu ? 'Sua casa' : 'À venda', W.casas[c.id].porta, meu ? '#2fb45a' : '#0a6cff'); } if (aPe) poe('carro', 'Seu ' + body.spec.name, 'Onde você deixou', body.pos, '#5b6066'); return L.sort((a, b) => a.d - b.d);
+    for (const c of CASAS) { const meu = save.casas.includes(c.id); poe('casa:' + c.id, c.nome, meu ? 'Sua casa' : 'À venda', W.casas[c.id].porta, meu ? '#2fb45a' : '#0a6cff'); } if (aPe) poe('carro', (body.spec.moto ? 'Sua ' : 'Seu ') + body.spec.name, 'Onde você deixou', body.pos, '#5b6066'); return L.sort((a, b) => a.d - b.d);
   };
   function tracar(l) { const p = onde(), q = world.rota(p.x, p.z, l.x, l.z); gps = { id: l.id, nome: l.nome, x: l.x, z: l.z, pts: q.pts, espera: 1.5 }; }
   function seguirRota(dt) {
@@ -463,7 +489,7 @@ export async function start(root, exit) {
   function revelar(t) {
     const f = filaFotos.shift(); if (!f) return; const [tipo, id, cor] = f.id.split(':'); let W = 480, H = 270, limpa = null; const olho = new THREE.Vector3(), alvo = new THREE.Vector3(); cf.aspect = camera.aspect; cf.fov = 40;
     if (tipo === 'casa') { const q = world.lugares.casas[id], [a, d, giro, alto] = ANG[id], x = (q.porta.x * 2 + q.vaga.x) / 3, z = (q.porta.z * 2 + q.vaga.z) / 3, b = a + giro; olho.set(x + Math.sin(b) * d, 0, z + Math.cos(b) * d); olho.y = Math.max(world.ground(olho.x, olho.z) + 1.7, world.ground(x, z) + alto); alvo.set(x, world.ground(x, z) + alto * 0.62, z); cf.fov = 46; }
-    else if (tipo === 'carro') { const c = CARS.find((q) => q.id === id), P = world.coast[(world.lugares.largada.i + 60) % world.coast.length], m = buildCar(c, cor ? { ...modsDe(c).visual, cor } : modsDe(c).visual, { px: 284 }), b = new CarBody(c, m, world); scene.add(m.group); b.place(P.x, P.z + 13, 2.2); alvo.copy(b.pos); alvo.y += 0.62; olho.set(b.pos.x + Math.sin(2.2 - 0.62) * 7.2, b.pos.y + 1.25, b.pos.z + Math.cos(2.2 - 0.62) * 7.2); cf.fov = 32; limpa = () => { scene.remove(m.group); m.dispose(); }; }
+    else if (tipo === 'carro') { const c = CARS.find((q) => q.id === id), P = world.coast[(world.lugares.largada.i + 60) % world.coast.length], m = buildCar(c, cor ? { ...modsDe(c).visual, cor } : modsDe(c).visual, { px: 284 }), b = corpoDe(c, m, world); scene.add(m.group); b.place(P.x, P.z + 13, 2.2); alvo.copy(b.pos); alvo.y += 0.62; const D = c.moto ? 4.3 : 7.2; olho.set(b.pos.x + Math.sin(2.2 - 0.62) * D, b.pos.y + (c.moto ? 1 : 1.25), b.pos.z + Math.cos(2.2 - 0.62) * D); cf.fov = 32; limpa = () => { scene.remove(m.group); m.dispose(); }; }
     else { W = 340; H = 700; const x = -330; alvo.set(x - 60, 14, 1100); olho.set(x, world.ground(x, 640) + 3.2, 640); cf.fov = 62; }
     const some = markers.map((m) => { const v = m.visible; m.visible = false; return v; }); cf.position.copy(olho); cf.lookAt(alvo); cf.updateProjectionMatrix(); cf.updateMatrixWorld(); world.update(t, alvo); if (tipo === 'casa') world.sun.updateMatrixWorld();
     post.cutBlur(); post.render(scene, cf, 1, t); post.cutBlur(); const c = document.createElement('canvas'), o = renderer.domElement, esc = Math.max(W / o.width, H / o.height); c.width = W; c.height = H; c.getContext('2d').drawImage(o, (o.width - W / esc) / 2, (o.height - H / esc) / 2, W / esc, H / esc, 0, 0, W, H);
@@ -482,7 +508,7 @@ export async function start(root, exit) {
   function cuidarGaragem() {
     if (quadros++ % 30) return; const p = onde(), id = save.casas.filter((c) => Math.hypot(world.lugares.casas[c].vaga.x - p.x, world.lugares.casas[c].vaga.z - p.z) < 130)[0], f = id && guardados(id).find((v) => v.id !== save.ativo), k = f ? id + f.id : null; if ((nagar?.k ?? null) === k) return;
     if (nagar) { scene.remove(nagar.m.group); nagar.m.dispose(); world.soltos.splice(world.soltos.indexOf(nagar.box), 1); nagar = null; } if (!k || race) return;
-    const c = CARS.find((q) => q.id === f.id), v = world.lugares.casas[id].vaga, m = buildCar(c, modsDe(c).visual), b = new CarBody(c, m, world); scene.add(m.group); b.place(v.x, v.z, v.h); nagar = { k, m, box: caixa({}, v.x, v.z, v.h) }; world.soltos.push(nagar.box);
+    const c = CARS.find((q) => q.id === f.id), v = world.lugares.casas[id].vaga, m = buildCar(c, modsDe(c).visual), b = corpoDe(c, m, world); scene.add(m.group); b.place(v.x, v.z, v.h); nagar = { k, m, box: caixaDe({}, b) }; world.soltos.push(nagar.box);
   }
   // Placas de "vende-se" na frente das casas
   const placas = CASAS.map((c) => {
@@ -507,6 +533,7 @@ export async function start(root, exit) {
     if (input.pressed('Escape') && cel.aberto) cel.volta();
     else if (mode === 'drive' && input.pressed('Escape', 'KeyP')) showPause();
     if (mode === 'drive' && input.pressed('KeyF') && !cel.aberto) trocaPe();
+    if (mode === 'drive' && !cel.aberto && (input.pressed('KeyC') || toque.camera)) trocaCam(); toque.camera = false; ape.primeira(aPe && cam === 2 && mode !== 'estilo');
     if (mode === 'drive' && aPe) {
       const usa = !cel.aberto, eixo = (a, b) => (usa ? (input.down(...a) ? 1 : 0) - (input.down(...b) ? 1 : 0) : 0), gp = controle();
       let x = eixo(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + toque.x, z = eixo(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + toque.z, dx = input.locked || input.freeLook || olha ? input.dx : 0, dy = dx || input.locked || input.freeLook || olha ? input.dy : 0;
@@ -515,21 +542,20 @@ export async function start(root, exit) {
       toque.pular = false; if (ape.passada > (ape.v > 3 ? 1.35 : 0.75) && ape.chao) { ape.passada = 0; const areia = world.surface(ape.pos.x, ape.pos.z) !== 'road'; audio.burst({ freq: areia ? 500 : 900, type: 'bandpass', q: 1.2, gain: ape.v > 3 ? 0.13 : 0.06, dur: areia ? 0.09 : 0.05 }); } if (ape.caiu) { audio.burst({ freq: 240, gain: 0.25 * ape.caiu, dur: 0.12 }); ape.caiu = 0; }
       acoes();
     } else if (mode === 'drive') {
-      if (input.pressed('KeyC')) { cam = (cam + 1) % 3; snapCam = true; big('Câmera: ' + CAMS[cam], 0.8, 'small'); }
       if (input.pressed('KeyR')) resetCar();
       if (input.pressed('KeyH')) for (const f of [392, 494]) audio.tone({ freq: f, dur: 0.45, type: 'square', gain: 0.1 });
       const ctl = {
         throttle: input.down('KeyW', 'ArrowUp') ? 1 : 0, brake: input.down('KeyS', 'ArrowDown') ? 1 : 0,
-        steer: (input.down('KeyA', 'ArrowLeft') ? 1 : 0) - (input.down('KeyD', 'ArrowRight') ? 1 : 0), hand: input.down('Space'),
+        steer: (input.down('KeyA', 'ArrowLeft') ? 1 : 0) - (input.down('KeyD', 'ArrowRight') ? 1 : 0), hand: input.down('Space'), empina: input.down('ShiftLeft', 'ShiftRight'),
       };
       const gp = controle();
       if (gp) {
         if (Math.abs(gp.axes[0]) > 0.12) ctl.steer = -gp.axes[0];
         ctl.throttle = Math.max(ctl.throttle, gp.buttons[7]?.value || 0);
         ctl.brake = Math.max(ctl.brake, gp.buttons[6]?.value || 0);
-        ctl.hand ||= gp.buttons[0]?.pressed;
+        ctl.hand ||= gp.buttons[0]?.pressed; ctl.empina ||= gp.buttons[2]?.pressed;
       }
-      if (cel.aberto) Object.assign(ctl, { throttle: 0, steer: 0, hand: false, brake: body.speed > 6 ? 0.25 : body.speed > 0.6 ? 0.5 : 0 }); // mexendo no celular, o carro vai parando
+      if (cel.aberto) Object.assign(ctl, { throttle: 0, steer: 0, hand: false, brake: body.speed > 6 ? 0.25 : body.speed > 0.6 ? 0.5 : 0 }); // mexendo no celular, o veículo vai parando
       throttle = ctl.throttle;
       if (race?.state === 'countdown') { ctl.throttle = ctl.brake = ctl.steer = 0; }
       // Passos do tamanho exato do quadro: em 60, 144 ou em câmera lenta, o carro nunca anda aos trancos
@@ -563,7 +589,9 @@ export async function start(root, exit) {
       }
     });
     if (mode !== 'pause') {
-      body.updateModel(aPe ? 0.0001 : dt); const f = mode === 'estilo' ? ape.pos : onde(), visao = { x: camera.position.x, z: camera.position.z, h: Math.atan2(look.x - camera.position.x, look.z - camera.position.z) }; if (aPe) visao.h = ape.camH;
+      if (piloto && body.spec.moto) { piloto.b.root.visible = !aPe && mode !== 'menu' && mode !== 'oficina' && mode !== 'estilo'; piloto.primeira(cam === 2 && !aPe); body.olhar = clamp(-giro, -1, 1) * -1; body.model.painel.mostra(body.speed, gear(Math.abs(body.speed)), clamp(rpm, 0, 1)); }
+      cuidarCabine(); cabine?.update(dt, { v: body.speed, marcha: gear(Math.abs(body.speed)), giro: clamp(rpm, 0, 1), dir: body.steer }); ui.hud.classList.toggle('dentro', cam === 2 && !aPe);
+      body.updateModel(aPe && !body.spec.moto ? 0.0001 : dt); const f = mode === 'estilo' ? ape.pos : onde(), visao = { x: camera.position.x, z: camera.position.z, h: Math.atan2(look.x - camera.position.x, look.z - camera.position.z) }; if (aPe) visao.h = ape.camH;
       transito.update(dt, f, { jogador: aPe ? null : body, pessoas: aPe ? [...gente.posicoes, ape.pos] : gente.posicoes, cam: visao, audio: mode === 'drive' ? audio : null });
       gente.update(dt, f, { carros: aPe ? transito.carros.filter((c) => c.vivo).map((c) => c.b) : [body, ...transito.carros.filter((c) => c.vivo).map((c) => c.b)], jogador: aPe ? ape.pos : null, cam: visao });
       cuidarGaragem(); if (mode === 'drive') seguirRota(dt);
@@ -591,12 +619,16 @@ export async function start(root, exit) {
       if (ui.prompt.textContent !== prompt) ui.prompt.textContent = prompt;
       if ((mapaT += real) > 1 / 32) { mapaT = 0; drawMap(); }
     }
+    // Retrovisores: a rua atrás entra em imagem pequena, sem pressa: a cada 2 a 5 quadros
+    const dentro = cam === 2 && !aPe && !['menu', 'oficina', 'estilo'].includes(mode) && shell.level > 0;
+    for (const e of [body.model.espelhos, cabine?.esp]) if (e) { e.liga = dentro; e.base = body.model.group.matrixWorld; }
+    if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : 1.15, [body.model.group, ...markers]); }
     post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
   });
 
   // Usado nos testes automáticos
   const api = { ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  const fim = () => { lembrar(); aoMudar(null); endRace(); soltarGente(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }

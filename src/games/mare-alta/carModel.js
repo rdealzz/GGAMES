@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
 const URLS = import.meta.glob('../../assets/malhas/carro-*.bin', { eager: true, query: '?url', import: 'default' });
 import { FORMAS } from './formas.js';
+import { buildMoto, loadMotos, soltarMotos, visualMoto } from './motoModel.js';
 import { ATLAS, pintar } from './pintura.js';
 import { buildAsa } from './aerofolio.js';
+import { Espelhos } from './espelhos.js';
 import { RODAS, buildWheel, wheelMaterial } from './rodas.js';
 
 // A malha guarda só metade do carro; aqui ela é espelhada.
@@ -27,11 +29,11 @@ function mirror(g) {
 
 const bodies = {};
 export async function loadCars(ids = Object.keys(FORMAS)) {
-  await Promise.all(ids.filter((id) => !bodies[id]).map(async (id) => {
+  await Promise.all([loadMotos(), ...ids.filter((id) => !bodies[id]).map(async (id) => {
     const raw = await loadMeshes(URLS[`../../assets/malhas/carro-${id}.bin`]), out = {};
     for (const k in raw) { out[k] = mirror(raw[k]); raw[k].dispose(); }
     bodies[id] = out;
-  }));
+  })]);
 }
 
 // Pintura automotiva: base (fosca ou metálica) + verniz, e os desenhos de pintura.js por cima.
@@ -115,17 +117,19 @@ function contact() { // sombra de contato: segura o carro no chão
 
 // Ao sair do jogo: as malhas ficam guardadas para abrir rápido na próxima vez, mas largam a placa de vídeo antiga
 export function soltarCarros() {
+  soltarMotos();
   for (const b of Object.values(bodies)) for (const g of Object.values(b)) g.dispose?.();
   for (const q of wheelCache.values()) for (const g of [q.spin, q.stat, q.spinL, q.statL]) g.dispose(); for (const g of asaCache.values()) g?.dispose();
   wheelCache.clear(); asaCache.clear(); shadowTex?.dispose(); shadowTex = null; wheelMaterial().dispose();
 }
 
 // Tudo que a oficina muda na aparência. `kit`: original, pista, largo ou total (largo + pista)
-export const visualPadrao = (spec) => ({ cor: spec.color, acabamento: 'fabrica', kit: 'original', asa: spec.asa || (FORMAS[spec.id].pato ? 'pato' : 'nenhum'), roda: 'original', corRoda: null, pinca: null, altura: 0, cambagem: 0 });
+export const visualPadrao = (spec) => (spec.moto ? visualMoto(spec) : { cor: spec.color, acabamento: 'fabrica', kit: 'original', asa: spec.asa || (FORMAS[spec.id].pato ? 'pato' : 'nenhum'), roda: 'original', corRoda: null, pinca: null, altura: 0, cambagem: 0 });
 export const ACABAMENTOS = [{ id: 'fabrica', nome: 'De fábrica' }, { id: 'solido', nome: 'Sólida' }, { id: 'metalica', nome: 'Metálica' }, { id: 'perolada', nome: 'Perolada' }, { id: 'cromada', nome: 'Cromada' }, { id: 'fosca', nome: 'Fosca' }];
 const TINTA = { solido: [0, 0.5, 1], metalica: [0.75, 0.36, 1], perolada: [0.35, 0.3, 1], cromada: [1, 0.12, 0.6], fosca: [0.1, 0.62, 0] };
 
 export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 } = {}) {
+  if (spec.moto) return buildMoto(spec, look, { px, perto: Math.min(perto, 22) });
   const c = FORMAS[spec.id], group = dorme(new THREE.Group()), shell = new THREE.Group();
   group.add(shell);
   const tex = pintar(spec.id, px), paint = paintMaterial(c, tex, spec), u = paint.userData.u;
@@ -141,6 +145,7 @@ export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 }
   lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const l = this.getCurrentLevel(); if (l !== api.nivel) { api.nivel = l; for (const w of wheels) w.troca(l); } };
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 6.4).rotateX(-Math.PI / 2), contact()); blob.position.y = 0.012; blob.renderOrder = 1; group.add(blob);
 
+  const espelhos = new Espelhos(spec.id, near);
   const wheels = [], wm = still ? noBlur(wheelMaterial()) : wheelMaterial();
   const discMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0, depthWrite: false });
   for (const front of [true, false]) for (const side of [1, -1]) {
@@ -151,7 +156,7 @@ export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 }
     wheels.push({ troca(l) { if (this.q) { a.geometry = l ? this.q.spinL : this.q.spin; b.geometry = l ? this.q.statL : this.q.stat; } }, pivot, tilt, spin, a, b, disc, front, side, R, W, face: (front ? c.face : c.faceT || c.face) - 0.012 });
   }
   const api = {
-    group, shell, wheels, paint, blob, kits, lod, nivel: 0, look: null, altura: 0,
+    group, shell, wheels, paint, blob, kits, espelhos, lod, nivel: 0, look: null, altura: 0,
     setLook(novo) {
       const l = (api.look = { ...visualPadrao(spec), ...novo }), t = TINTA[l.acabamento] || [spec.metal ?? 0.45, 0, 1];
       u.uTinta.value.set(l.cor); u.uMet.value = t[0]; u.uAsp.value = t[1] || 0.5 - 0.2 * t[0]; u.uVerniz.value = t[2]; u.uPerola.value = l.acabamento === 'perolada' ? 1 : 0;

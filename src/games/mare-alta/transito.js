@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clamp, damp, rng, wrapAngle } from '../../shared/util.js';
 import { CARS } from './cars.js';
 import { buildCar } from './carModel.js';
-import { CarBody } from './physics.js';
+import { CarBody, corpoDe } from './physics.js';
+import { Piloto } from './piloto.js';
 
 // ─────────────────────────────────────────────────────────────
 //  TRÂNSITO: carros que rodam pela cidade e carros parados na rua.
@@ -10,16 +11,18 @@ import { CarBody } from './physics.js';
 // ─────────────────────────────────────────────────────────────
 const PERTO = 90, LONGE = 260, COMUNS = ['#e6e8ea', '#c4c6c9', '#0c0d10', '#5b6066', '#1f2f4d', '#7a1a1c', '#8a8172'];
 const DIST = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const caixa = (o, x, z, h, W = 0.95, L = 2.2) => { o.x = x; o.z = z; o.hw = W; o.hd = L; o.s = Math.sin(h); o.c = Math.cos(h); o.alto = 1.62; return o; };
+export const caixa = (o, x, z, h, W = 0.95, L = 2.2) => { o.x = x; o.z = z; o.hw = W; o.hd = L; o.s = Math.sin(h); o.c = Math.cos(h); o.alto = W < 0.6 ? 1.1 : 1.62; return o; };
+export const caixaDe = (o, b, x = b.pos.x, z = b.pos.z, h = b.heading) => (b.spec.moto ? caixa(o, x, z, h, 0.38, 1.02) : caixa(o, x, z, h));
 
 export class Transito {
   constructor(world, scene, { rodando = 9, parados = 10, evita = [] } = {}) {
     Object.assign(this, { world, scene, ativo: true, evita });
     this.R = rng(31); this.nos = world.grafo(); this.carros = []; this.parados = []; this.fila = [];
     const pick = (a) => a[Math.floor(this.R() * a.length)];
-    const cria = (i) => { const spec = CARS[(i * 2 + (i >> 1)) % CARS.length], cor = this.R() < 0.75 ? pick(COMUNS) : pick(spec.colors), m = buildCar(spec, { cor, asa: spec.asa === 'gt' ? 'nenhum' : undefined }, { px: 200, perto: 15 }); m.group.visible = false; scene.add(m.group); return new CarBody(spec, m, world); };
-    for (let i = 0; i < rodando; i++) this.fila.push(() => { const b = cria(i); this.carros.push({ b, box: {}, v: 0, espera: 0, batido: 0, buzina: 0, vivo: false }); });
-    for (let i = 0; i < parados; i++) this.fila.push(() => { const b = cria(i + 4); this.parados.push({ b, box: null, vaga: null }); });
+    const S4 = CARS.filter((c) => !c.moto), S2 = CARS.filter((c) => c.moto); let nm = 1;
+    const cria = (i, moto) => { const spec = moto ? S2[(nm += 5) % S2.length] : S4[(i * 2 + (i >> 1)) % S4.length], cor = !moto && this.R() < 0.75 ? pick(COMUNS) : pick(spec.colors), m = buildCar(spec, { cor, asa: spec.asa === 'gt' ? 'nenhum' : undefined }, { px: 200, perto: 15 }); m.group.visible = false; scene.add(m.group); if (moto === 2) { m.piloto = new Piloto(null, 'longe', [cor, '#15171a']); m.shell.add(m.piloto.b.root); } return corpoDe(spec, m, world); };
+    for (let i = 0; i < rodando; i++) this.fila.push(() => { const b = cria(i, i % 4 === 2 ? 2 : 0); this.carros.push({ b, box: {}, v: 0, espera: 0, batido: 0, buzina: 0, vivo: false }); });
+    for (let i = 0; i < parados; i++) this.fila.push(() => { const b = cria(i + 4, i % 5 === 3 ? 1 : 0); this.parados.push({ b, box: null, vaga: null }); });
     this.vagas = this.marcarVagas();
   }
   // Monta um carro por vez, para não travar a abertura
@@ -104,7 +107,7 @@ export class Transito {
       if (jogador && DIST(jogador.pos, b.pos) < 5) { const antes = b.impact; b.impact = 0; const vx = b.vel.x, vz = b.vel.z; CarBody.collide(jogador, b); if (Math.hypot(b.vel.x - vx, b.vel.z - vz) > 1.2) c.batido = Math.min(3, 1 + b.impact * 2.5); b.impact = Math.max(antes * 0.9, b.impact); }
       if (d < PERTO * 1.6 || (this.quadro + this.carros.indexOf(c)) % 3 === 0) b.updateModel(d < PERTO * 1.6 ? dt : dt * 3);
       else b.model.group.position.set(b.pos.x, b.pos.y + 0.075, b.pos.z);
-      w.moveis.push(caixa(c.box, b.pos.x, b.pos.z, b.heading));
+      w.moveis.push(caixaDe(c.box, b));
     }
     this.passou = this.passou || (this.carros.length > 0 && !this.fila.length); this.quadro = (this.quadro || 0) + 1;
     if (this.quadro % 20 === 0 || !this.arrumou) this.estacionar(foco);
@@ -117,7 +120,7 @@ export class Transito {
       if (p.vaga && DIST(p.vaga, foco) < 175) continue;
       if (p.box) { w.soltos.splice(w.soltos.indexOf(p.box), 1); p.box = null; } p.vaga = null; p.b.model.group.visible = false;
       const k = perto.findIndex((v) => (!this.arrumou || DIST(v, foco) > 70 || this.quadro < 40)); if (k < 0) continue; const v = perto.splice(k, 1)[0];
-      p.vaga = v; p.b.place(v.x, v.z, v.h); p.b.model.group.visible = true; w.soltos.push((p.box = caixa({}, v.x, v.z, v.h)));
+      p.vaga = v; p.b.place(v.x, v.z, v.h); p.b.model.group.visible = true; w.soltos.push((p.box = caixaDe({}, p.b, v.x, v.z, v.h)));
     }
   }
   // Em corrida a pista fica só para os pilotos

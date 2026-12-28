@@ -284,7 +284,7 @@ export class Boneco extends Esqueleto {
   // Dirigindo: s.volante = {x,y,z,r} no espaço do corpo, s.dir = ângulo
   dirige(s) {
     const a = s.assento, V = s.volante, g = s.dir || 0; this.base(0, a + 0.09, 0, [-0.42, -0.3, -0.2]); this.set('neck', E(0.02, g * 0.12, 0)); this.set('head', E(0.03, g * 0.35 + (s.olhar || 0), 0));
-    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, v3(sg * 0.13, a - 0.1, 0.72), v3(sg * 0.25, 1, 0.2)); this.set('foot' + l, E(-0.75, sg * 0.1, 0)); const an = g * 1.6 + (sg > 0 ? 0.15 : Math.PI - 0.15); this.ik('arm' + l, v3(V.x + Math.cos(an) * V.r, V.y + Math.sin(an) * V.r * 0.9 - 0.02, V.z - 0.05 - Math.sin(an) * V.r * 0.35), v3(sg * 0.7, -0.8, -0.1)); this.mao(l, v3(-sg * 0.35, 0.45, 0.8).normalize(), v3(sg * 0.7, 0.6, -0.2)); }
+    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, v3(sg * 0.13, a - 0.1, 0.72), v3(sg * 0.25, 1, 0.2)); this.set('foot' + l, E(-0.75, sg * 0.1, 0)); const an = g * 1.6 + (sg > 0 ? 0.15 : Math.PI - 0.15); this.ik('arm' + l, v3(V.x + Math.cos(an) * (V.r + 0.035), V.y + Math.sin(an) * V.r * 0.92 - 0.01, V.z - 0.068 + Math.sin(an) * V.r * 0.4), v3(sg * 0.7, -0.8, -0.1)); this.mao(l, v3(-sg * 0.3 + Math.sin(an) * -0.25, 0.16 + Math.cos(an) * sg * 0.05, 0.95).normalize(), v3(sg * 0.8 * Math.abs(Math.cos(an)) + 0.001, 0.55 + 0.4 * Math.sin(an), -0.1)); }
   }
   // Pilotando moto: s.moto = { banco:[y,z], guidao:[x,y,z], pedal:[x,y,z], inc } no espaço da moto
   pilota(s) {
