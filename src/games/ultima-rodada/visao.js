@@ -66,7 +66,7 @@ export class Visao {
   jump() { this.S.dip.v += 0.35; }
 
   update(dt, f, dx, dy, camera, light) {
-    this.set(f.gun.id, f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
+    this.set(f.gun.id, f.gun.pintura ? { skin: f.gun.pintura } : f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
     const S = this.S, w = f.weapon, info = this.info, U = this.view.userData, sp = Math.hypot(f.vel.x, f.vel.z), run = clamp(sp / 5.2, 0, 1);
     this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt; this.draw = damp(this.draw, 0, 7.5, dt);
     if (f.ground) this.bob += sp * dt * 1.8;

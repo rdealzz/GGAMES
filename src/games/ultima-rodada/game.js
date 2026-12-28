@@ -6,7 +6,7 @@ import { GEAR, WEAPONS, newGun, recoilStep } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
-export const MODES = { rodadas: { name: 'Rodadas', note: '4 contra 4: invadir ou proteger os terminais' }, mata: { name: 'Mata-mata', note: 'Cada um por si, volta em 3 segundos, armas livres' } };
+export const MODES = { rodadas: { name: 'Rodadas', note: '4 contra 4: invadir ou proteger os terminais' }, mata: { name: 'Mata-mata', note: 'Cada um por si, volta em 3 segundos, armas livres' }, zumbis: { name: 'Zumbis', note: 'Sobreviva à horda: ganhe dinheiro, abra portas e evolua as armas' } };
 const d = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3();
 export const other = (t) => (t === 'mare' ? 'brasa' : 'mare');
 
@@ -17,17 +17,20 @@ export class Game {
     this.player = new Fighter('Você', 'mare', true, map);
     this.fighters = [this.player];
     this.brains = [];
-    for (const team of ['mare', 'brasa']) for (const n of NAMES[team]) {
-      const f = new Fighter(n, this.ffa ? 'brasa' : team, false, map);
-      this.fighters.push(f);
-      this.brains.push(new Brain(f, this));
-    }
+    this.povoa();
     this.score = { mare: 0, brasa: 0 };
     this.losses = { mare: 0, brasa: 0 };
     this.attack = 'mare';
     this.round = 0;
     this.nades = [];
     this.smokes = [];
+  }
+  povoa() {
+    for (const team of ['mare', 'brasa']) for (const n of NAMES[team]) {
+      const f = new Fighter(n, this.ffa ? 'brasa' : team, false, this.map);
+      this.fighters.push(f);
+      this.brains.push(new Brain(f, this));
+    }
   }
   // No mata-mata todo mundo é inimigo
   enemy(a, b) { return a !== b && (this.ffa || a.team !== b.team); }
@@ -114,17 +117,34 @@ export class Game {
     this.emit('reload', f);
   }
 
-  fire(f, heavy = false) {
+  // Pode atirar agora? Se sim, já conta o intervalo até o próximo tiro
+  gatilho(f, heavy) {
     const w = f.weapon, g = f.gun;
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
     f.cool = heavy ? 1.05 : 60 / w.rpm;
     f.heavy = heavy;
     f.safe = 0;
+    return true;
+  }
+  // Direção de um tiro, já com a imprecisão
+  direcao(f, spread, d) {
+    const r = Math.sqrt(Math.random()) * spread, a = Math.random() * 6.283, pitch = f.pitch + f.punch.y + Math.sin(a) * r, yaw = f.yaw + f.punch.x + Math.cos(a) * r;
+    return d.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  }
+  // Bala a menos e coice
+  coice(f) {
+    const w = f.weapon;
+    f.gun.ammo--;
+    if (f.isPlayer) { const k = recoilStep(w, f.shots), q = 1 - 0.2 * f.ads; f.punch.y += k.up * q; f.punch.x += k.side * q; }
+    f.shots++;
+    if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = -0.55; } // sai da luneta para puxar o ferrolho e volta sozinho
+  }
+  fire(f, heavy = false) {
+    if (!this.gatilho(f, heavy)) return false;
+    const w = f.weapon;
     f.eye(o);
-    const spread = w.melee ? 0 : f.inaccuracy(), r = Math.sqrt(Math.random()) * spread, a = Math.random() * 6.283;
-    const pitch = f.pitch + f.punch.y + Math.sin(a) * r, yaw = f.yaw + f.punch.x + Math.cos(a) * r;
-    d.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    this.direcao(f, w.melee ? 0 : f.inaccuracy(), d);
     const max = w.melee ? 1.9 : 150, wall = this.map.ray(o, d, max);
     let best = null, who = null;
     for (const t of this.fighters) {
@@ -132,12 +152,7 @@ export class Game {
       const h = t.hit(o, d, best ? best.dist : wall.dist);
       if (h) { best = h; who = t; }
     }
-    if (!w.melee) {
-      g.ammo--;
-      if (f.isPlayer) { const k = recoilStep(w, f.shots), q = 1 - 0.2 * f.ads; f.punch.y += k.up * q; f.punch.x += k.side * q; }
-      f.shots++;
-      if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = -0.55; } // sai da luneta para puxar o ferrolho e volta sozinho
-    }
+    if (!w.melee) this.coice(f);
     f.sinceShot = 0;
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
     this.emit('shot', f, end, best ? null : wall.normal);
@@ -204,16 +219,20 @@ export class Game {
       n.dead = true;
       if (n.type === 'fumaca') { const s = { pos: n.pos.clone(), age: 0 }; s.pos.y += 1.2; this.smokes.push(s); this.emit('smoke', s); continue; }
       this.emit('boom', n.pos);
-      for (const t of this.fighters) {
-        if (!t.alive || (t !== n.by && !this.enemy(n.by, t))) continue;
-        q.set(t.pos.x, t.pos.y + 1, t.pos.z);
-        const dist = q.distanceTo(n.pos);
-        if (dist < 7.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.15), q)) this.damage(t, 100 * (1 - dist / 7.5) ** 0.8, n.by, 'body', 0.6, 'Granada');
-      }
+      this.estoura(n);
     }
     this.nades = this.nades.filter((n) => !n.dead);
     for (const s of this.smokes) s.age += dt;
     this.smokes = this.smokes.filter((s) => s.age < 16);
+  }
+
+  estoura(n) {
+    for (const t of this.fighters) {
+      if (!t.alive || (t !== n.by && !this.enemy(n.by, t))) continue;
+      q.set(t.pos.x, t.pos.y + 1, t.pos.z);
+      const dist = q.distanceTo(n.pos);
+      if (dist < 7.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.15), q)) this.damage(t, 100 * (1 - dist / 7.5) ** 0.8, n.by, 'body', 0.6, 'Granada');
+    }
   }
 
   // Segurar E no terminal: ataque invade, defesa desliga
@@ -256,9 +275,8 @@ export class Game {
     this.emit('end', team, reason);
   }
 
-  step(dt, playerUse = false) {
-    if (this.phase === 'done') return;
-    this.time -= dt;
+  // Intervalo entre tiros, coice voltando e recarga
+  stepArmas(dt) {
     for (const f of this.fighters) {
       f.safe -= dt;
       f.cool -= dt; f.sinceShot += dt;
@@ -271,6 +289,11 @@ export class Game {
         g.ammo += n; g.reserve -= n; f.reloading = 0;
       }
     }
+  }
+  step(dt, playerUse = false) {
+    if (this.phase === 'done') return;
+    this.time -= dt;
+    this.stepArmas(dt);
     for (const b of this.brains) if (b.f.alive) b.update(dt);
     this.stepNades(dt);
     this.stepUse(dt, playerUse);
