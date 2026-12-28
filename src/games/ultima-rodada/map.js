@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PROFUNDIDADE } from '../../shared/shell.js';
 import { rng } from '../../shared/util.js';
 import { canvasTexture, speckle } from '../../shared/textures.js';
 import { MAPS } from './maps.js';
@@ -178,7 +179,8 @@ export class GameMap {
     if (T.cranes) this.cranes(sc);
     if (this.horda) this.montaHorda();
     this.buildSites(sc);
-    for (const [m, l] of Object.entries(this.parts)) { const mesh = new THREE.Mesh(mergeGeometries(l), material(m)); mesh.castShadow = m !== 'luz' && m !== 'vidro'; mesh.receiveShadow = m !== 'luz'; sc.add(mesh); }
+    for (const [m, l] of Object.entries(this.parts)) { const mesh = new THREE.Mesh(mergeGeometries(l), material(m)); mesh.castShadow = m !== 'luz' && m !== 'vidro'; mesh.receiveShadow = m !== 'luz'; sc.add(mesh);
+      if (m !== 'luz' && m !== 'vidro' && m !== 'folha') { const p = new THREE.Mesh(mesh.geometry, PROFUNDIDADE); p.renderOrder = -10; sc.add(p); } }
     this.parts = null;
   }
 
@@ -349,7 +351,7 @@ export class GameMap {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), mat);
     const es = new THREE.Scene(); es.add(sky);
     if (renderer) { U.disc.value = 0; const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(es, 0.02, 1, 900); sc.environment = rt.texture; sc.environmentIntensity = T.ambient; pm.dispose(); this.env = rt; U.disc.value = 1; }
-    sc.add(sky);
+    sky.renderOrder = 10; sc.add(sky); // por último: só onde sobrou céu à vista
   }
   lamp(x, z, c) {
     const l = [new THREE.CylinderGeometry(0.06, 0.1, 6.6, 10).translate(0, 3.3, 0), new THREE.BoxGeometry(0.9, 0.1, 0.4).translate(0, 6.65, 0)].map((g) => g.toNonIndexed()), m = new THREE.Mesh(mergeGeometries(l), new THREE.MeshStandardMaterial({ color: 0x2a3034, roughness: 0.6 }));

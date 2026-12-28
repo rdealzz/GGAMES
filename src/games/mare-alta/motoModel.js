@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
-import { dorme } from '../../shared/shell.js';
+import { SO_SOMBRA, detalhe, dorme } from '../../shared/shell.js';
 import { MEDIDAS } from './motos.js';
 import { FOLHA, limparMotos, pintarMoto } from './motoPintura.js';
 import { Espelhos } from './espelhos.js';
@@ -60,7 +60,7 @@ export class Painel {
   }
 }
 const vidroMat = () => { const m = new THREE.MeshPhysicalMaterial({ color: 0x1b242b, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); return m; };
-const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), cil = new Map();
+const cil = new Map();
 const cilindro = (R, W) => { const k = R + '/' + W; if (!cil.has(k)) cil.set(k, new THREE.CylinderGeometry(R, R, W * 0.8, 20).rotateZ(Math.PI / 2)); return cil.get(k); };
 let mancha = null;
 function contato() { if (!mancha) { const c = document.createElement('canvas'); c.width = 48; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 48, 128); g.filter = 'blur(6px)'; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(24, 64, 9, 48, 0, 0, 7); g.fill(); mancha = new THREE.CanvasTexture(c); } return new THREE.MeshBasicMaterial({ color: 0, alphaMap: mancha, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); }
@@ -73,7 +73,7 @@ export function buildMoto(spec, look = {}, { perto = 22, px = 1024 } = {}) {
   const group = dorme(new THREE.Group()), inclina = new THREE.Group(), shell = new THREE.Group(), garfo = new THREE.Group(), direcao = new THREE.Group(), frente = new THREE.Group(); group.add(inclina); inclina.add(shell); shell.add(garfo); garfo.add(direcao); direcao.add(frente);
   const eixo = new THREE.Vector3(0, D.R, D.wb / 2 - 0.06); garfo.position.copy(eixo); garfo.rotation.x = -D.rake; frente.rotation.x = D.rake; frente.position.copy(eixo).negate().applyAxisAngle(new THREE.Vector3(1, 0, 0), D.rake);
   const peca = (g, pai, sombra) => { if (!g) return null; const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!sombra; pai.add(m); return m; };
-  const vulto = (g, pai) => { const q = new THREE.BufferGeometry(); q.index = g.index; q.attributes = g.attributes; q.boundingSphere = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere); q.setDrawRange(0, 0); const m = new THREE.Mesh(q, SO_SOMBRA); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); pai.add(m); };
+  const vulto = (g, pai) => { const m = new THREE.Mesh(g, SO_SOMBRA); m.castShadow = true; pai.add(m); };
   const cheias = [peca(B.corpo, shell), peca(B.lados, shell), peca(B.frente, frente)], leves = [peca(B.corpoL, shell), peca(B.ladosL, shell), peca(B.frenteL, frente)]; vulto(B.corpoL, shell); vulto(B.frenteL, frente);
   const vidro = B.bolha && new THREE.Mesh(B.bolha, vm); if (vidro) { vidro.renderOrder = 3; shell.add(vidro); }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 2.5).rotateX(-Math.PI / 2), contato()); blob.position.y = 0.012; blob.renderOrder = 1; group.add(blob);
@@ -83,7 +83,7 @@ export function buildMoto(spec, look = {}, { perto = 22, px = 1024 } = {}) {
   });
   const espelhos = new Espelhos(spec.id, spec.id === 'costeira' ? frente : shell);
   const troca = (l) => { api.nivel = l; espelhos.raiz.visible = !l; for (const m of cheias) if (m) m.visible = !l; for (const m of leves) if (m) m.visible = !!l; for (const w of wheels) if (w.q) w.a.geometry = w.q[l]; };
-  const olho = new THREE.Vector3(), meu = new THREE.Vector3(), lod = new THREE.LOD(); lod.userData.versao = (l) => { for (const w of wheels) if (w.q) w.a.geometry = w.q[l ?? api.nivel]; }; lod.update = (cam) => { const d = olho.setFromMatrixPosition(cam.matrixWorld).distanceTo(meu.setFromMatrixPosition(group.matrixWorld)) / (cam.zoom || 1), l = d > perto * (api.nivel ? 0.92 : 1) ? 1 : 0; if (l !== api.nivel) troca(l); }; shell.add(lod);
+  const olho = new THREE.Vector3(), meu = new THREE.Vector3(), lod = new THREE.LOD(); lod.userData.versao = (l) => { for (const w of wheels) if (w.q) w.a.geometry = w.q[l ?? api.nivel]; }; lod.update = (cam) => { const d = olho.setFromMatrixPosition(cam.matrixWorld).distanceTo(meu.setFromMatrixPosition(group.matrixWorld)) / (cam.zoom || 1), l = d > perto * detalhe.perto * (api.nivel ? 0.92 : 1) ? 1 : 0; if (l !== api.nivel) troca(l); }; shell.add(lod);
   const api = {
     moto: true, medidas: D, group, inclina, shell, direcao, frente, wheels, blob, lod, painel, espelhos, vidro, paint: mat, nivel: 1, look: null, altura: 0,
     setLook(novo) {

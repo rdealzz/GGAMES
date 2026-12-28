@@ -37,7 +37,8 @@ export class Post {
     this.up = pass({ t: { value: null }, p: { value: new THREE.Vector2() } }, `
       varying vec2 u;uniform sampler2D t;uniform vec2 p;
       void main(){vec3 c=texture2D(t,u).rgb*4.;
-        for(int i=0;i<4;i++){float a=float(i)*1.5708;vec2 q=vec2(cos(a),sin(a));c+=texture2D(t,u+q*p*1.4).rgb*2.;c+=texture2D(t,u+vec2(q.x-q.y,q.x+q.y)*p).rgb;}
+        vec2 a=vec2(p.x*1.4,0.),b=vec2(0.,p.y*1.4),e=vec2(p.x,-p.y);
+        c+=(texture2D(t,u+a).rgb+texture2D(t,u-a).rgb+texture2D(t,u+b).rgb+texture2D(t,u-b).rgb)*2.+texture2D(t,u+p).rgb+texture2D(t,u-p).rgb+texture2D(t,u+e).rgb+texture2D(t,u-e).rgb;
         gl_FragColor=vec4(c/16.*.62,1.);}`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
     // Sombra de contato em meia resolução: quanto do espaço em volta do ponto está tapado
     this.ao = pass({ d: { value: null }, nf: { value: this.nf }, tg: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, raio: { value: 1 }, longe: { value: 90 }, N: { value: 8 } }, `
@@ -144,13 +145,17 @@ export class Post {
     S.s.value.set((p[0] * vx) / vz * 0.5 + 0.5, (p[5] * vy) / vz * 0.5 + 0.5, Math.min(1, (vz - 0.12) * 2.2)); S.d.value = this.main.depthTexture; S.asp.value = this.w / this.h; this.draw(this.raios, this.ra); return this.look.raios;
   }
 
+  // Com MSAA, o three junta as amostras no fim de cada render e joga fora as originais. Quando ainda falta desenhar
+  // a arma por cima, isso custava uma junção a mais por quadro e deixava o fundo dela por conta da placa de vídeo.
+  // Sem amostras no alvo, ele pula essa etapa; quem escolhe o alvo já passou (ver o constructor de Shell)
+  depoisDaSombra() { if (this.segura) this.main.samples = 0; }
   // `after` desenha por cima na mesma imagem HDR (braços e arma)
   render(scene, camera, dt, time, after) {
     if (import.meta.env.DEV && window.__cego) return;
     const r = this.r;
     r.autoClear = true;
     r.setRenderTarget(this.main);
-    r.render(scene, camera);
+    this.segura = !!after; r.render(scene, camera); this.segura = false; this.main.samples = this.samples;
     if (after) { r.autoClear = false; after(r); }
     r.autoClear = false;
     const F = this.final.uniforms;
@@ -167,8 +172,8 @@ export class Post {
       let src = this.main;
       this.mips.forEach((m, i) => { D.t.value = src.texture; D.p.value.set(1 / src.width, 1 / src.height); D.first.value = i ? 0 : 1; this.draw(this.down, m); src = m; });
       F.tiny.value = this.mips.at(-1).texture;
-      for (let i = this.mips.length - 2; i > 0; i--) { U.t.value = this.mips[i].texture; U.p.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.draw(this.up, this.mips[i - 1]); }
-      F.b.value = this.mips[0].texture;
+      for (let i = this.mips.length - 2; i > 1; i--) { U.t.value = this.mips[i].texture; U.p.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.draw(this.up, this.mips[i - 1]); }
+      F.b.value = this.mips[1].texture; // um quarto da tela basta: o brilho é só um borrão somado por cima
     }
     F.bloom.value = this.bloomOn ? 1 : 0;
     for (const k in this.look) F['k_' + k].value = this.look[k];

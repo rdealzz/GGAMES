@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { parado } from '../../shared/shell.js';
 import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
 import { RELEVO } from '../../shared/atmosfera.js';
@@ -24,6 +25,7 @@ export class World extends Mapa {
   constructor(scene) {
     super();
     this.scene = scene;
+    scene.add((this.fixo = parado()));
     this.limite = HALF - 24;
     this.random = rng(77);
     this.canteiros = []; // onde a cidade pede árvore, coqueiro ou moita
@@ -81,7 +83,7 @@ export class World extends Mapa {
       saia.forEach((q, i) => poe(W * W + i, ci * Q + (q % W), cj * Q + Math.floor(q / W), 5));
       if (ma < -9) continue;
       const x = (ci + 0.5) * Q * STEP - HALF, z = (cj + 0.5) * Q * STEP - HALF, at3 = [['position', new THREE.BufferAttribute(pos, 3)], ['normal', new THREE.BufferAttribute(nn, 4, true)], ['solo', new THREE.BufferAttribute(so, 4, true)], ['mata', new THREE.BufferAttribute(mm, 4, true)]];
-      const gs = idx.map((ix) => { const g = new THREE.BufferGeometry(); for (const [k, a] of at3) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (mi + ma) / 2, z), Math.hypot(Q * STEP * 0.71, (ma - mi) / 2 + 5)); return g; }), m = new THREE.Mesh(gs[2], mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
+      const gs = idx.map((ix) => { const g = new THREE.BufferGeometry(); for (const [k, a] of at3) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (mi + ma) / 2, z), Math.hypot(Q * STEP * 0.71, (ma - mi) / 2 + 5)); return g; }), m = new THREE.Mesh(gs[2], mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 5; this.fixo.add(m);
       this.chunks.push({ x, z, m, gs, bloco: (ci >> 2) * 99 + (cj >> 2) });
     }
     // Longe, cada 16 pedaços viram uma malha só: bem menos ordens para a placa de vídeo
@@ -89,13 +91,13 @@ export class World extends Mapa {
       const cs = this.chunks.filter((c) => c.bloco === b), nome = ['position', 'normal', 'solo', 'mata'], ind = [], v = nome.map(() => []); let base = 0;
       for (const c of cs) { const g = c.gs[2], mapa = new Map(); for (const k of g.index.array) { if (!mapa.has(k)) { mapa.set(k, base++); nome.forEach((q, i) => { const a = g.attributes[q], n = a.itemSize; for (let e = 0; e < n; e++) v[i].push(a.array[k * n + e]); }); } ind.push(mapa.get(k)); } }
       const g = new THREE.BufferGeometry(); nome.forEach((q, i) => { const a = cs[0].gs[2].attributes[q]; g.setAttribute(q, new THREE.BufferAttribute(new a.array.constructor(v[i]), a.itemSize, a.normalized)); }); g.setIndex(ind); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); return { cs, m };
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = 5; this.fixo.add(m); return { cs, m };
     });
     // Continuação grosseira para além do mapa: horizonte com serra
     const L = 5200, n = 104, g = new THREE.PlaneGeometry(L, L, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, so = new Uint8Array(p.count * 4);
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), fora = Math.max(Math.abs(x), Math.abs(z)) - HALF, s = inland(clamp(x, -HALF, HALF), z); let y = fora < 20 ? -40 : rawHeight(x, z) - 6 + (s > 60 ? smoothstep(0, 1100, fora) * 190 * fbm(x / 520 + 9, z / 520 + 9, 4) : 0); if (s < 0) y = -20; p.setY(i, y); so.set([0, 230, 0, 25], i * 4); }
     g.setAttribute('solo', new THREE.BufferAttribute(so, 4, true)); g.setAttribute('mata', new THREE.BufferAttribute(new Uint8Array(p.count * 4).fill(210), 4, true)); g.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(g, mat));
+    const longe = new THREE.Mesh(g, mat); longe.renderOrder = 6; this.fixo.add(longe);
   }
 
   ceu() {
@@ -110,8 +112,8 @@ export class World extends Mapa {
           c+=vec3(1.,.82,.55)*(pow(s,2600.)*110.+pow(s,90.)*.55+pow(s,10.)*.14);gl_FragColor=vec4(c,1.);}`,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
-    sky.frustumCulled = false; sky.renderOrder = -1;
-    this.scene.add(sky);
+    sky.frustumCulled = false; sky.renderOrder = 10; // por último: o céu é caro e quase sempre está meio tapado
+    this.fixo.add(sky);
     this.scene.fog = new THREE.FogExp2(0x86a4b4, 0.00052);
     this.sun = new THREE.DirectionalLight(0xffd9a6, 5.6);
     this.sun.castShadow = true;
@@ -164,7 +166,7 @@ export class World extends Mapa {
           c=mix(c,vec3(.36,.50,.58),1.-exp(-dist*dist*.00000022));gl_FragColor=vec4(c,mix(al,1.,smoothstep(500.,1300.,dist)));}`,
     });
     const g = new THREE.PlaneGeometry(9000, 5200).rotateX(-Math.PI / 2).translate(0, 0, 2600 + 560);
-    this.scene.add(new THREE.Mesh(g, mat));
+    this.fixo.add(new THREE.Mesh(g, mat));
   }
 
   // Mapa visto de cima: serve para o minimapa e para o celular

@@ -127,7 +127,7 @@ export class Corpo extends Boneco {
     this.gun.position.lerp(v3(-0.55, 0.05, 0.3 + dir * 0.3), k);
     this.gun.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.2, 1.5, 'YXZ')), k);
   }
-  lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = d < 9; this.colete[2].visible = d >= 9; } }
+  lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = this.perto.visible; this.colete[2].visible = this.longe.visible; } }
   // Copia o estado do combatente para o corpo
   follow(f, dt, cam) {
     const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel;

@@ -347,7 +347,8 @@ export function construir(w) {
     const i = w.perto(serra.pts, 95, -826), p = serra.pts[i], x = p.x + 2, z = p.z + 15, y = p.y + 0.05; w.ramps.push({ x, z, sin: 0, cos: 1, w: 26, l: 16, h: 0, y }); o.base(x, y, z); o.caixa(0, -9, 0, 26, 9, 16, { cor: '#a59a88', lado: T.tijolo, cima: T.calcada, corCima: '#a39d92' }); for (let k = 0; k <= 13; k++) o.caixa(-13 + k * 2, 0, 7.9, 0.1, 1.05, 0.1, { cor: '#e8e2d4' }); o.caixa(0, 1.05, 7.9, 26, 0.09, 0.14, { cor: '#8a5a34' }); o.caixa(0, 0.55, 7.9, 26, 0.05, 0.05, { cor: '#e8e2d4' }); w.addBox(x, z + 7.9, 26, 0.3, 0); L.mirante = { x, z }; for (const k of [-8, 0, 8]) banco(x + k, z + 5.5, 0); }
 
 
-  const m = w.matObra; for (const k of o.malhas(m, { pre: true, corta: (w.cortes = []) })) w.scene.add(k);
-  camadas.forEach((c, i) => { const mt = materialObra({ polygonOffset: true, polygonOffsetFactor: -2 - i * 2, polygonOffsetUnits: -4 - i * 4 }); for (const k of c.malhas(mt, { sombra: false, ordem: i + 1 })) w.scene.add(k); });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); const li = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x15181a, transparent: true, opacity: 0.75 })); w.scene.add(li);
+  const m = w.matObra; for (const k of o.malhas(m, { pre: true, corta: (w.cortes = []) })) w.fixo.add(k);
+  // De cima para baixo: rua e calçada vêm antes do terreno, que só pinta o que sobrou à vista
+  camadas.forEach((c, i) => { const mt = materialObra({ polygonOffset: true, polygonOffsetFactor: -2 - i * 2, polygonOffsetUnits: -4 - i * 4 }); for (const k of c.malhas(mt, { sombra: false, ordem: i - 3 })) w.fixo.add(k); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); const li = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x15181a, transparent: true, opacity: 0.75 })); w.fixo.add(li);
 }
