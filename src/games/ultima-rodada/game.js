@@ -4,20 +4,21 @@ import { Brain, LEVELS } from './bot.js';
 import { Fighter } from './fighter.js';
 import { GEAR, WEAPONS, newGun, recoilStep } from './weapons.js';
 
-export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2 };
+export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
+export const MODES = { rodadas: { name: 'Rodadas', note: '4 contra 4: invadir ou proteger os terminais' }, mata: { name: 'Mata-mata', note: 'Cada um por si, volta em 3 segundos, armas livres' } };
 const d = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3();
 export const other = (t) => (t === 'mare' ? 'brasa' : 'mare');
 
 // Regras da partida. Não sabe nada de tela: avisa o que aconteceu por `emit`.
 export class Game {
-  constructor(scene, map, emit, level = 'normal') {
-    Object.assign(this, { map, emit, level: LEVELS[level] });
-    this.player = new Fighter('Você', 'mare', true, scene, map);
+  constructor(map, emit, level = 'normal', mode = 'rodadas') {
+    Object.assign(this, { map, emit, level: LEVELS[level], ffa: mode === 'mata' });
+    this.player = new Fighter('Você', 'mare', true, map);
     this.fighters = [this.player];
     this.brains = [];
     for (const team of ['mare', 'brasa']) for (const n of NAMES[team]) {
-      const f = new Fighter(n, team, false, scene, map);
+      const f = new Fighter(n, this.ffa ? 'brasa' : team, false, map);
       this.fighters.push(f);
       this.brains.push(new Brain(f, this));
     }
@@ -28,8 +29,35 @@ export class Game {
     this.nades = [];
     this.smokes = [];
   }
-  begin() { this.nextRound(); }
+  // No mata-mata todo mundo é inimigo
+  enemy(a, b) { return a !== b && (this.ffa || a.team !== b.team); }
+  begin() { this.ffa ? this.startFree() : this.nextRound(); }
   brain(f) { return this.brains.find((b) => b.f === f); }
+
+  // ── Mata-mata ──
+  startFree() {
+    this.round = 1; this.phase = 'live'; this.time = RULES.dmTime; this.hack = null; this.attack = '';
+    this.player.guns[1] = newGun('falcao');
+    this.player.helmet = true; this.player.granada = 1;
+    for (const f of this.fighters) this.spawnFree(f);
+    this.emit('round');
+  }
+  spawnFree(f) {
+    let best = null, bs = -1;
+    for (let i = 0; i < 14; i++) { // o ponto mais longe dos inimigos e fora da vista deles
+      const p = this.map.anywhere();
+      let s = 60;
+      o.set(p.x, 1.5, p.z);
+      for (const e of this.fighters) { if (e === f || !e.alive) continue; const r = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); s = Math.min(s, this.map.clear(o, e.eye(q)) ? r * 0.4 : r); }
+      if (s > bs) { bs = s; best = p; }
+    }
+    if (!f.isPlayer) { const g = ['falcao', 'marreta', 'brisa', 'falcao', 'marreta', 'arpao'][Math.floor(Math.random() * 6)]; f.guns[1] = newGun(g); f.granada = Math.random() < 0.4 ? 1 : 0; }
+    f.respawn(best, this.map.spawnYaw(best));
+    f.armor = 100; f.helmet = true; f.safe = RULES.safe;
+    this.brain(f)?.reset('A');
+    this.emit('spawn', f);
+  }
+  top() { return [...this.fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths); }
 
   nextRound() {
     this.round++;
@@ -47,7 +75,7 @@ export class Game {
     for (const f of this.fighters) {
       if (f.alive === false) f.strip();
       const z = f.team === this.attack ? 'T' : 'D', cells = this.map.zones[z], i = count[z]++;
-      f.respawn(cells[(i * 5 + 1) % cells.length], z === 'T' ? 0 : Math.PI);
+      f.respawn(cells[(i * 5 + 1) % cells.length], this.map.spawnYaw(cells[(i * 5 + 1) % cells.length]));
       const b = this.brain(f);
       if (b) { b.reset(z === 'T' ? site : posts[i]); b.buy(); }
     }
@@ -56,6 +84,12 @@ export class Game {
 
   buy(id) {
     const p = this.player, w = WEAPONS[id], g = GEAR[id], price = (w || g).price;
+    if (this.ffa) { // arma livre: vale na hora e continua depois de voltar
+      if (!w || p.guns[w.slot]?.id === id) return false;
+      p.guns[w.slot] = newGun(id);
+      if (p.alive) { p.last = p.slot; p.slot = w.slot; p.cool = 0.45; p.reloading = 0; p.scoped = false; this.emit('equip'); }
+      return true;
+    }
     if (this.phase !== 'buy' || !p.alive) return false;
     if (w && p.guns[w.slot]?.id === id) return false;
     if ((id === 'colete' && p.armor >= 100) || (id === 'capacete' && p.helmet && p.armor >= 100) || (g && p[id])) return false;
@@ -70,7 +104,7 @@ export class Game {
   equip(f, slot) {
     if (!f.guns[slot] || f.slot === slot) return;
     f.last = f.slot; f.slot = slot;
-    f.cool = 0.45; f.reloading = 0; f.scoped = false; f.shots = 0;
+    f.cool = 0.55; f.reloading = 0; f.scoped = false; f.shots = 0;
     if (f.isPlayer) this.emit('equip');
   }
   reload(f) {
@@ -80,11 +114,13 @@ export class Game {
     this.emit('reload', f);
   }
 
-  fire(f) {
+  fire(f, heavy = false) {
     const w = f.weapon, g = f.gun;
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
-    f.cool = 60 / w.rpm;
+    f.cool = heavy ? 1.05 : 60 / w.rpm;
+    f.heavy = heavy;
+    f.safe = 0;
     f.eye(o);
     const spread = w.melee ? 0 : f.inaccuracy(), r = Math.sqrt(Math.random()) * spread, a = Math.random() * 6.283;
     const pitch = f.pitch + f.punch.y + Math.sin(a) * r, yaw = f.yaw + f.punch.x + Math.cos(a) * r;
@@ -92,7 +128,7 @@ export class Game {
     const max = w.melee ? 1.9 : 150, wall = this.map.ray(o, d, max);
     let best = null, who = null;
     for (const t of this.fighters) {
-      if (t === f || !t.alive || t.team === f.team) continue;
+      if (t === f || !t.alive || !this.enemy(f, t)) continue;
       const h = t.hit(o, d, best ? best.dist : wall.dist);
       if (h) { best = h; who = t; }
     }
@@ -106,7 +142,7 @@ export class Game {
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
     this.emit('shot', f, end, best ? null : wall.normal);
     if (who) {
-      let dmg = w.dmg * (w.melee ? 1 : Math.pow(w.falloff, best.dist / 1.4));
+      let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
       if (best.part === 'head') dmg *= w.head || 1.6;
       if (best.part === 'legs') dmg *= 0.75;
       if (w.melee && Math.cos(who.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
@@ -115,7 +151,7 @@ export class Game {
     return true;
   }
   damage(t, dmg, by, part, pen, how) {
-    if (!t.alive || this.phase === 'buy') return;
+    if (!t.alive || this.phase === 'buy' || this.phase === 'done' || t.safe > 0) return;
     if (part !== 'legs' && t.armor > 0 && (part !== 'head' || t.helmet)) {
       const pass = dmg * pen;
       t.armor = Math.max(0, t.armor - (dmg - pass) * 0.6);
@@ -127,8 +163,9 @@ export class Game {
     this.brain(t)?.hurt(by);
     this.emit('hurt', t, by, part, dmg);
     if (t.hp > 0) return;
-    t.hp = 0; t.alive = false; t.deaths++; t.use = 0;
-    if (by !== t && by.team !== t.team) { by.kills++; by.money = Math.min(16000, by.money + (Object.values(WEAPONS).find((w) => w.name === how)?.reward ?? 300)); }
+    t.hp = 0; t.alive = false; t.deaths++; t.use = 0; t.back = RULES.respawn;
+    t.fallDir = Math.cos(Math.atan2(-(by.pos.x - t.pos.x), -(by.pos.z - t.pos.z)) - t.yaw) > 0 ? -1 : 1; // cai para longe do tiro
+    if (this.enemy(by, t)) { by.kills++; by.money = Math.min(16000, by.money + (Object.values(WEAPONS).find((w) => w.name === how)?.reward ?? 300)); }
     this.emit('kill', by, t, how, part === 'head');
   }
 
@@ -168,7 +205,7 @@ export class Game {
       if (n.type === 'fumaca') { const s = { pos: n.pos.clone(), age: 0 }; s.pos.y += 1.2; this.smokes.push(s); this.emit('smoke', s); continue; }
       this.emit('boom', n.pos);
       for (const t of this.fighters) {
-        if (!t.alive || (t.team === n.by.team && t !== n.by)) continue;
+        if (!t.alive || (t !== n.by && !this.enemy(n.by, t))) continue;
         q.set(t.pos.x, t.pos.y + 1, t.pos.z);
         const dist = q.distanceTo(n.pos);
         if (dist < 7.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.15), q)) this.damage(t, 100 * (1 - dist / 7.5) ** 0.8, n.by, 'body', 0.6, 'Granada');
@@ -181,6 +218,7 @@ export class Game {
 
   // Segurar E no terminal: ataque invade, defesa desliga
   stepUse(dt, playerUse) {
+    if (this.ffa) return;
     for (const f of this.fighters) {
       const wants = f.alive && this.phase === 'live' && (f.isPlayer ? playerUse : this.brain(f).using);
       const site = f.team === this.attack ? this.map.inSite(f.pos) : this.hack?.site;
@@ -222,6 +260,7 @@ export class Game {
     if (this.phase === 'done') return;
     this.time -= dt;
     for (const f of this.fighters) {
+      f.safe -= dt;
       f.cool -= dt; f.sinceShot += dt;
       const calm = f.sinceShot > 60 / (f.weapon.rpm || 600) + 0.06;
       if (calm) f.shots = Math.max(0, f.shots - dt * 22);
@@ -235,6 +274,11 @@ export class Game {
     for (const b of this.brains) if (b.f.alive) b.update(dt);
     this.stepNades(dt);
     this.stepUse(dt, playerUse);
+    if (this.ffa) {
+      for (const f of this.fighters) if (!f.alive && (f.back -= dt) <= 0) this.spawnFree(f);
+      if (this.time <= 0 || this.top()[0].kills >= RULES.dmKills) { this.phase = 'done'; this.emit('over'); }
+      return;
+    }
     if (this.phase === 'live') {
       const alive = (t) => this.fighters.some((f) => f.alive && f.team === t), def = other(this.attack);
       if (!alive(def)) this.finish(this.attack, 'Defesa eliminada');

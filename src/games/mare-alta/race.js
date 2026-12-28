@@ -63,14 +63,15 @@ export class Race {
       const d = 6 + (def.rivals - i) * 8, p = r.at(d), hd = r.heading(d), s = i % 2 ? 2.6 : -2.6;
       return [p.x + Math.cos(hd) * s, p.z - Math.sin(hd) * s, hd, d, s];
     };
-    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], tints = ['#2456c9', '#ff7fa8', '#f4f1ea', '#22252b', '#f6b21b'];
+    const names = ['Nanda', 'Téo', 'Bira', 'Luzia', 'Caio'], pool = CARS.filter((c) => c.id !== player.spec.id).sort(() => Math.random() - 0.5);
+    const LOOKS = [{}, { kit: 'pista', asa: 'gt' }, { kit: 'largo' }, { asa: 'baixa', roda: 'estrela' }, { kit: 'total', asa: 'gt', roda: 'malha' }];
     for (let i = 0; i < def.rivals; i++) {
-      const spec = CARS[def.sand ? 1 + (i % 2) : i % 3], model = buildCar(spec, tints[i]);
+      const spec = pool[i % pool.length], tint = spec.colors[Math.floor(Math.random() * Math.min(3, spec.colors.length))], model = buildCar(spec, { ...LOOKS[i], cor: tint });
       scene.add(model.group);
       const body = new CarBody(spec, model, world), g = grid(i);
       body.place(g[0], g[1], g[2]);
       const topRef = def.sand ? 48 : 60;
-      this.rivals.push({ name: names[i], tint: tints[i], body, d: g[3], lane: g[4], skill: def.pace + (def.rivals - i) * 0.018, base: topRef / spec.stats.top, stuck: 0, done: false });
+      this.rivals.push({ name: names[i], tint, body, d: g[3], lane: g[4], skill: def.pace + (def.rivals - i) * 0.018, base: (topRef + Math.max(0, player.stats.top - 74) * 0.45) / spec.stats.top, stuck: 0, done: false });
     }
     const g = grid(def.rivals);
     player.place(g[0], g[1], g[2]);
@@ -102,7 +103,7 @@ export class Race {
     let limit = 99;
     for (let a = 8; a < 25 + sp * 1.5; a += 9) {
       const k = Math.abs(wrapAngle(r.heading(rv.d + a + 7) - r.heading(rv.d + a - 7))) / 14;
-      const corner = Math.sqrt((b.spec.stats.grip * 15) / Math.max(k, 0.0015));
+      const corner = Math.sqrt((b.stats.grip * 15) / Math.max(k, 0.0015));
       limit = Math.min(limit, Math.sqrt(corner * corner + 2 * 13 * Math.max(0, a - 6)));
     }
     limit *= rv.skill;
@@ -160,7 +161,7 @@ export class Race {
   }
   dispose() {
     this.scene.remove(this.gate, this.gate2);
-    for (const r of this.rivals) this.scene.remove(r.body.model.group);
+    for (const r of this.rivals) { this.scene.remove(r.body.model.group); r.body.model.dispose(); }
   }
 }
 

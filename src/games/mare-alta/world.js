@@ -246,10 +246,9 @@ export class World {
             float k=smoothstep(.50,.78,fb(q*1.15+4.))*smoothstep(.02,.22,v.y);
             c=mix(c,mix(vec3(.93,.94,.97),vec3(1.,.93,.82),s),k*.85);
           }
-          c+=vec3(1.,.86,.6)*(pow(s,900.)*14.+pow(s,60.)*.35);
+          c=pow(c,vec3(2.2))*1.15;
+          c+=vec3(1.,.84,.58)*(pow(s,2200.)*90.+pow(s,60.)*.5+pow(s,9.)*.12);
           gl_FragColor=vec4(c,1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
         }`,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
@@ -257,14 +256,14 @@ export class World {
     sky.renderOrder = -1;
     this.sky = sky;
     this.scene.add(sky);
-    this.scene.fog = new THREE.Fog(0xc9dbdc, 350, 1700);
-    this.sun = new THREE.DirectionalLight(0xffe2b4, 3.4);
+    this.scene.fog = new THREE.Fog(0x9fb9c4, 380, 1900);
+    this.sun = new THREE.DirectionalLight(0xffdcae, 5.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.06;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0xbfe0f5, 0xc9a878, 1.15));
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0x9ccbf0, 0xb08d5c, 0.5));
   }
 
   environment(renderer) {
@@ -272,13 +271,13 @@ export class World {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, uniforms: { sun: { value: SUN } },
       vertexShader: 'varying vec3 d; void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform vec3 sun;void main(){vec3 v=normalize(d);
+      fragmentShader: `varying vec3 d;uniform vec3 sun;float noiseH(vec3 v){float a=atan(v.x,v.z)*9.;return .5+.5*sin(a*3.1+sin(a*7.)*1.3)*sin(a*1.7);}void main(){vec3 v=normalize(d);
         vec3 c=v.y>0.?mix(vec3(.85,.88,.86),vec3(.16,.42,.76),pow(v.y,.5)):mix(vec3(.8,.68,.48),vec3(.35,.29,.2),-v.y);
-        c+=vec3(1.,.85,.6)*pow(max(dot(v,sun),0.),160.)*12.;gl_FragColor=vec4(c,1.);}`,
+        c=pow(c,vec3(2.2));c*=mix(1.,.16+.5*noiseH(v),smoothstep(.06,.0,v.y)*step(0.,v.y));c+=vec3(1.,.85,.6)*pow(max(dot(v,sun),0.),420.)*60.;gl_FragColor=vec4(c,1.);}`,
     }));
     s.add(dome);
     this.scene.environment = pm.fromScene(s).texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.8;
     pm.dispose();
   }
 
@@ -321,9 +320,7 @@ export class World {
           c=mix(c,vec3(.97,.98,.96),foam);
           float al=max(smoothstep(0.,1.3,dp)*.94+.12,foam);
           c=mix(c,vec3(.60,.71,.72),smoothstep(500.,2400.,dist));
-          gl_FragColor=vec4(c,mix(al,1.,smoothstep(600.,1500.,dist)));
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
+          gl_FragColor=vec4(pow(c,vec3(2.2))*1.15,mix(al,1.,smoothstep(600.,1500.,dist)));
         }`,
     });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat);

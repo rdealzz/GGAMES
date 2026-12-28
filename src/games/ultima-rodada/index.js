@@ -6,48 +6,56 @@ import { canvasTexture } from '../../shared/textures.js';
 import { clamp, damp } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
 import { TEAM_COLOR } from './fighter.js';
-import { Game, RULES } from './game.js';
-import { CELL, COLS, D2, PortMap, ROWS, W2 } from './map.js';
-import { MUZZLE, armsMesh, gunMesh } from './models.js';
+import { Corpo, loadBodies } from './corpo.js';
+import { Game, MODES, RULES } from './game.js';
+import { CELL, GameMap } from './map.js';
+import { MAPS } from './maps.js';
+import { GUN_INFO, brass, loadHands } from './models.js';
+import { Inventario } from './inventario.js';
+import { SKINS, KNIVES } from './skins.js';
+import { Visao } from './visao.js';
+import { displaySettings, bindDisplay } from '../../shared/opcoes.js';
 import { GEAR, WEAPONS } from './weapons.js';
 
 const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
-export function start(root, exit) {
+export async function start(root, exit) {
+  await Promise.all([loadBodies(), loadHands()]);
   const shell = new Shell(root, 'rodada');
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
-  const scene = new THREE.Scene(), map = new PortMap(scene);
+  let map = null, scene = null, radarImg = null, bodies = new Map();
+  const muzzle = new THREE.PointLight(0xffb060, 0, 9, 2);
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
-  let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), sens = store.get('rodada.sens', 1);
-  let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, kickBack = 0, swayX = 0, swayY = 0, drop = 0, flashT = 0, hurtDirs = [];
+  let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = store.get('rodada.mapa', 'porto'), kind = store.get('rodada.modo', 'rodadas'), sens = store.get('rodada.sens', 1);
+  let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, dipY = 0, hurtDirs = [], lastView = null;
 
-  // ── Arma em primeira pessoa: cena própria, para nunca atravessar paredes ──
-  const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(54, 1, 0.01, 10), vm = new THREE.Group();
-  vmScene.add(vm, new THREE.HemisphereLight(0xd3e6f0, 0xb8936a, 2.1));
-  const vl = new THREE.DirectionalLight(0xffdfb0, 2.6); vl.position.set(1.5, 2, 1); vmScene.add(vl);
-  const flashTex = canvasTexture(128, 128, (x) => {
-    const g = x.createRadialGradient(64, 64, 0, 64, 64, 62); g.addColorStop(0, '#fffbe0'); g.addColorStop(0.25, '#ffd277'); g.addColorStop(0.6, 'rgba(255,130,40,.35)'); g.addColorStop(1, 'rgba(255,90,0,0)');
-    x.fillStyle = g; x.translate(64, 64);
-    for (let i = 0; i < 7; i++) { x.rotate(0.9); x.beginPath(); x.ellipse(0, 0, 62, 13, 0, 0, 7); x.fill(); }
-  }, false);
-  const flashMat = new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
-  const flash = new THREE.Sprite(flashMat); flash.visible = false;
-  let vmId = null;
-  function setViewmodel(id) {
-    if (vmId === id) return;
-    vmId = id;
-    vm.clear();
-    vm.add(gunMesh(id), armsMesh(TEAM_COLOR.mare, id), flash);
-    flash.position.set(0, 0.055, MUZZLE[id] - 0.04);
-  }
-  shell.onResize = (w, h) => { vmCam.aspect = w / h; vmCam.updateProjectionMatrix(); };
+  // ── Arma em primeira pessoa ──
+  const vm = new Visao();
+  vm.prepare();
+  shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
   shell.resize();
+
+  function setMap(id) {
+    if (map?.id === id) return;
+    if (map) { map.dispose(); clearFx(); }
+    map = new GameMap(id, renderer);
+    scene = map.scene;
+    scene.add(muzzle);
+    shell.setSun(map.sun);
+    vm.use(map);
+    const L = map.theme.look;
+    Object.assign(shell.post.look, { exposure: L.exposure, contrast: L.contrast, saturation: L.saturation, bloom: L.bloom });
+    shell.post.look.tint.set(L.tint); shell.post.look.shadow.set(L.shadow);
+    shell.post.cutBlur();
+    radarImg = map.radar(8);
+  }
 
   // ── Efeitos ──
   const fx = [];
+  function clearFx() { for (const f of fx) f.obj.removeFromParent(); fx.length = 0; for (const h of holes) h.removeFromParent(); holes.length = 0; for (const m of nadeMeshes.values()) m.removeFromParent(); nadeMeshes.clear(); }
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
   const puffTex = canvasTexture(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, false);
   function puff(p, color, size, life, rise = 0.6, op = 0.7) {
@@ -60,7 +68,7 @@ export function start(root, exit) {
   function tracer(a, b) {
     const l = a.distanceTo(b);
     if (l < 3) return;
-    const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.7, toneMapped: false }));
+    const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.6, 1.8), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
     const len = Math.min(5, l * 0.5), dir = b.clone().sub(a).normalize();
     m.scale.z = len; m.lookAt(dir);
     addFx(m, 0.09, (k) => m.position.copy(a).addScaledVector(dir, len / 2 + (l - len) * (1 - k)));
@@ -73,6 +81,18 @@ export function start(root, exit) {
     m.lookAt(p.clone().add(v));
   }
   const nadeMeshes = new Map(), nadeGeo = new THREE.SphereGeometry(0.06, 12, 8), nadeMat = { granada: new THREE.MeshStandardMaterial({ color: 0x55663c }), fumaca: new THREE.MeshStandardMaterial({ color: 0x9aa7ad }) };
+
+  // Cápsula ejetada: gira, cai e quica
+  const caseGeo = new THREE.CylinderGeometry(0.0045, 0.005, 0.026, 8), caseMat = brass();
+  function shell1(id) {
+    const e = GUN_INFO[id].eject, m = new THREE.Mesh(caseGeo, caseMat), v = new THREE.Vector3(1.5 + Math.random() * 0.7, 1.4 + Math.random() * 0.6, 0.25 + Math.random() * 0.3).applyQuaternion(camera.quaternion).add(viewed().vel);
+    m.position.set(0.12, -0.09, -0.36 + e[2]).applyQuaternion(camera.quaternion).add(camera.position);
+    let hits = 0;
+    addFx(m, 1.4, (k, dt) => {
+      v.y -= 9.8 * dt; m.position.addScaledVector(v, dt); m.rotation.x += 21 * dt * (hits ? 0.3 : 1); m.rotation.z += 13 * dt * (hits ? 0.3 : 1);
+      if (m.position.y < 0.006 && v.y < 0) { m.position.y = 0.006; v.y *= -0.35; v.x *= 0.5; v.z *= 0.5; if (!hits++) audio.tone({ freq: 4200 + Math.random() * 900, to: 3600, dur: 0.05, gain: 0.03, type: 'triangle' }); }
+    });
+  }
 
   // ── Som no espaço ──
   const tmp = new THREE.Vector3();
@@ -110,7 +130,7 @@ export function start(root, exit) {
     <div class="u-buy" hidden></div><div class="u-score" hidden></div><div class="u-menu"></div>`;
   const $ = (s) => hud.querySelector(s);
   const ui = Object.fromEntries(['hud', 'hurt', 'dirs', 'scope', 'cross', 'hit', 'clock', 'feed', 'msg', 'use', 'hint', 'money', 'gun', 'slots', 'buy', 'score', 'menu'].map((k) => [k, $('.u-' + k)]));
-  const radar = $('.u-radar').getContext('2d'), radarImg = map.radar(8);
+  const radar = $('.u-radar').getContext('2d');
   const text = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
   const crossBars = [...ui.cross.children];
 
@@ -119,7 +139,7 @@ export function start(root, exit) {
     if (!game) return null;
     if (game.player.alive) return game.player;
     const l = game.fighters.filter((f) => f.alive && f.team === 'mare');
-    return l.length ? l[spect % l.length] : game.player;
+    return l.length && !game.ffa ? l[spect % l.length] : game.player;
   };
 
   function emit(type, ...a) {
@@ -127,14 +147,15 @@ export function start(root, exit) {
     if (type === 'shot') {
       const [f, end, normal] = a, w = f.weapon, own = f === viewed();
       gunSound(f);
-      if (own) { kickBack = Math.min(1.4, kickBack + (w.scope ? 1.3 : 0.55 + w.kick * 14)); flashT = w.melee ? 0 : 0.045; flash.material.rotation = Math.random() * 6; flash.scale.setScalar(0.17 + Math.random() * 0.1); }
+      if (own) { vm.fire(w, f.heavy); if (!w.melee) shell1(f.gun.id); }
       if (!w.melee) {
         const from = f.eye(new THREE.Vector3());
         tmp.set(Math.cos(f.yaw) * 0.12 - Math.sin(f.yaw) * 0.7, -0.14, -Math.sin(f.yaw) * 0.12 - Math.cos(f.yaw) * 0.7);
         from.add(tmp);
+        if (own || camera.position.distanceTo(from) < 25) { muzzle.position.copy(from); muzzle.intensity = 26; }
         tracer(from, end);
-        if (!own) { const s = new THREE.Sprite(flashMat); s.position.copy(from); s.scale.setScalar(0.5); addFx(s, 0.05, () => {}); }
-        if (normal) { hole(end, normal); puff(end, 0xd9c7a8, 0.35, 0.4); if (Math.random() < 0.3) audio.burst({ freq: 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
+        if (!own) { const s = new THREE.Sprite(vm.flashMat); s.position.copy(from); s.scale.setScalar(0.5); addFx(s, 0.05, () => {}); }
+        if (normal) { hole(end, normal); puff(end, 0xd9c7a8, 0.35, 0.4); puff(end, 0xb8a88c, 0.7, 0.9, 0.25, 0.3); if (Math.random() < 0.3) audio.burst({ freq: 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
       }
     }
     if (type === 'hurt') {
@@ -154,10 +175,10 @@ export function start(root, exit) {
       ui.feed.append(li);
       setTimeout(() => li.remove(), 5500);
       if (by === p && t !== p) audio.tone({ freq: 620, to: 1240, dur: 0.16, gain: 0.18 });
-      if (t === p) { say('Você caiu', 'Clique para trocar de companheiro'); toggleBuy(false); }
+      if (t === p) { say(by === p ? 'Você caiu' : `${by.name} derrubou você`, game.ffa ? '' : 'Clique para trocar de companheiro'); if (!game.ffa) toggleBuy(false); }
     }
     if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.15, 1500], [0.6, 1100], [0.88, 2100]]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
-    if (type === 'equip') { drop = 1; audio.burst({ freq: 1700, type: 'bandpass', q: 2, gain: 0.25, dur: 0.05 }); }
+    if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.24, 1300], [0.37, 2300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
     if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
     if (type === 'bounce') audio.tone({ freq: 1300, to: 800, dur: 0.05, gain: 0.25 * at(a[0].pos, 25).gain, type: 'triangle' });
@@ -177,12 +198,14 @@ export function start(root, exit) {
     }
     if (type === 'round') {
       for (const h of holes) scene.remove(h);
-      holes.length = 0; spect = 0; drop = 1;
+      holes.length = 0; spect = 0; vm.equip();
       for (const f of [...fx]) if (f.max > 10) f.life = 0;
+      if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. B troca de arma`); return; }
       const atk = game.attack === 'mare';
       say(`Rodada ${game.round}`, atk ? 'Ataque: invada o terminal A ou B' : 'Defesa: proteja os terminais');
       if (mode === 'play') toggleBuy(true);
     }
+    if (type === 'spawn' && a[0] === p) { vm.equip(); ui.msg.classList.remove('show'); shell.post.cutBlur(); }
     if (type === 'live') { toggleBuy(false); audio.tone({ freq: 520, to: 780, dur: 0.25, gain: 0.2, type: 'triangle' }); }
     if (type === 'use') audio.tone({ freq: 880, to: 1200, dur: 0.12, gain: 0.25 * at(a[0].pos, 30).gain, type: 'square' });
     if (type === 'hacked') { say(`Terminal ${a[0]} invadido`, game.attack === 'mare' ? `Segure por ${RULES.hackTime} segundos` : 'Chegue lá e segure E para desligar', 3); beep = 0; for (const f of [660, 660, 990]) audio.tone({ freq: f, dur: 0.2, gain: 0.2, type: 'square', delay: f === 990 ? 0.4 : 0 }); }
@@ -197,25 +220,43 @@ export function start(root, exit) {
     ui.menu.hidden = false;
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); handlers[el.dataset.a](el.dataset.v); });
     for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['sens', (v) => { sens = v; store.set('rodada.sens', v); }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
+    bindDisplay(ui.menu, on);
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
-  const settings = () => `<label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>`;
-  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>Ctrl</dt><dd>agachar</dd><dt>Espaço</dt><dd>pular</dd><dt>R</dt><dd>recarregar</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const settings = () => `<label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}`;
+  const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta ou o golpe forte da faca</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C ou Ctrl</dt><dd>agachar</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   function showMenu() {
     mode = 'menu';
     ui.hud.hidden = true;
     toggleBuy(false);
-    menu(`<div class="u-card"><h1>Última Rodada</h1><p>Quatro contra quatro no porto. O ataque invade um terminal, a defesa impede. Quem fizer ${RULES.toWin} rodadas vence.</p>
-      <div class="u-levels">${Object.entries(LEVELS).map(([k, l]) => `<button data-a="lvl" data-v="${k}" aria-pressed="${k === level}">${l.name}</button>`).join('')}</div>
-      <button class="primary" data-a="go">Começar partida</button>${settings()}${keys}<button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
-      lvl: (k) => { level = k; store.set('rodada.nivel', k); showMenu(); }, go: newGame, exit,
+    const pick = (list, cur, a) => Object.entries(list).map(([k, l]) => `<button data-a="${a}" data-v="${k}" aria-pressed="${k === cur}">${l.name}</button>`).join('');
+    menu(`<div class="u-card"><h1>Última Rodada</h1>
+      <h3>Modo</h3><div class="u-levels two">${pick(MODES, kind, 'kind')}</div><p>${MODES[kind].note}</p>
+      <h3>Mapa</h3><div class="u-levels">${pick(MAPS, mapId, 'map')}</div><p>${MAPS[mapId].note}</p>
+      <h3>Bots</h3><div class="u-levels">${pick(LEVELS, level, 'lvl')}</div>
+      <button class="primary" data-a="go">Começar partida</button><button data-a="inv">Inventário: skins, facas e luvas</button><details><summary>Controles</summary>${keys}</details><details><summary>Ajustes</summary>${settings()}</details><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
+      lvl: (k) => { level = k; store.set('rodada.nivel', k); showMenu(); }, kind: (k) => { kind = k; store.set('rodada.modo', k); showMenu(); },
+      map: (k) => { mapId = k; store.set('rodada.mapa', k); showMenu(); drop(); setMap(k); }, go: newGame, exit, inv: openInv,
     });
   }
+  let shop = null;
+  function openInv() {
+    mode = 'inv';
+    shop ??= new Inventario(renderer);
+    shop.open(ui.menu, on, () => { vm.prepare(); showMenu(); });
+    shell.post.cutBlur();
+  }
+  function drop() { for (const b of bodies.values()) b.dispose(); bodies.clear(); game = null; }
   function newGame() {
-    if (game) for (const f of game.fighters) scene.remove(f.body.root);
-    game = null;
+    drop();
+    clearFx();
+    setMap(mapId);
     mode = 'play';
-    game = new Game(scene, map, emit, level);
+    game = new Game(map, emit, level, kind);
+    for (const f of game.fighters) {
+      if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? any(SKINS) : 'original', knife: id === 'faca' ? knife : undefined }); }
+      bodies.set(f, new Corpo(f.team, scene, f.skins));
+    }
     game.begin();
     resume();
   }
@@ -230,19 +271,26 @@ export function start(root, exit) {
     if (mode !== 'play') return;
     mode = 'pause';
     input.unlock();
-    menu(`<div class="u-card"><h2>Pausado</h2><button class="primary" data-a="go">Continuar</button>${settings()}${keys}<button data-a="quit">Sair da partida</button><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, { go: resume, quit: showMenu, exit });
+    menu(`<div class="u-card"><h2>Pausado</h2><button class="primary" data-a="go">Continuar</button>${settings()}<details><summary>Controles</summary>${keys}</details><button data-a="quit">Sair da partida</button><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, { go: resume, quit: showMenu, exit });
   }
   function showOver() {
     mode = 'over';
     input.unlock();
+    if (game.ffa) {
+      const pos = game.top().indexOf(game.player) + 1, best = Math.max(store.get('rodada.melhor', 0), game.player.kills);
+      store.set('rodada.melhor', best);
+      menu(`<div class="u-card"><h2>${pos === 1 ? 'Vitória' : pos + 'º lugar'}</h2><p>${game.player.kills} abates. Seu melhor: ${best}.</p>${table()}<button class="primary" data-a="go">Jogar de novo</button><button data-a="quit">Menu</button></div>`, { go: newGame, quit: showMenu });
+      return;
+    }
     const { mare, brasa } = game.score;
+    if (mare > brasa) store.set('rodada.vitorias', store.get('rodada.vitorias', 0) + 1);
     menu(`<div class="u-card"><h2>${mare > brasa ? 'Vitória' : mare < brasa ? 'Derrota' : 'Empate'}</h2><p class="u-final"><b class="mare">${mare}</b> a <b class="brasa">${brasa}</b></p>${table()}<button class="primary" data-a="go">Jogar de novo</button><button data-a="quit">Menu</button></div>`, { go: newGame, quit: showMenu });
   }
   input.onLockChange = (l) => { if (!l && mode === 'play' && !buyOpen) showPause(); };
   on(renderer.domElement, 'mousedown', () => { if (mode === 'play' && !buyOpen && !input.locked) input.lock(); });
 
   function toggleBuy(open) {
-    if (open && (!game || game.phase !== 'buy' || !game.player.alive)) return;
+    if (open && (!game || (!game.ffa && (game.phase !== 'buy' || !game.player.alive)))) return;
     const was = buyOpen;
     buyOpen = open;
     ui.buy.hidden = !open;
@@ -251,28 +299,29 @@ export function start(root, exit) {
   function drawBuy() {
     const p = game.player, item = (id) => {
       const w = WEAPONS[id] || GEAR[id], own = WEAPONS[id] ? p.guns[w.slot]?.id === id : id === 'colete' ? p.armor >= 100 : id === 'capacete' ? p.helmet && p.armor >= 100 : p[id];
-      return `<button data-id="${id}" ${own || p.money < w.price ? 'disabled' : ''}><b>${w.name}</b><span>${own ? 'Você já tem' : '$ ' + w.price}</span></button>`;
+      return `<button data-id="${id}" ${own || (!game.ffa && p.money < w.price) ? 'disabled' : ''}><b>${w.name}</b><span>${own ? 'Você já tem' : game.ffa ? 'Livre' : '$ ' + w.price}</span></button>`;
     };
-    ui.buy.innerHTML = `<div class="u-buyhead"><h2>Comprar</h2><b>$ ${p.money}</b><button class="close">Fechar (B)</button></div>
-      <div class="u-shop"><section><h3>Pistolas</h3>${['trovao'].map(item).join('')}<h3>Leve</h3>${item('brisa')}</section><section><h3>Rifles</h3>${['marreta', 'falcao', 'arpao'].map(item).join('')}</section><section><h3>Equipamento</h3>${['colete', 'capacete', 'granada', 'fumaca'].map(item).join('')}</section></div>`;
-    for (const b of ui.buy.querySelectorAll('[data-id]')) on(b, 'click', () => { if (game.buy(b.dataset.id)) { audio.tone({ freq: 700, to: 1050, dur: 0.1, gain: 0.2 }); drawBuy(); } });
+    ui.buy.innerHTML = `<div class="u-buyhead"><h2>${game.ffa ? 'Armas' : 'Comprar'}</h2><b>${game.ffa ? '' : '$ ' + p.money}</b><button class="close">Fechar (B)</button></div>
+      <div class="u-shop"><section><h3>Pistolas</h3>${(game.ffa ? ['vento', 'trovao'] : ['trovao']).map(item).join('')}<h3>Leve</h3>${item('brisa')}</section><section><h3>Rifles</h3>${['marreta', 'falcao', 'arpao'].map(item).join('')}</section>${game.ffa ? '' : `<section><h3>Equipamento</h3>${['colete', 'capacete', 'granada', 'fumaca'].map(item).join('')}</section>`}</div>`;
+    for (const b of ui.buy.querySelectorAll('[data-id]')) on(b, 'click', () => { if (game.buy(b.dataset.id)) { audio.tone({ freq: 700, to: 1050, dur: 0.1, gain: 0.2 }); game.ffa ? toggleBuy(false) : drawBuy(); } });
     on(ui.buy.querySelector('.close'), 'click', () => toggleBuy(false));
   }
   function table() {
+    if (game.ffa) return `<table><thead><tr><th></th><th>Abates</th><th>Mortes</th></tr></thead><tbody>${game.top().map((f, i) => `<tr class="${f.isPlayer ? 'me' : ''}"><td>${i + 1}. ${f.name}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('')}</tbody></table>`;
     const rows = (t) => game.fighters.filter((f) => f.team === t).sort((a, b) => b.kills - a.kills).map((f) => `<tr class="${f.isPlayer ? 'me' : ''} ${f.alive ? '' : 'dead'}"><td>${f.name}</td><td>${f.kills}</td><td>${f.deaths}</td><td>${t === 'mare' ? '$ ' + f.money : ''}</td></tr>`).join('');
     return `<table><thead><tr><th></th><th>Abates</th><th>Mortes</th><th>Dinheiro</th></tr></thead>${['mare', 'brasa'].map((t) => `<tbody class="${t}"><tr><th colspan="4">${TEAM[t]}</th></tr>${rows(t)}</tbody>`).join('')}</table>`;
   }
 
   function drawRadar(v) {
-    const S = 320, x = radar, k = 8 / CELL, spot = (f) => game.brains.some((b) => b.f.team === 'mare' && b.f.alive && b.target === f && b.lost < 0.5);
+    const S = 320, x = radar, k = 8 / CELL, spot = (f) => !game.ffa && game.brains.some((b) => b.f.team === 'mare' && b.f.alive && b.target === f && b.lost < 0.5);
     x.clearRect(0, 0, S, S);
     x.save(); x.beginPath(); x.roundRect(0, 0, S, S, 22); x.clip();
     x.fillStyle = 'rgba(29,26,34,.72)'; x.fillRect(0, 0, S, S);
-    x.translate(S / 2, S / 2); x.rotate(v.yaw); x.scale(1.5, 1.5); x.translate(-(v.pos.x + W2) * k, -(v.pos.z + D2) * k);
-    x.drawImage(radarImg, 0, 0, COLS * 8, ROWS * 8);
+    x.translate(S / 2, S / 2); x.rotate(v.yaw); x.scale(1.5, 1.5); x.translate(-(v.pos.x + map.w2) * k, -(v.pos.z + map.d2) * k);
+    x.drawImage(radarImg, 0, 0, map.cols * 8, map.rows * 8);
     for (const f of game.fighters) {
-      if (!f.alive || (f.team !== 'mare' && !spot(f) && f.sinceShot > 0.6)) continue;
-      x.save(); x.translate((f.pos.x + W2) * k, (f.pos.z + D2) * k); x.rotate(-f.yaw);
+      if (!f.alive || (f !== v && (game.ffa || f.team !== 'mare') && !spot(f) && f.sinceShot > 0.6)) continue;
+      x.save(); x.translate((f.pos.x + map.w2) * k, (f.pos.z + map.d2) * k); x.rotate(-f.yaw);
       x.fillStyle = f === v ? '#fff' : TEAM_COLOR[f.team]; x.strokeStyle = '#1d1a22'; x.lineWidth = 1.5;
       x.beginPath(); x.moveTo(0, -9); x.lineTo(5.5, 5); x.lineTo(-5.5, 5); x.closePath(); x.fill(); x.stroke(); x.restore();
     }
@@ -283,10 +332,10 @@ export function start(root, exit) {
     const p = game.player, w = p.weapon;
     const s = 0.0022 * sens * (p.scoped ? 0.32 : 1);
     p.yaw -= input.dx * s; p.pitch = clamp(p.pitch - input.dy * s, -1.53, 1.53);
-    swayX = damp(swayX, clamp(-input.dx * 0.0011, -0.04, 0.04), 12, dt); swayY = damp(swayY, clamp(input.dy * 0.0011, -0.04, 0.04), 12, dt);
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
+    if (input.pressed('Space') && !buyOpen) p.askJump();
     if (buyOpen) return;
     const swap = (n) => { game.equip(p, n); };
     if (input.pressed('Digit1')) swap(1);
@@ -295,7 +344,9 @@ export function start(root, exit) {
     if (input.pressed('KeyQ') && p.last) swap(p.last);
     if (input.wheel) { const l = [1, 2, 3].filter((n) => p.guns[n]), i = l.indexOf(p.slot); swap(l[(i + Math.sign(input.wheel) + l.length) % l.length]); }
     if (input.pressed('Digit4', 'KeyG')) game.throwNade(p, 'granada');
-    if (input.pressed('Digit5', 'KeyF')) game.throwNade(p, 'fumaca');
+    if (input.pressed('Digit5')) game.throwNade(p, 'fumaca');
+    if (input.pressed('KeyF') && !p.reloading && !p.scoped) { vm.inspect(); audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 }); }
+    if (w.melee && input.buttons.has(2) && p.use <= 0) game.fire(p, true);
     if (input.pressed('KeyR')) game.reload(p);
     if (input.pressed('Mouse2') && w.scope && !p.reloading) { p.scoped = !p.scoped; audio.burst({ freq: 2500, type: 'bandpass', gain: 0.15, dur: 0.04 }); }
     if (p.use <= 0 && (w.auto || w.melee ? input.buttons.has(0) : input.pressed('Mouse0'))) game.fire(p);
@@ -304,7 +355,8 @@ export function start(root, exit) {
     const p = game.player;
     if (!p.alive) return;
     const f = input.down('KeyW') - input.down('KeyS'), r = input.down('KeyD') - input.down('KeyA'), s = Math.sin(p.yaw), c = Math.cos(p.yaw), frozen = game.phase === 'buy' || buyOpen;
-    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight'), duck: input.down('ControlLeft', 'KeyZ'), jump: !frozen && input.pressed('Space') && !p.jumped });
+    if (input.down('Space') && !buyOpen && p.ground) p.askJump();
+    p.move(dt, frozen ? 0 : -s * f + c * r, frozen ? 0 : -c * f - s * r, { walk: input.down('ShiftLeft', 'ShiftRight'), duck: input.down('ControlLeft', 'KeyC') });
   }
 
   function updateView(dt, t) {
@@ -312,22 +364,22 @@ export function start(root, exit) {
     eyeY = damp(eyeY, 1.64 - v.crouch * 0.5, 30, dt);
     if (v.ground) bob += sp * dt * 1.75;
     const amt = clamp(sp / 5.4, 0, 1) * (v.ground ? 1 : 0.2);
-    camera.position.set(v.pos.x, v.pos.y + (v.alive ? eyeY + Math.abs(Math.sin(bob)) * 0.022 * amt : Math.max(0.35, eyeY - v.fall * 1.3)), v.pos.z);
-    camera.rotation.set(v.pitch + v.punch.y * 0.55, v.yaw + v.punch.x * 0.55, v.alive ? 0 : v.fall * 0.5);
+    if (v.hopped) { v.hopped = false; if (v === viewed()) vm.jump(); audio.burst({ freq: 520, gain: 0.2 * (own ? 1 : at(v.pos, 20).gain), dur: 0.08 }); }
+    if (v.landed) { vm.land(v.landed); dipY = Math.min(0.13, v.landed * 0.017); }
+    dipY = damp(dipY, 0, 9, dt);
+    camera.position.set(v.pos.x, v.pos.y + (v.alive ? eyeY - dipY + Math.sin(bob * 2) * 0.012 * amt : Math.max(0.28, eyeY - v.fall * 1.4)), v.pos.z);
+    camera.rotation.set(v.pitch + v.punch.y * 0.55 - dipY * 0.22, v.yaw + v.punch.x * 0.55 + Math.cos(bob) * 0.0012 * amt, v.alive ? -(v.vel.x * Math.cos(v.yaw) - v.vel.z * Math.sin(v.yaw)) * 0.0022 : v.fall * 0.5);
     const fov = v.scoped && own ? 20 : 74;
+    if (Math.abs(camera.fov - fov) > 6) shell.post.cutBlur();
     camera.fov = damp(camera.fov, fov, 24, dt);
     camera.updateProjectionMatrix();
-    for (const f of game.fighters) { f.animate(dt, t); f.body.root.visible = !(f === v && v.alive) && (f !== game.player || !f.alive ? f !== v || !v.alive : true); }
+    for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
+    muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
 
-    // Posição da arma: balanço, recuo, troca e recarga
-    setViewmodel(v.gun.id);
-    kickBack = damp(kickBack, 0, 13, dt); drop = damp(drop, 0, 9, dt);
-    const w = v.weapon, rk = v.reloading ? Math.sin(Math.PI * clamp(1 - v.reloading / w.reload, 0, 1)) : 0, melee = w.melee ? kickBack : 0;
-    vm.position.set(0.15 + Math.cos(bob) * 0.009 * amt + swayX * 0.5 - melee * 0.1, -0.17 - Math.abs(Math.sin(bob)) * 0.009 * amt - drop * 0.25 - rk * 0.1 + swayY * 0.4 - (v.ground ? 0 : 0.015), -0.47 + (w.melee ? -kickBack * 0.13 : kickBack * 0.045));
-    vm.rotation.set((w.melee ? -0.3 * melee : kickBack * 0.045) - rk * 0.35 - drop * 0.6 + swayY, 0.035 + swayX + melee * 0.5, rk * 0.55 + swayX * 1.4 + (w.melee ? 0.3 : 0));
-    flashT -= dt;
-    flash.visible = flashT > 0;
-    vm.visible = v.alive && !(v.scoped && own);
+    if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
+    if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.ray(camera.position, vm.sunDir, 60).dist >= 60 ? 1 : 0; }
+    vm.update(dt, v, own ? input.dx : 0, own ? input.dy : 0, camera, sunlit);
+    vm.root.visible = v.alive && !(v.scoped && own);
     ui.scope.hidden = !(v.scoped && own);
 
     // Passos: só faz barulho quem corre
@@ -340,12 +392,13 @@ export function start(root, exit) {
 
   function updateHud(dt) {
     const v = viewed(), p = game.player, w = v.weapon, g = v.gun;
-    for (const t of ['mare', 'brasa']) { text($(`.u-top .${t} b`), game.score[t]); text($(`.u-top .${t} span`), game.fighters.filter((f) => f.team === t && f.alive).length + ' vivos'); }
+    if (game.ffa) { const l = game.top(), me = l.indexOf(p) + 1, r = l[0] === p ? l[1] : l[0]; text($('.u-top .mare b'), p.kills); text($('.u-top .mare span'), me + 'º lugar'); text($('.u-top .brasa b'), r.kills); text($('.u-top .brasa span'), r.name); }
+    else for (const t of ['mare', 'brasa']) { text($(`.u-top .${t} b`), game.score[t]); text($(`.u-top .${t} span`), game.fighters.filter((f) => f.team === t && f.alive).length + ' vivos'); }
     const s = Math.max(0, Math.ceil(game.time));
     text(ui.clock, game.phase === 'end' ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     ui.clock.classList.toggle('hot', !!game.hack);
     text($('.u-hp b'), Math.ceil(v.hp)); text($('.u-ar b'), Math.ceil(v.armor));
-    text(ui.money, '$ ' + p.money);
+    text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : '$ ' + p.money);
     text($('.u-ammo b'), w.melee ? '' : g.ammo); text($('.u-ammo span'), w.melee ? '' : '/ ' + g.reserve);
     text(ui.gun, v === p ? w.name : `${v.name}: ${w.name}`);
     text(ui.slots, [p.granada && '4 Granada', p.fumaca && '5 Fumaça'].filter(Boolean).join('  '));
@@ -360,13 +413,14 @@ export function start(root, exit) {
     const need = game.hack ? RULES.stopHold : RULES.hackHold;
     ui.use.hidden = !(v.use > 0);
     if (v.use > 0) { text(ui.use.firstChild, game.hack ? 'Desligando' : 'Invadindo'); ui.use.querySelector('em').style.width = (v.use / need) * 100 + '%'; }
-    const near = p.alive && game.phase === 'live' && !p.use && ['A', 'B'].some((k) => Math.hypot(map.sites[k].x - p.pos.x, map.sites[k].z - p.pos.z) < RULES.reach && (p.team === game.attack ? !game.hack : game.hack?.site === k));
+    const near = !game.ffa && p.alive && game.phase === 'live' && !p.use && ['A', 'B'].some((k) => Math.hypot(map.sites[k].x - p.pos.x, map.sites[k].z - p.pos.z) < RULES.reach && (p.team === game.attack ? !game.hack : game.hack?.site === k));
     text(ui.hint, near ? `Segure E para ${game.hack ? 'desligar' : 'invadir'}` : game.phase === 'buy' && !buyOpen && p.alive ? 'B abre a loja' : !input.locked && !buyOpen ? 'Clique para prender o mouse' : '');
     drawRadar(v);
     const show = input.down('Tab');
     if (show !== scoreHold) { scoreHold = show; ui.score.hidden = !show; if (show) ui.score.innerHTML = table(); }
   }
 
+  setMap(mapId);
   showMenu();
   shell.run((dt, t) => {
     if (mode === 'play') {
@@ -377,33 +431,32 @@ export function start(root, exit) {
     if (game && mode === 'play') {
       acc += dt;
       while (acc >= STEP && mode === 'play') { movePlayer(STEP); game.step(STEP, input.down('KeyE')); acc -= STEP; }
-      game.player.jumped = false;
       if (game.hack && game.phase === 'live' && (beep -= dt) <= 0) { beep = clamp(game.time / 26, 0.12, 1); const s = at(map.sites[game.hack.site], 60); audio.tone({ freq: 1500, dur: 0.06, gain: 0.35 * s.gain, pan: s.pan, type: 'square' }); }
     }
-    for (const k of ['A', 'B']) { const h = game?.hack?.site === k, m = map.terminals[k]; m.emissive.set(h ? 0xff3b1f : 0x4be08a); m.emissiveIntensity = h ? 1 + Math.sin(t * 12) : 1.2; }
+    for (const k of ['A', 'B']) { const h = game?.hack?.site === k; map.terminals[k].forEach((m, i) => { m.emissive.set(h ? 0xff3b1f : 0x4be08a); m.emissiveIntensity = (i ? 5 : 1.6) * (h ? 1 + 0.7 * Math.sin(t * 12) : 1); }); }
     if (game && mode !== 'menu') {
       if (mode === 'play') { updateView(dt, t); updateHud(dt); }
     } else {
       const a = t * 0.07;
-      camera.position.set(Math.sin(a) * 40, 40, Math.cos(a) * 36);
-      camera.rotation.set(0, 0, 0); camera.lookAt(-Math.cos(a) * 12, 0, Math.sin(a) * 12);
+      const D = map.theme.night ? 0.62 : 1; camera.position.set(Math.sin(a) * 36 * D, 21 * D + 6, Math.cos(a) * 32 * D);
+      camera.rotation.set(0, 0, 0); camera.lookAt(-Math.cos(a) * 10, 0, Math.sin(a) * 10);
       if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
     }
     const fdt = mode === 'pause' ? 0 : dt;
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= fdt;
-      if (f.life <= 0) { scene.remove(f.obj); if (f.obj.material !== flashMat) f.obj.material.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
+      if (f.life <= 0) { scene.remove(f.obj); if (f.obj.material !== vm.flashMat && f.obj.material !== caseMat) f.obj.material.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
     }
     if (game) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
-    renderer.autoClear = true;
-    renderer.render(scene, camera);
-    if (game && mode !== 'menu' && vm.visible) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+    if (mode === 'inv') { shop.update(dt, innerWidth, innerHeight); shell.post.cutBlur(); shell.post.render(shop.scene, shop.cam, dt, t); return; }
+    const arms = game && mode !== 'menu' && vm.root.visible;
+    shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { map, scene, camera, shell, newGame, Game, toggleBuy, get game() { return game; }, get mode() { return mode; } };
-  return () => shell.dispose();
+  if (import.meta.env.DEV) window.__game = { camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
+  return () => { drop(); map.dispose(); shop?.dispose(); shell.dispose(); };
 }

@@ -32,6 +32,12 @@ export class Brain {
   // Escolhe para onde ir conforme o lado e a situação da rodada
   plan() {
     const { f, game } = this, m = game.map, hack = game.hack;
+    if (game.ffa) { // circula pelo mapa, de vez em quando atrás do inimigo mais próximo
+      if (this.path.length) return;
+      const e = Math.random() < 0.45 && game.fighters.filter((o) => o.alive && o !== f).sort((a, b) => a.pos.distanceToSquared(f.pos) - b.pos.distanceToSquared(f.pos))[0];
+      this.go(e ? m.around(e.pos, 7) : m.anywhere());
+      return;
+    }
     const far = (p, r) => Math.hypot(p.x - f.pos.x, p.z - f.pos.z) > r;
     if (f.team === game.attack) {
       if (hack) { // protege o terminal invadido
@@ -53,7 +59,7 @@ export class Brain {
     if (!this.path.length && (this.wait -= 0.15) <= 0) {
       this.phase = 'hold';
       this.wait = 4 + Math.random() * 7;
-      this.go(m.around(this.site === 'M' ? tmp.set(-4, 0, -5) : m.sites[this.site], 7).clone());
+      this.go(m.around(this.site === 'M' ? m.center : m.sites[this.site], 7).clone());
     }
   }
 
@@ -64,7 +70,7 @@ export class Brain {
       this.think = 0.13 + Math.random() * 0.06;
       let best = null, bd = 1e9;
       for (const o of game.fighters) {
-        if (!o.alive || o.team === f.team) continue;
+        if (!o.alive || !game.enemy(f, o) || o.safe > 0) continue;
         o.eye(aim);
         const d = eye.distanceTo(aim), ang = Math.abs(wrapAngle(Math.atan2(-(aim.x - eye.x), -(aim.z - eye.z)) - f.yaw));
         if ((ang < 1.05 || o === this.target || d < 2.5) && d < bd && !game.smoked(eye, aim) && (m.clear(eye, aim) || m.clear(eye, tmp.set(o.pos.x, o.pos.y + 0.95, o.pos.z)))) { best = o; bd = d; }
@@ -74,7 +80,7 @@ export class Brain {
         this.target = best;
         this.lost = 0;
         this.last = best.pos.clone();
-        for (const o of game.brains) if (o.f.team === f.team && o !== this && !o.target && Math.random() < 0.25) o.alert = this.last.clone();
+        if (!game.ffa) for (const o of game.brains) if (o.f.team === f.team && o !== this && !o.target && Math.random() < 0.25) o.alert = this.last.clone();
       } else if (this.target && this.lost > 1.2) { this.target = null; this.goal = null; this.path = []; }
       if (!this.target) this.plan();
     }
@@ -111,11 +117,11 @@ export class Brain {
     } else {
       f.scoped = false;
       if (f.gun.ammo !== undefined && f.gun.ammo < f.weapon.mag * 0.4) game.reload(f);
-      const site = game.hack?.site || m.inSite(f.pos), s = site && m.sites[site];
+      const site = !game.ffa && (game.hack?.site || m.inSite(f.pos)), s = site && m.sites[site];
       const close = s && Math.hypot(s.x - f.pos.x, s.z - f.pos.z) < 2.1;
       const attacker = f.team === game.attack;
       const other = game.fighters.some((o) => o !== f && o.alive && o.team === f.team && o.use > 0);
-      if (game.phase === 'live' && close && !other && attacker !== !!game.hack) {
+      if (!game.ffa && game.phase === 'live' && close && !other && attacker !== !!game.hack) {
         this.using = true; duck = true;
         this.turn(Math.atan2(-(s.x - f.pos.x), -(s.z - f.pos.z)), -0.3, 6, dt);
       } else if (this.path.length) {
@@ -124,7 +130,7 @@ export class Brain {
         wx = dx; wz = dz;
         const a = this.path[Math.min(4, this.path.length - 1)] || p;
         this.turn(Math.atan2(-(a.x - f.pos.x), -(a.z - f.pos.z)), 0, 5, dt);
-        walk = attacker && this.path.length < 7;
+        walk = attacker && !game.ffa && this.path.length < 7;
         this.stuck = Math.hypot(f.vel.x, f.vel.z) < 0.4 ? this.stuck + dt : 0;
         if (this.stuck > 0.9) { this.stuck = 0; if (this.goal) this.go(this.goal); if (this.path.length > 1 && Math.random() < 0.5) this.path = [m.around(f.pos, 2), ...this.path]; }
       } else {

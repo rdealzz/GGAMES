@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, wrapAngle } from '../../shared/util.js';
+import { FORMAS } from './formas.js';
 
 const G = 21; // gravidade um pouco mais forte que a real: pulos ficam mais gostosos
 const SURFACES = {
@@ -19,6 +20,9 @@ export class CarBody {
     this.speed = this.slip = this.spin = this.roll = this.pitch = 0;
     this.onGround = true;
     this.normal = new THREE.Vector3(0, 1, 0);
+    this.stats = { freio: 1, drift: 0, ...spec.stats };
+    this.base = FORMAS[spec.id].wb;
+    this.heave = this.heaveV = 0; // molas da suspensão
     this.boost = 1; // ajuste dos rivais
     this.impact = 0;
   }
@@ -33,7 +37,7 @@ export class CarBody {
   }
 
   step(dt, ctl) {
-    const { stats } = this.spec, w = this.world, p = this.pos, v = this.vel;
+    const { stats } = this, w = this.world, p = this.pos, v = this.vel;
     const sf = (this.surface = w.surface(p.x, p.z)), S = SURFACES[sf];
     const off = stats.offroad;
     const grip = sf === 'road' ? 1 : S.grip + (1 - S.grip) * off * 0.6;
@@ -43,13 +47,14 @@ export class CarBody {
     const abs = Math.abs(vf);
 
     // Volante mais lento e mais curto em alta velocidade
+    this.braking = ctl.brake > 0 && vf > 0.5;
     const target = ctl.steer * (0.56 / (1 + abs * 0.028));
     this.steer = damp(this.steer, target, ctl.steer ? 7 : 11, dt);
 
     if (this.onGround) {
       if (ctl.throttle > 0) vf += ctl.throttle * stats.accel * this.boost * grip * Math.max(0, 1 - Math.max(vf, 0) / top) * dt * (vf < 0 ? 1.8 : 1);
       if (ctl.brake > 0) {
-        if (vf > 0.6) vf = Math.max(0, vf - ctl.brake * 27 * grip * dt);
+        if (vf > 0.6) vf = Math.max(0, vf - ctl.brake * 27 * stats.freio * grip * dt);
         else vf = Math.max(-11, vf - ctl.brake * 9 * dt);
       }
       if (ctl.hand) vf -= Math.sign(vf) * Math.min(abs, 7 * dt);
@@ -60,7 +65,7 @@ export class CarBody {
       vf += (this.normal.x * sin + this.normal.z * cos) * G * 0.45 * dt;
 
       const maxYaw = (stats.grip * grip * 17) / Math.max(abs, 4);
-      const wanted = (vf / this.spec.wheelbase) * Math.tan(this.steer);
+      const wanted = (vf / this.base) * Math.tan(this.steer);
       let yaw = clamp(wanted, -maxYaw, maxYaw);
       if (ctl.hand && abs > 6) yaw *= 1.55;
       this.heading = wrapAngle(this.heading + yaw * dt);
@@ -69,7 +74,7 @@ export class CarBody {
       const vx = sin * vf + cos * vl, vz = cos * vf - sin * vl;
       vf = vx * s2 + vz * c2;
       vl = vx * c2 - vz * s2;
-      const hold = (ctl.hand ? 1.5 : 7.5 * stats.grip) * grip * (Math.abs(vl) > 6 ? 0.55 : 1);
+      const hold = (ctl.hand ? 1.5 : 7.5 * stats.grip * (1 - 0.35 * stats.drift)) * grip * (Math.abs(vl) > 6 ? 0.55 : 1);
       const kept = vl * Math.exp(-hold * dt);
       vf += Math.sign(vf) * Math.abs(vl - kept) * 0.22; // sair do drift devolve velocidade
       vl = kept;
@@ -97,6 +102,7 @@ export class CarBody {
     p.y += v.y * dt;
     const was = this.onGround;
     if (p.y <= gy + (was && v.y < 1 ? 0.045 : 0)) {
+      if (!was) this.heaveV += v.y * 0.09;
       if (!was && v.y < -5) { this.landed = -v.y; this.pitch += 0.05; }
       v.y = was ? clamp((gy - this.lastGround) / dt, -14, 16) : 0;
       p.y = gy;
@@ -157,12 +163,20 @@ export class CarBody {
     const g = this.model.group;
     g.quaternion.copy(quat.setFromRotationMatrix(mat));
     g.position.copy(p);
-    g.position.y += 0.06;
+    g.position.y += 0.075;
+    this.model.blob.visible = this.onGround;
     // Inclinação da carroceria: visual, dá sensação de peso
     this.roll = damp(this.roll, clamp((this.yawRate || 0) * this.speed * 0.0042, -0.09, 0.09), 7, dt);
     this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0022, -0.05, 0.06), 6, dt);
+    // Mola: afunda ao cair e treme um pouco no terreno solto
+    const bump = this.onGround && this.surface !== 'road' ? Math.sin(p.x * 1.7 + p.z * 1.3) * Math.min(1, Math.abs(this.speed) / 20) * 0.6 : 0, h = Math.min(dt, 0.033);
+    this.heaveV += (-190 * this.heave - 13 * this.heaveV + bump * 8) * h;
+    this.heave = clamp(this.heave + this.heaveV * h, -0.07 - Math.min(0, this.model.altura) * 0.6, 0.07);
+    this.model.shell.position.y = this.model.altura + this.heave;
     this.model.shell.rotation.set(this.pitch, 0, this.roll);
-    this.spin += (this.speed / this.spec.wheel) * dt;
+    this.model.brake(this.braking ? 1 : 0);
+    this.model.blurWheels(this.speed);
+    this.spin += (this.speed / 0.345) * dt;
     for (const wh of this.model.wheels) {
       wh.spin.rotation.x = this.spin;
       if (wh.front) wh.pivot.rotation.y = this.steer * 1.2;

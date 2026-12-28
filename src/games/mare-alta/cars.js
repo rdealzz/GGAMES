@@ -1,35 +1,44 @@
 // ─────────────────────────────────────────────────────────────
-//  GARAGEM: para criar um carro novo, copie um bloco e mude os números.
-//  Medidas em metros. `body` é o contorno do carro visto de lado
-//  (x = traseira → frente, y = altura). `cabin` é o contorno dos vidros.
+//  GARAGEM: números de cada carro. A forma fica em formas.js e os detalhes em pintura.js.
+//  stats: top = velocidade máxima (m/s), accel = arrancada, grip = curva, offroad = areia (0 a 1)
+//  roda: n = raios, par = abertura de cada par, w = largura do raio, cor, aro, pinca = cor do freio
 // ─────────────────────────────────────────────────────────────
-export const COLORS = ['#e8432e', '#f6b21b', '#12a5a0', '#2456c9', '#f4f1ea', '#22252b', '#ff7fa8'];
-
 export const CARS = [
   {
-    id: 'maresia', name: 'Maresia GT', note: 'Rápido no asfalto, sofre na areia',
-    color: '#e8432e',
-    stats: { top: 66, accel: 17, grip: 1.45, offroad: 0.55 },
-    width: 1.86, wheelbase: 2.62, axleRear: -1.3, wheel: 0.34, wheelWidth: 0.27,
-    body: [[-2.15, 0.36], [-2.2, 0.62], [-2.12, 0.92], [-1.3, 0.98], [0.75, 0.9], [1.75, 0.76], [2.16, 0.6], [2.2, 0.36]],
-    cabin: [[-1.65, 0.94], [-0.75, 1.3], [0.05, 1.31], [1.0, 0.88]],
-    spoiler: 'lip',
+    id: 'ressaca', name: 'Ressaca', note: 'Cupê musculoso, forte em tudo',
+    color: '#e6e8ea', metal: 0.02, colors: ['#e6e8ea', '#4a0e1c', '#0c0d10', '#1f4fa3', '#e3a51c', '#5b6066'],
+    stats: { top: 74, accel: 18.5, grip: 1.5, offroad: 0.45 },
+    roda: { n: 5, par: 0.235, w: 0.0135, cor: '#0c0d0e', aro: '#1b1c1f', pinca: '#1d4fae', fundo: 0.3, junto: 0.1, extra: { n: 5, meio: 0.5, par: 0.13, junto: 0.75, w: 0.009 } },
   },
   {
-    id: 'siri', name: 'Siri', note: 'Bugue leve que voa na areia',
-    color: '#f6b21b',
-    stats: { top: 54, accel: 18, grip: 1.25, offroad: 0.95 },
-    width: 1.56, wheelbase: 2.3, axleRear: -1.12, wheel: 0.42, wheelWidth: 0.34,
-    body: [[-1.6, 0.5], [-1.62, 0.95], [-0.85, 1.0], [-0.72, 0.74], [0.42, 0.74], [0.6, 0.98], [1.45, 0.84], [1.66, 0.6], [1.6, 0.46]],
-    cage: true,
+    id: 'concha', name: 'Concha', note: 'Motor atrás, a mais colada nas curvas',
+    color: '#c4c6c9', metal: 0.7, colors: ['#c4c6c9', '#c8102e', '#101113', '#f2c230', '#2f6f62', '#e6e8ea'],
+    stats: { top: 72, accel: 18.8, grip: 1.6, offroad: 0.5 },
+    roda: { n: 5, par: 0.16, w: 0.0115, cor: '#5b5e62', aro: '#8d9196', pinca: '#e0b020', fundo: 0.3, junto: 0.55, extra: { n: 5, meio: 0.5, par: 0.16, junto: 0.55 } },
   },
   {
-    id: 'jangada', name: 'Jangada', note: 'Picape pesada, encara qualquer terreno',
-    color: '#12a5a0',
-    stats: { top: 58, accel: 15, grip: 1.3, offroad: 0.85 },
-    width: 1.96, wheelbase: 3.05, axleRear: -1.5, wheel: 0.43, wheelWidth: 0.31,
-    body: [[-2.5, 0.52], [-2.52, 1.12], [-0.72, 1.12], [1.0, 1.12], [2.2, 1.02], [2.42, 0.82], [2.42, 0.5]],
-    cabin: [[-0.82, 1.1], [-0.68, 1.72], [0.35, 1.74], [1.12, 1.1]],
-    bed: true,
+    id: 'siri', name: 'Siri', note: 'Pequeno, arisco e bom de drift',
+    color: '#1486de', metal: 0.45, colors: ['#1486de', '#0c0d10', '#e6e8ea', '#d8541c', '#7a7f85', '#5a1f8a'],
+    stats: { top: 69, accel: 18.2, grip: 1.48, offroad: 0.55 },
+    roda: { n: 10, par: 0.1, w: 0.0105, cor: '#a8834a', aro: '#b8935a', pinca: '#c81f1a', fundo: 0.3, junto: 0.2 },
+  },
+  {
+    id: 'vendaval', name: 'Vendaval', note: 'Clássico de rua, tração firme até na areia',
+    color: '#7d8a58', metal: 0.6, colors: ['#7d8a58', '#0c3fb0', '#e6e8ea', '#54585d', '#5b2a86', '#c81f2a'],
+    stats: { top: 70, accel: 17.8, grip: 1.5, offroad: 0.7 }, asa: 'alta',
+    roda: { n: 6, w: 0.026, abre: 0.35, cor: '#1d1f22', aro: '#2b2e32', pinca: '#c9a227', fundo: 0.22 },
+  },
+  {
+    id: 'tufao', name: 'Tufão', note: 'Tração total: a maior arrancada da ilha',
+    color: '#e9e7e2', metal: 0.05, colors: ['#e9e7e2', '#8c9096', '#b0121f', '#16181b', '#e8761f', '#20458c'],
+    stats: { top: 76, accel: 19.5, grip: 1.52, offroad: 0.55 }, asa: 'baixa',
+    roda: { n: 6, w: 0.021, abre: 0.5, cor: '#26282c', aro: '#33363a', pinca: '#d8792a', fundo: 0.25 },
+  },
+  {
+    id: 'tubarao', name: 'Tubarão', note: 'Muscle largo: muito motor, curva com cuidado',
+    color: '#c1121f', metal: 0.25, colors: ['#c1121f', '#0b0b0d', '#e07a12', '#5b2a86', '#e6e8ea', '#2f5d3a'],
+    stats: { top: 78, accel: 18.6, grip: 1.34, offroad: 0.5 },
+    roda: { n: 5, par: 0.2, w: 0.02, cor: '#101113', aro: '#1d1f22', pinca: '#c81f1a', fundo: 0.35, junto: 0.5 },
   },
 ];
+for (const c of CARS) c.wheelbase = 2.8;

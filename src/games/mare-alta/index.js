@@ -2,45 +2,53 @@ import * as THREE from 'three';
 import './style.css';
 import { Shell } from '../../shared/shell.js';
 import { store } from '../../shared/store.js';
+import { bindDisplay, displaySettings } from '../../shared/opcoes.js';
 import { clamp, damp, formatTime, lerp } from '../../shared/util.js';
-import { CARS, COLORS } from './cars.js';
-import { buildCar } from './carModel.js';
+import { CARS } from './cars.js';
+import { buildCar, loadCars } from './carModel.js';
+import { FOCO, guardarMods, modsDe, numeros, painelOficina } from './oficina.js';
 import { CarBody } from './physics.js';
 import { Race, makeMarker, makeRaces } from './race.js';
+import { limparPintura } from './pintura.js';
 import { HALF, SIZE, World } from './world.js';
 
 const STEP = 1 / 120;
 const CAMS = ['perseguição', 'longe', 'capô'];
 
-export function start(root, exit) {
+export async function start(root, exit) {
+  await Promise.all([loadCars(), document.fonts.load("800 20px 'Archivo Variable'")]);
   const shell = new Shell(root, 'mare');
-  const { renderer, camera, input, audio, hud } = shell;
+  const { renderer, camera, input, audio, hud, post } = shell;
+  Object.assign(post.look, { exposure: 0.92, contrast: 1.3, saturation: 1.1, bloom: 0.055, vignette: 0.32, adapt: 0.35 });
+  post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
   const world = new World(scene);
   world.environment(renderer);
+  shell.setSun(world.sun);
   const races = makeRaces(world);
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
-  let mode = 'menu'; // menu | drive | pause | result
+  let mode = 'menu'; // menu | oficina | drive | pause | result
+  let foco = FOCO.pintura, orb = 0, orbDrag = null;
   let race = null, near = null, cam = 0, acc = 0, toast = 0, menuAngle = 2.4;
   let carIdx = clamp(store.get('mare.car', 0), 0, CARS.length - 1);
-  let color = store.get('mare.color', null);
   const shells = new Set(store.get('mare.found', []));
   let body, snd = null;
 
   // ── Carro do jogador ──
-  function setCar(i, tint) {
-    const old = body;
+  function setCar(i) {
+    const old = body, spec = CARS[i], m = modsDe(spec);
     carIdx = i;
-    color = tint;
-    const model = buildCar(CARS[i], tint || CARS[i].color);
+    const model = buildCar(spec, m.visual, { px: devicePixelRatio > 1 || innerWidth > 1500 ? 512 : 400 });
+    model.detail(shell.detail);
     scene.add(model.group);
-    body = new CarBody(CARS[i], model, world);
-    if (old) { body.place(old.pos.x, old.pos.z, old.heading); scene.remove(old.model.group); }
+    body = new CarBody(spec, model, world);
+    body.stats = numeros(spec, m);
+    if (old) { body.place(old.pos.x, old.pos.z, old.heading); scene.remove(old.model.group); old.model.dispose(); }
     store.set('mare.car', i);
-    store.set('mare.color', tint);
   }
-  setCar(carIdx, color);
+  shell.onLevel = () => body?.model.detail(shell.detail);
+  setCar(carIdx);
   const spawn = () => { const p = world.coast[840], q = world.coast[842]; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
   spawn();
 
@@ -134,26 +142,41 @@ export function start(root, exit) {
     document.activeElement?.blur();
   }
 
+  // Barras de atributos: a parte clara mostra o ganho das peças
+  const barras = (n, base = n) => [['Velocidade', 'top', 50, 45], ['Arrancada', 'accel', 12, 17], ['Curva', 'grip', 1, 1], ['Areia', 'offroad', 0, 1], ['Freio', 'freio', 0.4, 1.3]].map(([t, k, a, b]) => { const w = (v) => clamp((v - a) / b, 0.03, 1) * 100, o = w(base[k] ?? 1), q = w(n[k] ?? 1); return `<li><span>${t}</span><i><em style="width:${Math.max(o, q)}%" class="${q >= o ? 'mais' : 'menos'}"></em><em style="width:${Math.min(o, q)}%"></em></i></li>`; }).join('');
   function showMenu() {
     mode = 'menu';
-    const c = CARS[carIdx], tint = color || c.color;
-    const bar = (label, v) => `<li><span>${label}</span><i><em style="width:${Math.round(v * 100)}%"></em></i></li>`;
+    const c = CARS[carIdx], m = modsDe(c);
     menu(`
       <div class="m-garage">
         <h1>Maré Alta</h1>
         <div class="m-cars">${CARS.map((k, i) => `<button data-a="car" data-v="${i}" aria-pressed="${i === carIdx}">${k.name}</button>`).join('')}</div>
         <p>${c.note}</p>
-        <ul class="m-stats">${bar('Velocidade', (c.stats.top - 35) / 33)}${bar('Aceleração', (c.stats.accel - 10) / 9)}${bar('Aderência', (c.stats.grip - 0.9) / 0.6)}${bar('Areia', c.stats.offroad)}</ul>
-        <div class="m-colors">${COLORS.map((k) => `<button data-a="color" data-v="${k}" style="--c:${k}" aria-label="Cor ${k}" aria-pressed="${k === tint}"></button>`).join('')}</div>
+        <ul class="m-stats">${barras(numeros(c, m), c.stats)}</ul>
+        <div class="m-colors">${c.colors.map((k) => `<button data-a="color" data-v="${k}" style="--c:${k}" aria-label="Cor ${k}" aria-pressed="${k === m.visual.cor}"></button>`).join('')}</div>
         <button class="primary" data-a="go">Sair dirigindo</button>
+        <button data-a="oficina">Abrir a oficina</button>
         <div class="m-list">${races.map((r) => `<button data-a="race" data-v="${r.id}"><b>${r.name}</b><span>${best(r.id) ? 'Recorde ' + formatTime(best(r.id)) : r.note}</span></button>`).join('')}</div>
         <button class="quiet" data-a="exit">Voltar para a biblioteca</button>
       </div>`, {
-      car: (i) => { setCar(+i, null); showMenu(); },
-      color: (k) => { setCar(carIdx, k); showMenu(); },
-      go: drive,
+      car: (i) => { setCar(+i); showMenu(); },
+      color: (k) => { m.visual.cor = k; guardarMods(c, m); body.model.setLook(m.visual); showMenu(); },
+      go: drive, oficina: () => showOficina(showMenu),
       race: (id) => beginRace(races.find((r) => r.id === id)),
       exit,
+    });
+  }
+  function showOficina(volta = drive) {
+    mode = 'oficina';
+    orb = 0; body.vel.set(0, 0, 0); body.speed = body.slip = 0;
+    ui.hud.hidden = true;
+    const spec = CARS[carIdx];
+    painelOficina({
+      el: ui.menu, on, spec, barras,
+      foco: (k) => { foco = FOCO[k]; orb = 0; },
+      mudou: (m, k) => { if (!k || !(k in m.perf)) body.model.setLook(m.visual); body.stats = numeros(spec, m); if (k === 'altura') body.heaveV -= 0.25; },
+      som: (peca) => { audio.start(); if (peca) { audio.burst({ freq: 2600, gain: 0.25, dur: 0.12 }); audio.tone({ freq: 180, to: 90, dur: 0.16, gain: 0.25, type: 'square' }); } else audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); },
+      sair: () => { snapCam = true; volta(); },
     });
   }
   function showPause() {
@@ -161,13 +184,14 @@ export function start(root, exit) {
     menu(`<div class="m-card"><h2>Pausado</h2>
       <button class="primary" data-a="go">Continuar</button>
       ${race ? '<button data-a="again">Recomeçar corrida</button><button data-a="quit">Abandonar corrida</button>' : ''}
-      <button data-a="garage">Garagem</button>
-      <label>Volume<input type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>
+      <button data-a="oficina">Oficina</button><button data-a="garage">Trocar de carro</button>
+      <label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}
       <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>C</dt><dd>câmera</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
       <button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
-      go: drive, again: () => beginRace(race.def), quit: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); }, exit,
+      go: drive, again: () => beginRace(race.def), quit: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); }, oficina: () => { endRace(); showOficina(); }, exit,
     });
-    on(ui.menu.querySelector('input'), 'input', (e) => audio.setVolume(+e.target.value));
+    on(ui.menu.querySelector('[name=vol]'), 'input', (e) => audio.setVolume(+e.target.value));
+    bindDisplay(ui.menu, on);
   }
   function showResult() {
     mode = 'result';
@@ -224,11 +248,23 @@ export function start(root, exit) {
 
   // ── Câmera ──
   const camPos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
-  let camH = 0, snapCam = true, shake = 0;
+  let camH = 0, snapCam = true, snapOf = false, shake = 0;
+  on(shell.el, 'pointerdown', (e) => { if ((mode === 'oficina' || mode === 'menu') && e.target === renderer.domElement) orbDrag = e.clientX; });
+  on(window, 'pointermove', (e) => { if (orbDrag === null) return; const d = (e.clientX - orbDrag) * 0.008; orbDrag = e.clientX; if (mode === 'oficina') orb -= d; else menuAngle -= d; });
+  on(window, 'pointerup', () => (orbDrag = null));
   function updateCamera(dt, t) {
     const v = Math.abs(body.speed);
+    if (mode === 'oficina') { // câmera gira até a peça escolhida; dá para arrastar
+      const [a0, r0, h0, z0] = foco, portrait = camera.aspect < 0.9, k = snapOf ? 1 : 1 - Math.exp(-3.2 * dt), a = body.heading + a0 + orb, r = r0 * (portrait ? 1.45 : 1.12), sn = Math.sin(body.heading), cs = Math.cos(body.heading);
+      tmp.set(body.pos.x + sn * z0 + Math.sin(a) * r, body.pos.y + h0, body.pos.z + cs * z0 + Math.cos(a) * r); tmp.y = Math.max(tmp.y, world.ground(tmp.x, tmp.z) + 0.45);
+      camera.position.lerp(tmp, k);
+      const o = portrait ? 0 : -r * 0.25; tmp.set(body.pos.x + sn * z0 + Math.cos(a) * o, body.pos.y + (portrait ? 0.62 - r * 0.24 : 0.62), body.pos.z + cs * z0 - Math.sin(a) * o); look.lerp(tmp, k);
+      camera.lookAt(look); camera.fov = damp(camera.fov, 40, 4, dt); camera.updateProjectionMatrix(); snapCam = true; snapOf = false;
+      return;
+    }
+    snapOf = false;
     if (mode === 'menu') {
-      menuAngle += dt * 0.16;
+      if (orbDrag === null) menuAngle += dt * 0.16;
       const a = body.heading + menuAngle, portrait = camera.aspect < 0.9, r = portrait ? 8.5 : 6.4;
       camera.position.set(body.pos.x + Math.sin(a) * r, body.pos.y + 1.75, body.pos.z + Math.cos(a) * r);
       camera.position.y = Math.max(camera.position.y, world.ground(camera.position.x, camera.position.z) + 0.7);
@@ -245,6 +281,7 @@ export function start(root, exit) {
     const want = body.heading + drift;
     if (snapCam) camH = want;
     camH += Math.atan2(Math.sin(want - camH), Math.cos(want - camH)) * (1 - Math.exp(-6.5 * dt));
+    if (snapCam) post.cutBlur();
     if (cam === 2) {
       tmp.set(0, 1.22, 0.72).applyQuaternion(body.model.group.quaternion);
       camera.position.copy(body.model.group.position).add(tmp);
@@ -386,11 +423,11 @@ export function start(root, exit) {
       if (ui.prompt.textContent !== prompt) ui.prompt.textContent = prompt;
       drawMap();
     }
-    renderer.render(scene, camera);
+    post.render(scene, camera, dt, t);
   });
 
   // Usado nos testes automáticos
-  const api = { world, races, beginRace, drive, showMenu, setCar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
+  const api = { buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  return () => { endRace(); shell.dispose(); };
+  return () => { endRace(); limparPintura(); shell.dispose(); };
 }
