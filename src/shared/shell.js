@@ -57,9 +57,9 @@ export class Shell {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
     this.max = LEVELS.length - 1;
     while (this.max > 4 && LEVELS[this.max].scale > devicePixelRatio) this.max--;
-    this.max = Math.min(this.max, teto);
+    this.max = Math.min(this.max, teto, matchMedia('(pointer: coarse)').matches ? 4 : 9); // celular: nitidez demais esquenta e derruba os quadros
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) ? 2 : 4), this.max); // começa onde a última partida ficou firme
+    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max); // começa onde a última partida ficou firme
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];

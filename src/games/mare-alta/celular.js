@@ -47,7 +47,7 @@ export class Celular {
     const [app, arg] = this.pilha.at(-1), rol = manter ? this.app.querySelector('.cel-rola')?.scrollTop : 0; this.confirma = null; this.mapa = null;
     this.app.className = 'cel-app cel-' + app; this.app.innerHTML = this['tela_' + app](arg); const r = this.app.querySelector('.cel-rola'); if (r) r.scrollTop = rol || 0;
     if (app === 'mapa') this.ligaMapa(); if (app === 'ajustes') this.ligaAjustes();
-    for (const i of this.app.querySelectorAll('[data-foto]')) this.api.foto(i.dataset.foto, (u) => { i.style.backgroundImage = `url(${u})`; i.classList.add('ok'); });
+    for (const i of this.app.querySelectorAll('[data-foto]')) this.api.foto(i.dataset.foto, (u) => { i.style.backgroundImage = `url(${u})`; i.classList.add('veio'); });
     if (!manter) { this.app.tabIndex = -1; (this.app.querySelector('[data-foco]') || this.app).focus({ preventScroll: true }); }
   }
   topo(t) { return `<header><button data-f="volta" aria-label="Voltar">${IC.volta}</button><h2>${t}</h2><span>${reais(save.grana)}</span></header>`; }

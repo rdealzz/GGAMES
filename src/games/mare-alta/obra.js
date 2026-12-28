@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { noise, rng } from '../../shared/util.js';
+import { RUIDO, assa, assaReceita } from '../../shared/receitas.js';
 
 // Um material só para o bairro inteiro. Cada face diz o que é (parede, janela, telha, asfalto…)
 // e o desenho é calculado em metros: não borra de perto e gasta uma chamada por pedaço do mapa.
@@ -14,6 +15,16 @@ export function ruido() { // ruído que se repete sem emenda, com 4 escalas dife
   return t;
 }
 
+// Piso da rua: grão do asfalto, com relevo e brilho, e as marcas do tempo (piche nas trincas, rede de rachaduras, poças, poeira)
+const PISO = { asA: { value: null }, asB: { value: null }, asM: { value: null } }; let pisos = null;
+export function assarRua(renderer, lado = 1024) {
+  pisos?.forEach((r) => r.dispose()); const a = assaReceita(renderer, lado, 'asfalto'), m = assa(renderer, lado, RUIDO + `layout(location=0) out vec4 o;void main(){
+    vec2 w=(vec2(fb(u,9.,3.,5),fb(u,9.,9.,5))-.5)*1.5;vec4 g=cel(u*4.+w,vec2(4.),8.,1.),r=cel(u*34.+w*2.6,vec2(34.),21.,1.);float on=sm(.50,.56,fb(u,3.,5.,3)),t=1./${lado}.;
+    float pi=sm(.011,.007,g.x*(.8+.5*fb(u,40.,2.,2)))*on,tr=sm(.075,.02,r.x)*sm(.60,.70,fb(u,4.,33.,4));
+    o=vec4(pi,tr,fb(u,5.,41.,5),fb(u,vec2(9.),51.,5));o.zw=clamp((o.zw-.5)*1.7+.5,0.,1.);}`);
+  pisos = [a, m]; PISO.asA.value = a.textures[0]; PISO.asB.value = a.textures[1]; PISO.asM.value = m.texture;
+}
+
 const PLACAS = ['PADARIA PÃO QUENTE', 'FARMÁCIA DA ORLA', 'AÇAÍ DO PORTO', 'MERCADINHO MARÉ', 'BOTECO DO SIRI', 'SURF SHOP', 'PASTEL & CALDO', 'BARBEARIA', 'LOTÉRICA', 'SORVETERIA', 'POUSADA FAROL', 'CHAVEIRO', 'PEIXARIA', 'BIKE & CIA', 'PET SHOP', 'PAPELARIA', 'OFICINA MARÉ ALTA', 'POSTO MARÉ', 'LARGADA', 'CHEGADA', 'QUIOSQUE 1', 'QUIOSQUE 2', 'QUIOSQUE 3', 'VENDE-SE', 'BR-101  NORTE', 'PRAIA  2 km', 'SERRA  MIRANTE', 'CENTRO', 'IMOBILIÁRIA', 'AUTO CENTER', 'CORRIDA HOJE', 'GGAMES RACING'];
 const CORES = [['#7a2f1c', '#ffe9c4'], ['#0c6b3c', '#ffffff'], ['#4b1568', '#ffd84d'], ['#c8321f', '#fff3d6'], ['#f0b323', '#3b1a08'], ['#0f5f7a', '#ffffff'], ['#f4efe2', '#a02216'], ['#1a1d22', '#f0b323'], ['#0f4fa0', '#ffffff'], ['#f7a8c4', '#5a1030'], ['#f4efe2', '#12505a'], ['#e0a21a', '#1a1d22'], ['#1b6f9c', '#ffffff'], ['#23262b', '#7be36a'], ['#e2572b', '#ffffff'], ['#2b7fd0', '#fff6cf']];
 let letras = null;
@@ -26,10 +37,10 @@ function placas() { // atlas dos letreiros: 2 colunas x 16 linhas
 }
 export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.indexOf(n); return [(i % 2) * 0.5 + 0.004, 1 - Math.floor(i / 2) / 16 - 1 / 16 + 0.002, 0.492, 1 / 16 - 0.004]; };
 
-export function soltarObra() { ruidoTex?.dispose(); letras?.dispose(); ruidoTex = letras = null; }
+export function soltarObra() { ruidoTex?.dispose(); letras?.dispose(); ruidoTex = letras = null; pisos?.forEach((r) => r.dispose()); pisos = null; }
 
 const FRAG = /* glsl */ `
-varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,letras;uniform vec3 olho;
+varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,letras,asA,asB,asM;uniform vec3 olho;vec2 gT;float gVar;
 float rd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float cx(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return max(d.x,d.y);}
 float ch(float d,float w){return 1.-smoothstep(-w,w,d);}
@@ -44,7 +55,7 @@ vec3 quarto(vec2 p,vec2 s,vec3 d,float k){
   return c*exp(-q.z*.55)*.34;}
 `;
 const CORPO = /* glsl */ `
-float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
+gT=vec2(0.);gVar=0.;float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
 vec3 C=diffuseColor.rgb;float R=.85,ME=0.,AL=0.;vec3 EM=vec3(0.);
 vec3 n1=rz(oP.xz*.031+oP.y*.05),n2=rz((abs(oN.y)>.5?oP.xz:vec2(oP.x+oP.z,oP.y))*.33);
 float longe=smoothstep(.12,.7,px);
@@ -89,7 +100,7 @@ else if(tp<5.5||tp>20.5&&tp<21.5){
 }
 else if(tp<6.5){ // telha de barro
   vec2 q=vec2(U.x/.23,U.y/.36);vec2 id=floor(q);vec2 f=fract(q);float on=abs(sin(q.x*3.14159)),k=rd(id);
-  C*=.42+.42*k;C=mix(C,vec3(.10,.085,.06),smoothstep(.45,.8,n1.r+n2.r*.35)*.75);C*=mix(.45+.62*on*(.55+.45*smoothstep(0.,.3,f.y)),.86,longe);AL=(on*.05+f.y*.02)*(1.-longe);R=.8;}
+  C*=mix(.56+.24*k,.68,smoothstep(.03,.12,px));C=mix(C,vec3(.10,.085,.06),smoothstep(.45,.8,n1.r+n2.r*.35)*.75);C*=mix(.45+.62*on*(.55+.45*smoothstep(0.,.3,f.y)),.86,longe);AL=(on*.05+f.y*.02)*(1.-longe);R=.8;}
 else if(tp<7.5){vec2 q=vec2(U.x/.4,U.y/.2);q.x+=step(1.,mod(floor(q.y),2.))*.5;vec2 f=abs(fract(q)-.5),id=floor(q);float m=max(smoothstep(.455,.485,f.x),smoothstep(.41,.47,f.y));C*=mix(.52+.4*rd(id),.72,longe);C*=1.-.18*step(.5,fract(U.y/.04))*(1.-smoothstep(.004,.02,px));C=mix(C,vec3(.27,.245,.21)*(.7+.5*n2.g),m*(1.-longe*.6));C*=.75+.4*n2.r;C=mix(C,vec3(.24,.21,.18),smoothstep(.55,.75,n1.r+n2.g*.2)*.5);AL=-m*.008*(1.-longe);R=.92;}
 else if(tp<8.5){float t=U.y/.16,f=abs(fract(t)-.5);float k=rd(vec2(floor(t),oM.y));C*=.7+.45*k;C*=.8+.35*rz(vec2(U.x*.05,U.y*.7+k)).g;C*=1.-.75*smoothstep(.43,.49,f)*(1.-longe);AL=-smoothstep(.42,.49,f)*.01;R=.72;}
 else if(tp<9.5){vec2 q=U/oM.z;vec2 f=abs(fract(q)-.5);float j=smoothstep(.5-px/oM.z-.012,.5-.004,max(f.x,f.y))*(1.-longe);C*=.5+.3*n1.r+.2*n2.r+.1*(rd(floor(q))-.5);C*=1.-.4*j;C*=1.-.18*smoothstep(.62,.8,n2.g);AL=-j*.01+n2.g*.002;R=.9;}
@@ -99,21 +110,46 @@ else if(tp<10.5){ // calçadão de ondas em pedra portuguesa
 else if(tp<11.5){C=texture2D(letras,U).rgb;R=.42;EM=C*oM.y;}
 else if(tp<12.5){float v=oM.y>.5?U.x/.12:U.y/.22;float f=abs(fract(v)-.5);C*=1.-.55*smoothstep(.38,.5,f)*(1.-longe);AL=-smoothstep(.36,.5,f)*.02;R=.5;ME=.35;C*=.88+.2*n2.r;}
 else if(tp<19.5){ // ── Asfalto e pintura ──
-  vec3 g1=rz(oP.xz*.8),g2=rz(oP.xz*.0115);float gr=texture2D(ruido,oP.xz*2.3).b;float h=oM.w,a=abs(U.x);
-  C=vec3(.052,.053,.057)*(.72+.42*g2.r+.3*g1.r);C*=mix(.62+.75*gr,1.,smoothstep(.004,.04,px));AL=gr*.0035*(1.-smoothstep(.003,.02,px));R=.86-.12*g2.g;
-  float rem=smoothstep(.63,.645,rz(oP.xz*.006+.37).r);C=mix(C,C*.62,rem*.7);
-  float tri=abs(rz(oP.xz*.018+.2).r-.5);C*=1.-.6*(1.-smoothstep(.0,.006+px*.05,tri))*step(.5,g2.g)*(1.-smoothstep(.02,.1,px));
-  float gas=.75+.25*smoothstep(.35,.6,g1.g),B=0.,Y=0.;
-  if(tp<16.5){float pista=tp<13.5?h*.5:tp<14.5?2.2:tp<15.5?2.:2.6;float tr=min(abs(abs(a-pista)-.85),abs(abs(a-pista*3.1)-.85));C*=1.-.2*smoothstep(.45,0.,tr);R-=.1*smoothstep(.45,0.,tr);
-    float dup=ch(abs(a-.16)-.055,px),w=.06;
+  vec2 w=oP.xz;float h=oM.w,a=abs(U.x);vec3 g1=rz(w*.8),g2=rz(w*.0115),g3=rz(w*.07);
+  // Duas cópias do grão, uma girada, trocadas por mancha: a repetição não aparece
+  float tq=smoothstep(.44,.56,rz(w*.027+.6).g);vec2 w2=vec2(.8*w.x-.6*w.y,.6*w.x+.8*w.y)*.56+.31;vec4 A=mix(texture2D(asA,w*.62),texture2D(asA,w2),tq),B1=texture2D(asB,w*.62),B2=texture2D(asB,w2);
+  vec2 t1=B1.xy*2.-1.,t2=B2.xy*2.-1.;t2=vec2(.8*t2.x+.6*t2.y,-.6*t2.x+.8*t2.y);gT=mix(t1,t2,tq);gVar=max(mix(B1.a,B2.a,tq)-dot(gT,gT),0.);R=mix(B1.b,B2.b,tq);
+  vec4 M=texture2D(asM,w*.071);float alto=A.a;
+  C=A.rgb*A.rgb*mix(vec3(1.02,1.,.97),vec3(.93,.98,1.06),g2.g);C*=.76+.66*g2.r+.42*(g3.r-.5)+.24*(g1.r-.5);
+  C*=.88+.26*rz(vec2(U.x*.21,U.y*.009)).r; // riscos no sentido da rua
+  // Remendo retangular da concessionária: asfalto mais novo, com borda de piche
+  float ir=floor(U.y/19.),kr=rd(vec2(ir,h*7.)),br=0.;if(tp<16.5&&kr>.52){vec2 s=vec2(.55+kr*.7,1.2+4.5*rd(vec2(ir,3.)));float d=cx(vec2(U.x,U.y-ir*19.),vec2((rd(vec2(ir,9.))-.5)*h*1.1,9.5),s)+(g1.g-.5)*.05;float n=ch(d,px);C=mix(C,C*.55,n);R=mix(R,R-.05,n);br=ch(abs(d)-.035,px)*.9;AL+=n*.004*(1.-longe);}
+  // Trinca selada com piche e rede de rachaduras
+  float pi=max(M.x*step(.5,fract(g2.b+g2.g*3.)+.35),br);C=mix(C,vec3(.013,.013,.014),pi*.88);R=mix(R,.52,pi*.8);gT*=1.-.75*pi;gVar*=1.-.8*pi;AL+=pi*.003*(1.-longe);
+  float rac=M.y*smoothstep(.45,.62,g3.g);C*=1.-.62*rac;AL-=rac*.004*(1.-longe);
+  float gas=smoothstep(.30,.46,alto*.55+g1.g*.42+M.w*.22-.10),B=0.,Y=0.;
+  if(tp<16.5){float pista=tp<13.5?h*.5:tp<14.5?2.2:tp<15.5?2.:2.6;float ab=min(abs(a-pista),abs(a-pista*3.1)),tr=smoothstep(.42,.05,abs(ab-.82)); // trilho dos pneus, polido
+    C*=1.-.17*tr;R-=.17*tr;gT*=1.-.35*tr;float oleo=smoothstep(.55,.1,ab)*smoothstep(.35,.75,M.w);C*=1.-.34*oleo;R-=.08*oleo;
+    float dup=ch(abs(a-.16)-.055,px),l=.06;
     if(tp<13.5)Y=h>6.?dup:ch(a-.055,px)*step(fract(U.y/6.),.5);
-    else if(tp<14.5){Y=dup;B=ch(abs(a-4.2)-w,px)*step(fract(U.y/8.),.5);B=max(B,ch(abs(a-h+.35)-w,px));}
-    else if(tp<15.5){Y=dup;B=max(ch(abs(a-3.7)-w,px)*step(fract(U.y/12.),.36),ch(abs(a-7.3)-.075,px));float ol=ch(length(vec2(a-7.3,mod(U.y,12.)-6.))-.09,px);EM+=vec3(1.,.6,.1)*ol*.25;}
-    else{Y=ch(abs(a-.13)-.05,px);B=ch(abs(a-h+.42)-w,px);}
+    else if(tp<14.5){Y=dup;B=ch(abs(a-4.2)-l,px)*step(fract(U.y/8.),.5);B=max(B,ch(abs(a-h+.35)-l,px));}
+    else if(tp<15.5){Y=dup;B=max(ch(abs(a-3.7)-l,px)*step(fract(U.y/12.),.36),ch(abs(a-7.3)-.075,px));float ol=ch(length(vec2(a-7.3,mod(U.y,12.)-6.))-.09,px);EM+=vec3(1.,.6,.1)*ol*.25;}
+    else{Y=ch(abs(a-.13)-.05,px);B=ch(abs(a-h+.42)-l,px);}
+    gas*=1.-.45*tr;
   }else if(tp<17.5){}
-  else if(tp<18.5){B=step(fract(U.x/.95),.5)*ch(abs(U.y)-1.5,px);}
+  else if(tp<18.5){B=step(fract(U.x/.95),.5)*ch(abs(U.y)-1.5,px);gas*=.82+.3*g1.r;}
   else{B=step(.5,fract((floor(U.x/.9)+floor(U.y/.9))*.5+.25))*1.;}
-  C=mix(C,vec3(.62,.61,.57)*gas,B*gas);C=mix(C,vec3(.68,.40,.05)*gas,Y*gas);R=mix(R,.62,max(B,Y));
+  float ti=max(B,Y)*gas;vec3 tc=mix(vec3(.56,.55,.51),vec3(.62,.35,.045),step(B,Y))*(.74+.36*g1.r)*(1.-.35*M.w);
+  C=mix(C,tc,ti*.94);R=mix(R,.50,ti);gT*=1.-.45*ti;gVar*=1.-.4*ti;AL+=ti*.0018*(1.-longe);
+  if(tp<16.5){float bo=h-a; // da borda para dentro
+    if(tp<14.5&&h<50.){ // sarjeta de cimento, tampa de ferro e boca de lobo
+      float sa=ch(bo-.36,px);vec3 cs=vec3(.27,.255,.23)*(.62+.5*g3.r+.3*(g1.r-.5));cs*=1.-.55*smoothstep(.016+px,.004,abs(fract(U.y/1.2)-.5)*1.2)*(1.-longe);C=mix(C,cs,sa);R=mix(R,.86,sa);AL-=smoothstep(.36,.12,bo)*.012*(1.-longe);
+      float ib=floor(U.y/37.);vec2 q=vec2(bo-.19,U.y-ib*37.-18.);float gr=ch(cx(q,vec2(0.),vec2(.16,.48)),px)*step(.35,rd(vec2(ib,h+sign(U.x))));C=mix(C,mix(vec3(.004),vec3(.085,.07,.06),step(.42,fract(q.y/.075))),gr);ME=mix(ME,.4,gr);R=mix(R,.6,gr);
+      float it=floor(U.y/43.);vec2 z=vec2(U.x-(rd(vec2(it,2.))-.5)*h*.9,U.y-it*43.-21.);float rt=length(z),fe=ch(rt-.31,px)*step(.3,rd(vec2(it,h)));vec2 o=abs(fract(z/.055)-.5);float xa=smoothstep(.2,.3,max(o.x,o.y))*(1.-longe);
+      C=mix(C,C*.5,ch(rt-.42,.02)*step(.3,rd(vec2(it,h)))*(1.-fe));C=mix(C,mix(vec3(.12,.105,.095),vec3(.05,.042,.036),xa)*(.7+.6*g1.g),fe);C=mix(C,vec3(.01),fe*ch(abs(rt-.285)-.006,px));ME=mix(ME,.75,fe);R=mix(R,.40+.2*xa,fe);gT*=1.-fe;gVar*=1.-fe;AL=mix(AL,-xa*.004,fe);}
+    // Areia e poeira que o vento junta na beira
+    float mo=smoothstep(1.5+g3.g*2.2,.0,bo)*smoothstep(.40,.72,M.w*.55+g1.r*.3+alto*-.25+.22+g3.r*.12);vec3 ar=tp>13.5&&tp<14.5?vec3(.42,.35,.25):vec3(.27,.225,.165);C=mix(C,ar*(.7+.5*g1.b),mo*.72);R=mix(R,.97,mo);gT*=1.-.4*mo;
+  }
+  // Baixada que guardou água: escurece em volta e no fundo vira espelho
+  float po=M.z*.62+g3.r*.38+(tp<16.5&&tp<14.5?smoothstep(1.3,.2,h-a)*.10:0.)-(alto-.5)*.16-.79,um=smoothstep(-.11,.0,po),fp=fwidth(po)*.7+1e-4,ag=smoothstep(-fp,fp,po);
+  C*=1.-.52*um;R=mix(R,.60,um*.8);gT*=1.-ag;gVar*=1.-ag;C*=1.-.45*ag;R=mix(R,.045,ag);ME*=1.-ag;AL*=1.-um;
+  gT+=(rz(w*.052).rg-.5)*.035*(1.-ag); // a pista nunca é um plano perfeito
+  R=clamp(sqrt(R*R+min(gVar*.7,.16)),.04,1.);
 }
 else if(tp<20.5){float f=rz(vec2(U.x*1.9,U.y*.10)).b*.6+rz(vec2(U.x*.7,U.y*.06)).g*.6;C*=.45+.95*f;C*=.62+.38*fract(U.y/.55);AL=f*.03;R=.95;}
 else if(tp<22.5){float g=rz(oP.xz*2.1).b,h=rz(oP.xz*.5).g;C*=.42+.45*n1.r+(.45*g+.3*h)*(1.-longe)+.12*n2.g;C=mix(C,vec3(.23,.15,.08)*(.7+.5*h),smoothstep(.56,.7,n1.r*.7+n2.r*.35)*.75);R=1.;AL=g*.014+h*.01;}
@@ -125,13 +161,13 @@ export function materialObra(extra = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...extra });
   const u = (m.userData.u = { ruido: { value: ruido() }, letras: { value: placas() }, olho: { value: new THREE.Vector3() } });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, PISO);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mt;attribute vec2 um;varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n oU=um;oM=mt;oP=(modelMatrix*vec4(position,1.)).xyz;oN=normalize(mat3(modelMatrix)*normal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CORPO)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=ME;')
-      .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize((abs(de)+1e-7)*normal-gr*clamp(1.2-longe,0.,1.));}`)
+      .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize((abs(de)+1e-7)*normal-gr*clamp(1.2-longe,0.,1.));normal=normalize(normal+(viewMatrix*vec4(gT.x,0.,gT.y,0.)).xyz);}`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=EM;');
   };
   m.customProgramCacheKey = () => 'obra';

@@ -46,6 +46,7 @@ export class Input {
     }, o);
   }
   async lock() {
+    if (matchMedia('(pointer: coarse)').matches) return; // no toque não há mouse para prender
     if (!this.el.requestPointerLock) { this.freeLook = true; return; }
     try {
       await this.el.requestPointerLock();

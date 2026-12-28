@@ -15,9 +15,9 @@ import { FOCO, guardarMods, modsDe, numeros, painelOficina } from './oficina.js'
 import { CarBody } from './physics.js';
 import { Gente } from './gente.js';
 import { Race, makeMarker, makeRaces } from './race.js';
-import { CASAS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, save } from './save.js';
+import { CASAS, PREMIOS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, rendeu, save, temVeiculo, vagaLivre } from './save.js';
 import { Transito, caixa } from './transito.js';
-import { soltarObra } from './obra.js';
+import { assarRua, soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
 import { HALF, SIZE, World } from './world.js';
@@ -36,7 +36,7 @@ export async function start(root, exit) {
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
   const world = new World(scene);
-  world.environment(renderer);
+  world.environment(renderer); assarRua(renderer, shell.level > 2 ? 1024 : 512);
   shell.setSun(world.sun);
   const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
   // A rua em volta do carro vira reflexo na lataria
@@ -125,7 +125,7 @@ export async function start(root, exit) {
   // ── Interface ──
   hud.innerHTML = `
     <div class="m-hud">
-      <div class="m-race"><div class="m-pos"><b></b><span></span></div><div class="m-time"></div><div class="m-cp"></div></div>
+      <div class="m-race"><div class="m-pos"><b></b><span></span></div><div class="m-time"></div><div class="m-cp"></div><div class="m-vale"></div></div>
       <div class="m-prompt"></div>
       <div class="m-big" aria-live="polite"></div>
       <div class="m-bottom">
@@ -133,22 +133,30 @@ export async function start(root, exit) {
         <div class="m-speed"><b>0</b><span>km/h</span><i><em></em></i></div>
       </div>
       <div class="m-touch">
-        <button data-k="ArrowLeft" aria-label="Virar à esquerda">◀</button><button data-k="ArrowRight" aria-label="Virar à direita">▶</button>
-        <button data-k="KeyX">Lenta</button><button data-k="KeyS">Freio</button><button data-k="Space">Drift</button><button data-k="KeyW">Acelera</button>
+        <div class="m-dir" role="slider" aria-label="Volante" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <button data-k="KeyX">Lenta</button><button data-k="Space">Drift</button><button data-k="KeyS">Freio</button><button data-k="KeyW">Acelera</button>
       </div>
+      <div class="m-extra"><button data-h="KeyF">Sair do carro</button><button data-h="KeyC">Câmera</button><button data-h="KeyR">Voltar à pista</button></div>
       <div class="m-alto"><b class="m-grana"></b><button class="m-celbtn">Celular</button><button class="m-pausebtn">Pausar</button></div>
       <div class="m-gps" hidden></div>
       <div class="m-touch2"><div class="m-pad" aria-label="Andar"><i></i></div><button data-t="pular">Pular</button><button data-t="correr">Correr</button></div>
     </div>
     <div class="m-menu"></div>`;
   const $ = (s) => hud.querySelector(s);
-  const ui = { hud: $('.m-hud'), race: $('.m-race'), pos: $('.m-pos b'), of: $('.m-pos span'), time: $('.m-time'), cp: $('.m-cp'), prompt: $('.m-prompt'), big: $('.m-big'), speed: $('.m-speed b'), bar: $('.m-speed em'), menu: $('.m-menu'), map: $('.m-map').getContext('2d'), grana: $('.m-grana'), gps: $('.m-gps') };
+  const ui = { hud: $('.m-hud'), race: $('.m-race'), pos: $('.m-pos b'), of: $('.m-pos span'), time: $('.m-time'), cp: $('.m-cp'), prompt: $('.m-prompt'), big: $('.m-big'), speed: $('.m-speed b'), bar: $('.m-speed em'), menu: $('.m-menu'), map: $('.m-map').getContext('2d'), grana: $('.m-grana'), gps: $('.m-gps'), vale: $('.m-vale') };
+  const dedo = matchMedia('(pointer: coarse)').matches, dica = (s) => (dedo ? s.replace(/aperte [EF] para/, 'toque aqui para') : s);
   const mapImg = world.mapImage(1280);
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
   for (const b of hud.querySelectorAll('.m-touch button')) {
-    on(b, 'pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); input.keys.add(b.dataset.k); });
-    for (const ev of ['pointerup', 'pointercancel']) on(b, ev, () => input.keys.delete(b.dataset.k));
+    on(b, 'pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); input.keys.add(b.dataset.k); b.classList.add('ap'); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(b, ev, () => { input.keys.delete(b.dataset.k); b.classList.remove('ap'); }); // o botão some da tela com o dedo em cima: solta também
   }
+  for (const b of hud.querySelectorAll('.m-extra button')) on(b, 'click', () => { audio.start(); input.hits.add(b.dataset.h); });
+  // Volante de toque: quanto mais longe do meio, mais vira
+  const dir = $('.m-dir'), roda = dir.firstChild; let volta = 0;
+  const vira = (e) => { const r = dir.getBoundingClientRect(), x = clamp((e.clientX - r.left - r.width / 2) / (r.width * 0.4), -1, 1); volta = Math.abs(x) < 0.08 ? 0 : -Math.sign(x) * Math.abs(x) ** 1.35; roda.style.translate = `${(x * r.width * 0.3).toFixed(1)}px 0`; };
+  const solta = () => { volta = 0; roda.style.translate = ''; };
+  on(dir, 'pointerdown', (e) => { e.preventDefault(); dir.setPointerCapture(e.pointerId); vira(e); }); on(dir, 'pointermove', (e) => dir.hasPointerCapture(e.pointerId) && vira(e)); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(dir, ev, solta);
   on($('.m-pausebtn'), 'click', () => mode === 'drive' && showPause());
   on($('.m-celbtn'), 'click', () => (cel.aberto ? cel.fecha() : cel.abre()));
   on(ui.prompt, 'click', () => acao?.faz());
@@ -156,10 +164,10 @@ export async function start(root, exit) {
   const toque = { x: 0, z: 0, correr: false, pular: false }, pad = $('.m-pad'), bola = pad.firstChild;
   const alavanca = (e) => { const r = pad.getBoundingClientRect(), k = r.width / 2; let x = (e.clientX - r.left - k) / k, y = (e.clientY - r.top - k) / k; const l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l; toque.x = -x; toque.z = -y; bola.style.translate = `${x * k * 0.6}px ${y * k * 0.6}px`; };
   on(pad, 'pointerdown', (e) => { pad.setPointerCapture(e.pointerId); alavanca(e); }); on(pad, 'pointermove', (e) => pad.hasPointerCapture(e.pointerId) && alavanca(e));
-  for (const ev of ['pointerup', 'pointercancel']) on(pad, ev, () => { toque.x = toque.z = 0; bola.style.translate = ''; });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(pad, ev, () => { toque.x = toque.z = 0; bola.style.translate = ''; });
   on($('[data-t=pular]'), 'click', () => (toque.pular = true)); on($('[data-t=correr]'), 'click', (e) => e.target.setAttribute('aria-pressed', (toque.correr = !toque.correr)));
-  let olha = null; on(renderer.domElement, 'pointerdown', (e) => { if (mode === 'drive' && e.pointerType !== 'mouse') olha = [e.clientX, e.clientY]; });
-  on(window, 'pointermove', (e) => { if (!olha || e.pointerType === 'mouse') return; input.dx += (e.clientX - olha[0]) * 1.6; input.dy += (e.clientY - olha[1]) * 1.6; olha = [e.clientX, e.clientY]; }); on(window, 'pointerup', () => (olha = null));
+  let olha = null; on(renderer.domElement, 'pointerdown', (e) => { if (mode === 'drive' && e.pointerType !== 'mouse' && !olha) olha = [e.clientX, e.clientY, e.pointerId]; }); // só o dedo que começou no cenário gira a câmera
+  on(window, 'pointermove', (e) => { if (!olha || e.pointerId !== olha[2]) return; input.dx += (e.clientX - olha[0]) * 1.6; input.dy += (e.clientY - olha[1]) * 1.6; olha = [e.clientX, e.clientY, e.pointerId]; }); for (const ev of ['pointerup', 'pointercancel']) on(window, ev, (e) => { if (olha?.[2] === e.pointerId) olha = null; });
   on(renderer.domElement, 'mousedown', () => { if (mode === 'drive' && !cel.aberto && !input.locked) input.lock(); });
   input.onLockChange = (l) => { if (!l && mode === 'drive' && !cel.aberto) showPause(); };
 
@@ -167,7 +175,8 @@ export async function start(root, exit) {
   const best = (id) => store.get('mare.tempo.' + id, null);
 
   function menu(html, handlers) {
-    ui.menu.innerHTML = html;
+    const rol = ui.menu.scrollTop, era = ui.menu.firstElementChild?.className; input.keys.clear(); solta();
+    ui.menu.innerHTML = html; ui.menu.classList.toggle('pilha', !!ui.menu.querySelector('.m-garage')); ui.menu.scrollTop = era === ui.menu.firstElementChild?.className ? rol : 0;
     ui.menu.hidden = false;
     ui.hud.hidden = true;
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.12 }); handlers[el.dataset.a](el.dataset.v); });
@@ -199,7 +208,7 @@ export async function start(root, exit) {
         <div class="m-colors">${c.colors.map((k) => `<button data-a="color" data-v="${k}" style="--c:${k}" aria-label="Cor ${k}" aria-pressed="${k === m.visual.cor}"></button>`).join('')}</div>
         <button class="primary" data-a="go">Sair dirigindo</button>
         <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="estilo">Personagem</button><button data-a="loja">Veículos e casas</button></div>
-        <div class="m-list">${races.map((r) => `<button data-a="race" data-v="${r.id}"><b>${r.name}</b><span>${best(r.id) ? 'Recorde ' + formatTime(best(r.id)) : r.note}</span></button>`).join('')}</div>
+        <div class="m-list">${races.map((r) => `<button data-a="race" data-v="${r.id}"><b>${r.name}</b><span>${best(r.id) ? 'Recorde ' + formatTime(best(r.id)) : r.note}</span><em>${reais(PREMIOS[r.id])}</em></button>`).join('')}</div>
         <button class="quiet" data-a="exit">Voltar para a biblioteca</button>
       </div>`, {
       car: (i) => { setCar(+i); showMenu(); },
@@ -244,13 +253,16 @@ export async function start(root, exit) {
     mode = 'result'; input.unlock();
     const def = race.def, old = best(def.id), rec = !old || race.finalTime < old;
     if (rec) store.set('mare.tempo.' + def.id, race.finalTime);
-    const ganho = premio(def.id, race.place); ganhar(ganho, `${race.place}º em ${def.name}`);
+    const linhas = rendeu(def.id, { place: race.place, recorde: rec && !!old, drift: race.drift, batidas: race.batidas }), ganho = linhas.reduce((s, l) => s + l[1], 0); ganhar(ganho, `${race.place}º em ${def.name}`);
+    // O que esse dinheiro já compra, ou quanto falta para o próximo
+    const lista = [...CARS.filter((c) => !temVeiculo(c.id)).map((c) => ({ nome: c.name, preco: preco(c.preco), app: 'loja', id: c.id })), ...CASAS.filter((c) => !save.casas.includes(c.id)).map((c) => ({ nome: c.nome, preco: preco(c.preco), app: 'imoveis', id: c.id }))].filter((q) => q.app === 'imoveis' || vagaLivre()).sort((a, b) => a.preco - b.preco), alvo = lista.filter((q) => q.preco <= save.grana).at(-1) || lista[0];
     const rows = [...race.results].sort((a, b) => a.time - b.time);
     const rest = race.rivals.filter((r) => !r.done).sort((a, b) => b.d - a.d);
-    menu(`<div class="m-card"><h2>${race.place}º lugar</h2><p>${def.name} em ${formatTime(race.finalTime)}${rec ? '. Novo recorde!' : `. Recorde: ${formatTime(old)}`}</p><p class="m-premio">Prêmio: ${reais(ganho)}</p>
+    menu(`<div class="m-card"><h2>${race.place}º lugar</h2><p>${def.name} em ${formatTime(race.finalTime)}${rec ? '. Novo recorde!' : `. Recorde: ${formatTime(old)}`}</p><dl class="m-ganhos">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>+ ${reais(v)}</dd></div>`).join('')}<div class="total"><dt>Você ganhou</dt><dd>${reais(ganho)}</dd></div><div><dt>Saldo</dt><dd>${reais(save.grana)}</dd></div></dl>
+      ${alvo ? `<button class="m-alvo" data-a="comprar" data-v="${alvo.app}:${alvo.id}">${alvo.preco <= save.grana ? `Já dá para comprar: ${alvo.nome}` : `Faltam ${reais(alvo.preco - save.grana)} para: ${alvo.nome}`}<span>${reais(alvo.preco)}</span></button>` : ''}
       <ol>${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><span>${r.name}</span><b>${formatTime(r.time)}</b></li>`).join('')}${rest.map((r) => `<li><span>${r.name}</span><b>na pista</b></li>`).join('')}</ol>
       <button class="primary" data-a="again">Correr de novo</button><button data-a="free">Passear pela cidade</button><button data-a="garage">Garagem</button></div>`, {
-      again: () => beginRace(def), free: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); },
+      comprar: (v) => { endRace(); drive(); cel.abre(...v.split(':')); }, again: () => beginRace(def), free: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); },
     });
   }
   function endRace() { if (race) { race.dispose(); transito.corrida(null); } race = null; }
@@ -343,7 +355,7 @@ export async function start(root, exit) {
       tmp.set(Math.sin(clamp(G, -2.4, 2.4)) * 14, 0.85 - sobe * 6, Math.cos(clamp(G, -2.4, 2.4)) * 14).applyQuaternion(body.model.group.quaternion);
       camera.lookAt(look.copy(body.model.group.position).add(tmp));
     } else {
-      const back = (cam ? 9.5 : 5.9) + v * 0.018, up = cam ? 3.6 : 2.15;
+      const pe = clamp(1.1 - camera.aspect, 0, 0.6), back = (cam ? 9.5 : 5.9) * (1 + pe * 0.45) + v * 0.018, up = (cam ? 3.6 : 2.15) + pe * 1.1;
       const A = camH + G, alto = body.pos.y + up, perto = Math.cos(sobe * 0.9), livre = visada(world, body.pos.x, body.pos.z, -Math.sin(A), -Math.cos(A), back * perto, () => alto);
       recuo = snapCam || livre < recuo ? livre : damp(recuo, livre, 3, real);
       camPos.set(body.pos.x - Math.sin(A) * recuo, 0, body.pos.z - Math.cos(A) * recuo);
@@ -355,7 +367,7 @@ export async function start(root, exit) {
     shake = Math.max(shake * Math.exp(-7 * dt), body.impact * 0.5, body.surface !== 'road' && body.onGround ? v * 0.0009 : 0);
     camera.position.x += Math.sin(t * 61) * shake * 0.18;
     camera.position.y += Math.sin(t * 73) * shake * 0.18;
-    camera.fov = damp(camera.fov, 60 + Math.min(v, 70) * 0.32 - (1 - lento) * 9, 5, real);
+    camera.fov = damp(camera.fov, 60 + Math.min(v, 70) * 0.32 - (1 - lento) * 9 + clamp(1 - camera.aspect, 0, 0.55) * 26, 5, real); // tela em pé: abre a lente
     camera.updateProjectionMatrix();
     snapCam = false;
   }
@@ -526,7 +538,7 @@ export async function start(root, exit) {
       if (input.pressed('KeyH')) for (const f of [392, 494]) audio.tone({ freq: f, dur: 0.45, type: 'square', gain: 0.1 });
       const ctl = {
         throttle: input.down('KeyW', 'ArrowUp') ? 1 : 0, brake: input.down('KeyS', 'ArrowDown') ? 1 : 0,
-        steer: (input.down('KeyA', 'ArrowLeft') ? 1 : 0) - (input.down('KeyD', 'ArrowRight') ? 1 : 0), hand: input.down('Space'),
+        steer: clamp((input.down('KeyA', 'ArrowLeft') ? 1 : 0) - (input.down('KeyD', 'ArrowRight') ? 1 : 0) + volta, -1, 1), hand: input.down('Space'),
       };
       const gp = controle();
       if (gp) {
@@ -544,7 +556,7 @@ export async function start(root, exit) {
       if (body.batida) { audio.burst({ freq: 170, gain: 0.16, dur: 0.07 }); body.batida = 0; }
       if (body.pos.y < -1.4) { resetCar(); big('O mar levou!', 1.2, 'small'); }
       if (body.landed) { audio.burst({ freq: 260, gain: clamp(body.landed / 22, 0.1, 0.6), dur: 0.22 }); shake = body.landed / 30; body.landed = 0; }
-      if (body.impact > 0.25 && !body.wasHit) { audio.burst({ freq: 900, gain: body.impact * 0.6, dur: 0.25 }); body.wasHit = true; }
+      if (body.impact > 0.25 && !body.wasHit) { if (dedo) navigator.vibrate?.(Math.round(20 + body.impact * 60)); if (race?.state === 'run') race.batidas++; audio.burst({ freq: 900, gain: body.impact * 0.6, dur: 0.25 }); body.wasHit = true; }
       if (body.impact < 0.1) body.wasHit = false;
 
       if (race) {
@@ -557,7 +569,7 @@ export async function start(root, exit) {
       } else {
         acoes();
       }
-      const sl = Math.abs(body.slip), v = Math.abs(body.speed);
+      const sl = Math.abs(body.slip), v = Math.abs(body.speed); if (race?.state === 'run' && body.onGround && sl > 4 && v > 9) race.drift += v * dt;
       if (body.onGround && ((body.surface !== 'road' && v > 6 && Math.random() < 0.6) || sl > 4)) puff(body, clamp(body.surface === 'road' ? sl / 26 : 0.45, 0.1, 0.5));
       race?.rivals.forEach((r) => { if (r.body.surface !== 'road' && r.body.onGround && Math.random() < 0.18) puff(r.body, 0.35); });
     }
@@ -570,7 +582,7 @@ export async function start(root, exit) {
     });
     if (mode !== 'pause') {
       body.updateModel(aPe ? 0.0001 : dt); const f = mode === 'estilo' ? ape.pos : onde(), visao = { x: camera.position.x, z: camera.position.z, h: Math.atan2(look.x - camera.position.x, look.z - camera.position.z) }; if (aPe) visao.h = ape.camH;
-      transito.update(dt, f, { jogador: aPe ? null : body, pessoas: aPe ? [...gente.posicoes, ape.pos] : gente.posicoes, cam: visao, audio: mode === 'drive' ? audio : null });
+      transito.update(dt, f, { jogador: aPe ? null : body, parado: aPe ? body : null, pessoas: aPe ? [...gente.posicoes, ape.pos] : gente.posicoes, cam: visao, audio: mode === 'drive' ? audio : null });
       gente.update(dt, f, { carros: aPe ? transito.carros.filter((c) => c.vivo).map((c) => c.b) : [body, ...transito.carros.filter((c) => c.vivo).map((c) => c.b)], jogador: aPe ? ape.pos : null, cam: visao });
       cuidarGaragem(); if (mode === 'drive') seguirRota(dt);
     }
@@ -589,14 +601,14 @@ export async function start(root, exit) {
       const kmh = Math.round(Math.abs(body.speed) * 3.6);
       if (ui.kmh !== kmh) ui.speed.textContent = ui.kmh = kmh;
       ui.bar.style.transform = `scaleX(${clamp(rpm, 0.04, 1).toFixed(3)})`;
-      ui.race.hidden = !race;
+      ui.race.hidden = !race; ui.hud.classList.toggle('corre', !!race);
       if (race) {
         ui.pos.textContent = race.position() + 'º';
         ui.of.textContent = 'de ' + (race.rivals.length + 1);
         ui.time.textContent = formatTime(race.time);
-        ui.cp.textContent = `Portal ${Math.min(race.next + 1, race.cps.length)} de ${race.cps.length}`;
+        ui.cp.textContent = `Portal ${Math.min(race.next + 1, race.cps.length)} de ${race.cps.length}`; const vale = `Valendo ${reais(premio(race.def.id, race.position()))}`; if (ui.vale.textContent !== vale) ui.vale.textContent = vale;
       }
-      const prompt = race || !acao || cel.aberto ? '' : acao.texto;
+      const prompt = race || !acao || cel.aberto ? '' : dica(acao.texto);
       if (ui.prompt.textContent !== prompt) ui.prompt.textContent = prompt;
       if ((mapaT += real) > 1 / 32) { mapaT = 0; drawMap(); }
     }
