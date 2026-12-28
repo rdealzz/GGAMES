@@ -10,7 +10,7 @@ export const inland = (x, z) => costa(x) - z; // metros a partir da água
 export const orlaZ = (x) => costa(x) - RECUO;
 
 // Ruas do bairro
-export const RX = [-470, -376, -282, -188, -94, 0, 94, 188, 282, 376, 470], RZ = [70, 160, 250, 340, 430, 520];
+export const RX = [-564, -470, -376, -282, -188, -94, 0, 94, 188, 282, 376, 470, 564], RZ = [70, 160, 250, 340, 430, 520];
 export const AVENIDAS = [-188, 188], BRZ = -60;
 const meia = (x) => (AVENIDAS.includes(x) ? 6.6 : 4.6);
 const pedra = (x, z, cx, cz, rx, rz, h, p) => { const d = ((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2; return d >= 1 ? 0 : h * (1 - d) ** p; };
@@ -20,7 +20,7 @@ export function rawHeight(x, z) {
   let y = s < 0 ? Math.max(-14, s * 0.055) : Math.min(s, 70) * 0.045 + clamp(s - 70, 0, 900) * 0.008;
   if (s > 0) {
     const ax = Math.abs(x);
-    if (ax > 520 && s > 100) y += smoothstep(540, 720, ax) * smoothstep(110, 290, s) * (0.12 + 0.88 * smoothstep(-20, 130, z)) * (6 + 66 * fbm(x / 210 + 3, z / 210 + 8, 4) ** 1.5);
+    if (ax > 580 && s > 100) y += smoothstep(585, 735, ax) * smoothstep(110, 290, s) * (0.12 + 0.88 * smoothstep(-20, 130, z)) * (6 + 66 * fbm(x / 210 + 3, z / 210 + 8, 4) ** 1.5);
     if (s > 790) y += smoothstep(800, 1320, s) * (30 + 235 * fbm(x / 340 + 1.7, z / 340 + 4.2, 5) ** 1.5);
     if (s < 72) y += 0.25 * smoothstep(12, 40, s) * smoothstep(72, 55, s) * (noise(x / 9, z / 9) - 0.3); // montinhos da areia
   }
@@ -43,6 +43,7 @@ export class Mapa {
     this.solids = new Map(); // grade de colisão
     this.soltos = []; // coisas que mudam de lugar (carros parados): { x, z, hw, hd, s, c }
     this.moveis = []; // carros andando: só quem está a pé esbarra neles por aqui
+    this.clareiras = []; // [x0, x1, z0, z1]: a mata não nasce aqui
     this.pontos = []; // onde alguém pode sentar ou deitar
     this.ramps = [];
     this.pisos = new Map(); // grade de pisos construídos: lotes, garagens, rampas de entrada
@@ -72,14 +73,15 @@ export class Mapa {
     A.forEach((p, i) => { const mix = (k, a, b) => lerp(a, b, smoothstep(-16, 16, i - k)); p.half = i < c1 + 100 ? mix(c1, i < 30 ? mix(0, W.serra, W.orla) : W.orla, W.serra) : i < c2 + 100 ? mix(c2, W.serra, W.br) : i > A.length - 60 ? mix(A.length, W.serra, W.orla) : mix(c3, W.br, W.serra); });
     rua('Avenida da Orla', 14, W.orla, f(0, c1)); rua('Subida do Pontal', 16, W.serra, f(c1, c2)); rua('BR-101', 15, W.br, f(c2, c3)); rua('Descida do Costão', 16, W.serra, [...A.slice(c3), A[0]]);
     rua('Estrada da Serra', 16, W.serra, serra); rua('Alameda do Mirante', 13, 5, alto); rua('Ladeira do Morro', 13, 5, morro);
-    const nomes = ['Rua das Gaivotas', 'Rua do Farol', 'Rua dos Coqueiros', 'Avenida Beira-Rio', 'Rua do Mercado', 'Rua da Praça', 'Rua das Conchas', 'Avenida do Porto', 'Rua dos Pescadores', 'Rua da Maré', 'Rua do Sol'];
+    rua('Marginal da Indústria', 13, 5, amostra([[430, BRZ], [424, -96], [392, -134], [335, -150], ...[250, 150, 50, -50, -150, -250].map((x) => [x, -150]), [-335, -150], [-392, -134], [-424, -96], [-430, BRZ]]));
+    const nomes = ['Rua do Costão', 'Rua das Gaivotas', 'Rua do Farol', 'Rua dos Coqueiros', 'Avenida Beira-Rio', 'Rua do Mercado', 'Rua da Praça', 'Rua das Conchas', 'Avenida do Porto', 'Rua dos Pescadores', 'Rua da Maré', 'Rua do Sol', 'Rua do Pontal'];
     const reta = (x0, z0, x1, z1) => { const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 2); return Array.from({ length: n + 1 }, (_, i) => new THREE.Vector3(lerp(x0, x1, i / n), 0, lerp(z0, z1, i / n))); };
     RX.forEach((x, i) => rua(nomes[i], 13, meia(x), reta(x, AVENIDAS.includes(x) ? BRZ : RZ[0], x, orlaZ(x)), { bairro: true, av: AVENIDAS.includes(x) }));
     ['Rua da Estação', 'Rua Alta', 'Rua do Coreto', 'Rua da Igreja', 'Rua da Feira', 'Rua do Surfe'].forEach((n, i) => rua(n, 13, 4.6, reta(RX[0], RZ[i], RX.at(-1), RZ[i]), { bairro: true }));
     this.serra = serra;
     // Quadras do bairro, já descontando as ruas
     this.quadras = [];
-    for (let j = 0; j < RZ.length; j++) for (let i = 0; i < RX.length - 1; i++) this.quadras.push({ i, j, x0: RX[i] + meia(RX[i]), x1: RX[i + 1] - meia(RX[i + 1]), z0: RZ[j] + 4.6, z1: j < RZ.length - 1 ? RZ[j + 1] - 4.6 : null });
+    for (let j = 0; j < RZ.length; j++) for (let i = 0; i < RX.length - 1; i++) this.quadras.push({ n: i, i: i - 1, j, x0: RX[i] + meia(RX[i]), x1: RX[i + 1] - meia(RX[i + 1]), z0: RZ[j] + 4.6, z1: j < RZ.length - 1 ? RZ[j + 1] - 4.6 : null });
     // Trilha do rali, na areia perto da água
     this.sand = Array.from({ length: 881 }, (_, i) => { const x = -880 + i * 2; return new THREE.Vector3(x, 0, costa(x) - lerp(34 + 9 * Math.sin(x / 47), 51, Math.exp(-(((x + 405) / 46) ** 2)))); }); // contorna a entrada do píer
     this.coast = A;
@@ -116,7 +118,7 @@ export class Mapa {
     }
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
       const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF, raw = rawHeight(x, z);
-      const cidade = Math.abs(x) < 480 && z > 62 && z < orlaZ(x) + 6;
+      const cidade = Math.abs(x) < 574 && z > 62 && z < orlaZ(x) + 6;
       H[k] = cidade ? raw : D[k] < 34 ? lerp(RY[k], raw, smoothstep(6, 32, D[k])) : raw;
     }
   }

@@ -58,7 +58,8 @@ export class Shell {
     this.max = Math.min(this.max, teto);
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) ? 2 : 4), this.max); // começa onde a última partida ficou firme
-    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0 };
+    if (opt.quality !== 'auto') this.level = this.escolhido;
+    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
       const fit = Math.min(1, Math.sqrt(3.7e6 / (w * h * L.scale * L.scale))); // teto de pixels para telas enormes
@@ -92,12 +93,13 @@ export class Shell {
     if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
   }
   enviar(cena, cam, passes = []) {
-    const r = this.renderer, alvo = this.post.main, mudou = [];
-    cena.traverse((o) => { if (o === cena || o.isLight || (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    const r = this.renderer, alvo = this.post.main, mudou = [], lods = [];
+    cena.traverse((o) => { if (o.isLOD && o.autoUpdate) { o.autoUpdate = false; lods.push(o); } o.userData.versao?.(1); if (o === cena || o.isLight || // sem isto só a versão de longe subia, e a de perto engasgava ao chegar
+      (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     alvo.viewport.set(0, 0, 16, 16); alvo.scissor.set(0, 0, 16, 16); alvo.scissorTest = true; r.setRenderTarget(alvo);
-    try { r.render(cena, cam); for (const p of passes) p(r); } finally {
+    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); if (lods.length) r.render(cena, cam); for (const p of passes) p(r); } finally {
       alvo.viewport.set(0, 0, alvo.width, alvo.height); alvo.scissor.set(0, 0, alvo.width, alvo.height); alvo.scissorTest = false; r.setRenderTarget(null); this.post.cutBlur();
-      for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; }
+      for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; } for (const o of lods) { o.autoUpdate = true; o.userData.versao?.(); }
     }
   }
   get detail() { return LEVELS[this.level].detail; }
@@ -120,19 +122,24 @@ export class Shell {
     this.fps = fps;
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS`;
     this.fpsEl.hidden = !opt.fps;
-    g.t = g.n = g.late = 0;
+    g.t = g.n = g.late = 0; g.desde += 0.5;
     if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
     if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') { if (opt.quality !== 'auto') this.fix(); return; }
     if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
-      this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 45; this.applyLevel(); return;
+      g.piso = g.antes * 0.85; this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 5; // e não tenta de novo enquanto ficar nesse ritmo
+      this.applyLevel(); return;
     }
+    // Trocar de nível recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num nível que já não segurou
     if (fps < 57 && bad > 0.12) {
+      if (g.piso && fps > g.piso) return;
+      if (fps > 38 && ++g.ruim < 3) return; g.ruim = 0; if (g.desde < 30) g.teto = Math.min(g.teto, this.level - 1);
       if (!g.antes) { g.antes = fps; g.nivel = this.level; g.inutil = 0; }
       if (this.level > 0) { this.level = Math.max(0, this.level - (fps < 38 ? 2 : 1)); this.applyLevel(); }
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
-    } else if ((g.antes = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < this.max) { this.level++; g.good = 0; g.wait = 1.5; this.applyLevel(); }
+    } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < Math.min(this.max, g.teto)) { this.level++; g.good = g.desde = 0; g.wait = 1.5; this.applyLevel(); }
   }
-  fix() { const want = Math.min(this.max, { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4); if (want !== this.level) { this.level = want; this.applyLevel(); } }
+  get escolhido() { return Math.min(this.max, { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4); }
+  fix() { const want = this.escolhido; if (want !== this.level) { this.level = want; this.applyLevel(); } }
   run(frame) {
     let last = performance.now(), erros = 0;
     const tick = (now) => {

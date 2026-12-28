@@ -181,6 +181,7 @@ export class World extends Mapa {
     this.sun.target.position.copy(f);
     for (const c of this.chunks) { const d = Math.hypot(c.x - focus.x, c.z - focus.z), l = d < 270 ? 0 : d < 620 ? 1 : 2; c.l = l; c.m.geometry = c.gs[l]; }
     for (const b of this.blocos) { const v = b.cs.every((c) => c.l === 2); b.m.visible = v; for (const c of b.cs) c.m.visible = !v; }
+    for (const { g, n } of this.cortes) { const s = g.boundingSphere, d = Math.hypot(s.center.x - focus.x, s.center.z - focus.z) - s.radius; g.setDrawRange(0, n[d < 170 ? 2 : d < 420 ? 1 : 0]); }
     this.bosque.update(focus);
   }
 }

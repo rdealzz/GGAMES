@@ -14,7 +14,7 @@ npm run dev
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
-Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Sete carros, três picapes e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho. Nas picapes, o aerofólio dá lugar às peças de caçamba (santo-antônio e capota marítima).
+Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospital, supermercado, complexo esportivo, parques, morro, serra e BR de reta longa com distrito industrial, posto, fazenda e usina solar. São seis provas, com a largada marcada na rua e no minimapa. Sete carros, três picapes e seis motos próprios, com primeira pessoa em tudo (cabine com painel, volante e retrovisores que refletem a rua, guidão da moto e olhos do personagem a pé), e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho. Nas picapes, o aerofólio dá lugar às peças de caçamba (santo-antônio e capota marítima).
 
 | Tecla | Ação |
 | --- | --- |
@@ -44,7 +44,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com i
 
 ## Imagem e desempenho
 
-A cena é desenhada em HDR, com desfoque de movimento, brilho, adaptação de luz e curva de filme (`src/shared/post.js`). A qualidade sobe e desce sozinha mirando 60 quadros por segundo (`src/shared/shell.js`); em placas de vídeo muito simples pode não chegar lá.
+A cena é desenhada em HDR, com desfoque de movimento, brilho, adaptação de luz e curva de filme (`src/shared/post.js`). A qualidade se ajusta sozinha mirando 60 quadros por segundo e para de insistir num nível que a máquina não segura (`src/shared/shell.js`); em placas de vídeo muito simples pode não chegar lá.
 
 ## Modelos 3D
 
@@ -73,7 +73,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
 - `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
-- `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
+- `src/games/mare-alta/mapa.js`, `cidade.js`, `bairros.js` e `natureza.js`: ruas e relevo, construções, escola/hospital/indústria e afins, vegetação
 - `src/games/mare-alta/race.js`: provas e rivais
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo

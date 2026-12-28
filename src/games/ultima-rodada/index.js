@@ -11,7 +11,7 @@ import { Corpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadHands } from './models.js';
+import { GUN_INFO, MIRA, brass, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
@@ -269,7 +269,11 @@ export async function start(root, exit) {
       bodies.set(f, new Corpo(f.team, scene, f.skins, bodies.size));
     }
     game.begin();
-    shell.enviar(scene, camera, [(r) => vm.aquece(r)]);
+    // Efeitos e armas de todo mundo sobem agora, não no primeiro tiro
+    const tudo = new THREE.Group(), traco = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    tudo.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })), new THREE.Sprite(vm.flashMat), new THREE.Mesh(tracerGeo, traco), new THREE.Mesh(holeGeo, holeMat), new THREE.Mesh(caseGeo, caseMat), ...Object.values(nadeMat).map((m) => new THREE.Mesh(nadeGeo, m)));
+    for (const f of game.fighters) if (!f.isPlayer) for (const id of Object.keys(GUN_INFO)) tudo.add(buildGun(id, true, f.skins(id)));
+    scene.add(tudo); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); tudo.removeFromParent();
     resume();
   }
   function resume() {

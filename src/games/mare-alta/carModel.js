@@ -152,6 +152,7 @@ export function buildCar(spec, look = {}, { px = 284, still = true, perto = 30 }
   for (const m of asa) m.castShadow = true;
   lod.addLevel(near, 0, 0.08); lod.addLevel(far, perto, 0.08); shell.add(lod, vulto(B.longe));
   lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const l = this.getCurrentLevel(); if (l !== api.nivel) { api.nivel = l; for (const w of wheels) w.troca(l); } };
+  lod.userData.versao = (l) => { for (const w of wheels) w.troca(l ?? api.nivel); };
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(c.picape ? 3.85 : 3.5, c.picape ? c.wb + 4 : 6.4).rotateX(-Math.PI / 2), contact()); blob.position.y = 0.012; blob.renderOrder = 1; group.add(blob);
 
   const espelhos = new Espelhos(spec.id, near), placas = letrasDe(spec.id).map(([g, d]) => { const m = new THREE.Mesh(g, noBlur(new THREE.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.4 }))); m.userData.cor = d.cor; m.receiveShadow = true; near.add(m); return m; });

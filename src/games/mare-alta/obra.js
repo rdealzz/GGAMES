@@ -14,17 +14,19 @@ export function ruido() { // ruído que se repete sem emenda, com 4 escalas dife
   return t;
 }
 
-const PLACAS = ['PADARIA PÃO QUENTE', 'FARMÁCIA DA ORLA', 'AÇAÍ DO PORTO', 'MERCADINHO MARÉ', 'BOTECO DO SIRI', 'SURF SHOP', 'PASTEL & CALDO', 'BARBEARIA', 'LOTÉRICA', 'SORVETERIA', 'POUSADA FAROL', 'CHAVEIRO', 'PEIXARIA', 'BIKE & CIA', 'PET SHOP', 'PAPELARIA', 'OFICINA MARÉ ALTA', 'POSTO MARÉ', 'LARGADA', 'CHEGADA', 'QUIOSQUE 1', 'QUIOSQUE 2', 'QUIOSQUE 3', 'VENDE-SE', 'BR-101  NORTE', 'PRAIA  2 km', 'SERRA  MIRANTE', 'CENTRO', 'IMOBILIÁRIA', 'AUTO CENTER', 'CORRIDA HOJE', 'GGAMES RACING'];
+const PLACAS = ['PADARIA PÃO QUENTE', 'FARMÁCIA DA ORLA', 'AÇAÍ DO PORTO', 'MERCADINHO MARÉ', 'BOTECO DO SIRI', 'SURF SHOP', 'PASTEL & CALDO', 'BARBEARIA', 'LOTÉRICA', 'SORVETERIA', 'POUSADA FAROL', 'CHAVEIRO', 'PEIXARIA', 'BIKE & CIA', 'PET SHOP', 'PAPELARIA', 'OFICINA MARÉ ALTA', 'POSTO MARÉ', 'LARGADA', 'CHEGADA', 'QUIOSQUE 1', 'QUIOSQUE 2', 'QUIOSQUE 3', 'VENDE-SE', 'BR-101  NORTE', 'PRAIA  2 km', 'SERRA  MIRANTE', 'CENTRO', 'IMOBILIÁRIA', 'AUTO CENTER', 'CORRIDA HOJE', 'GGAMES RACING',
+  'ESCOLA MUNICIPAL', 'HOSPITAL DA ILHA', 'PRONTO-SOCORRO', 'SUPERMERCADO MARÉ', 'GINÁSIO DA ILHA', 'PARQUE DO LAGO', 'BOMBEIROS', 'HOTEL ATLÂNTICO', 'POSTO DA ESTRADA', 'RESTAURANTE', 'TRANSPORTES MARÉ', 'CERÂMICA MARÉ', 'DEPÓSITO', 'FÁBRICA DE GELO', 'FAZENDA SANTA LUZ', 'MADEIREIRA', 'USINA SOLAR'];
+const CORES2 = [['#1d3f63', '#ffffff'], ['#1f7f8f', '#ffffff'], ['#d42a22', '#ffffff'], ['#0f7a4a', '#ffffff'], ['#d9d4c7', '#8c3a22'], ['#3f3a34', '#f1e6c8'], ['#f1ede2', '#b01e18'], ['#4a1f16', '#ffe2b0'], ['#c8321f', '#ffffff'], ['#6b2a1c', '#ffe9c4'], ['#0f4fa0', '#ffffff'], ['#8c4a35', '#fff0dc'], ['#2f6f4a', '#ffffff'], ['#1b6f9c', '#ffffff'], ['#6e4527', '#ffeccb'], ['#6e4527', '#ffeccb'], ['#1b4f78', '#ffffff']];
 const CORES = [['#7a2f1c', '#ffe9c4'], ['#0c6b3c', '#ffffff'], ['#4b1568', '#ffd84d'], ['#c8321f', '#fff3d6'], ['#f0b323', '#3b1a08'], ['#0f5f7a', '#ffffff'], ['#f4efe2', '#a02216'], ['#1a1d22', '#f0b323'], ['#0f4fa0', '#ffffff'], ['#f7a8c4', '#5a1030'], ['#f4efe2', '#12505a'], ['#e0a21a', '#1a1d22'], ['#1b6f9c', '#ffffff'], ['#23262b', '#7be36a'], ['#e2572b', '#ffffff'], ['#2b7fd0', '#fff6cf']];
 let letras = null;
-function placas() { // atlas dos letreiros: 2 colunas x 16 linhas
+function placas() { // atlas dos letreiros: 2 colunas x 32 linhas
   if (letras) return letras;
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-  PLACAS.forEach((t, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 64, [f, l] = i >= 24 && i < 28 ? ['#0b6b45', '#ffffff'] : i === 23 ? ['#ffd21f', '#1a1d22'] : i === 18 || i === 19 || i >= 30 ? ['#101316', '#ffffff'] : i === 16 ? ['#ef4b2f', '#ffffff'] : CORES[i % 16]; g.fillStyle = f; g.fillRect(x, y, 512, 64); g.fillStyle = l; g.font = "850 43px 'Archivo Variable', sans-serif"; g.fillText(t, x + 256, y + 35, 480); });
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 2048; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  PLACAS.forEach((t, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 64, [f, l] = i >= 32 ? CORES2[i - 32] : i >= 24 && i < 28 ? ['#0b6b45', '#ffffff'] : i === 23 ? ['#ffd21f', '#1a1d22'] : i === 18 || i === 19 || i >= 30 ? ['#101316', '#ffffff'] : i === 16 ? ['#ef4b2f', '#ffffff'] : CORES[i % 16]; g.fillStyle = f; g.fillRect(x, y, 512, 64); g.fillStyle = l; g.font = "850 43px 'Archivo Variable', sans-serif"; g.fillText(t, x + 256, y + 35, 480); });
   letras = new THREE.CanvasTexture(c); letras.colorSpace = THREE.SRGBColorSpace; letras.anisotropy = 8;
   return letras;
 }
-export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.indexOf(n); return [(i % 2) * 0.5 + 0.004, 1 - Math.floor(i / 2) / 16 - 1 / 16 + 0.002, 0.492, 1 / 16 - 0.004]; };
+export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.indexOf(n); return [(i % 2) * 0.5 + 0.004, 1 - Math.floor(i / 2) / 32 - 1 / 32 + 0.001, 0.492, 1 / 32 - 0.002]; };
 
 export function soltarObra() { ruidoTex?.dispose(); letras?.dispose(); ruidoTex = letras = null; }
 
@@ -88,8 +90,8 @@ else if(tp<5.5||tp>20.5&&tp<21.5){
   if(tp>3.6&&tp<4.6)C=mix(C,C*.5,ch(U.y-.45,px)*.55);
 }
 else if(tp<6.5){ // telha de barro
-  vec2 q=vec2(U.x/.23,U.y/.36);vec2 id=floor(q);vec2 f=fract(q);float on=abs(sin(q.x*3.14159)),k=rd(id);
-  C*=.42+.42*k;C=mix(C,vec3(.10,.085,.06),smoothstep(.45,.8,n1.r+n2.r*.35)*.75);C*=mix(.45+.62*on*(.55+.45*smoothstep(0.,.3,f.y)),.86,longe);AL=(on*.05+f.y*.02)*(1.-longe);R=.8;}
+  vec2 q=vec2(U.x/.23,U.y/.36);vec2 id=floor(q);vec2 f=fract(q);float on=abs(sin(q.x*3.14159)),k=rd(id),nit=1.-smoothstep(.03,.10,px);k=mix(.5,k,nit);
+  C*=.42+.42*k;C=mix(C,vec3(.10,.085,.06),smoothstep(.45,.8,n1.r+n2.r*.35)*.75);C*=mix(1.,.45+.62*on*(.55+.45*smoothstep(0.,.3,f.y)),nit*(1.-longe));AL=(on*.05+f.y*.02)*nit*(1.-longe);R=.8;}
 else if(tp<7.5){vec2 q=vec2(U.x/.4,U.y/.2);q.x+=step(1.,mod(floor(q.y),2.))*.5;vec2 f=abs(fract(q)-.5),id=floor(q);float m=max(smoothstep(.455,.485,f.x),smoothstep(.41,.47,f.y));C*=mix(.52+.4*rd(id),.72,longe);C*=1.-.18*step(.5,fract(U.y/.04))*(1.-smoothstep(.004,.02,px));C=mix(C,vec3(.27,.245,.21)*(.7+.5*n2.g),m*(1.-longe*.6));C*=.75+.4*n2.r;C=mix(C,vec3(.24,.21,.18),smoothstep(.55,.75,n1.r+n2.g*.2)*.5);AL=-m*.008*(1.-longe);R=.92;}
 else if(tp<8.5){float t=U.y/.16,f=abs(fract(t)-.5);float k=rd(vec2(floor(t),oM.y));C*=.7+.45*k;C*=.8+.35*rz(vec2(U.x*.05,U.y*.7+k)).g;C*=1.-.75*smoothstep(.43,.49,f)*(1.-longe);AL=-smoothstep(.42,.49,f)*.01;R=.72;}
 else if(tp<9.5){vec2 q=U/oM.z;vec2 f=abs(fract(q)-.5);float j=smoothstep(.5-px/oM.z-.012,.5-.004,max(f.x,f.y))*(1.-longe);C*=.5+.3*n1.r+.2*n2.r+.1*(rd(floor(q))-.5);C*=1.-.4*j;C*=1.-.18*smoothstep(.62,.8,n2.g);AL=-j*.01+n2.g*.002;R=.9;}
@@ -117,7 +119,7 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
 }
 else if(tp<20.5){float f=rz(vec2(U.x*1.9,U.y*.10)).b*.6+rz(vec2(U.x*.7,U.y*.06)).g*.6;C*=.45+.95*f;C*=.62+.38*fract(U.y/.55);AL=f*.03;R=.95;}
 else if(tp<22.5){float g=rz(oP.xz*2.1).b,h=rz(oP.xz*.5).g;C*=.42+.45*n1.r+(.45*g+.3*h)*(1.-longe)+.12*n2.g;C=mix(C,vec3(.23,.15,.08)*(.7+.5*h),smoothstep(.56,.7,n1.r*.7+n2.r*.35)*.75);R=1.;AL=g*.014+h*.01;}
-else{float f=sin(U.x*42.);C*=.75+.25*f*(1.-longe);C=mix(C,vec3(.16,.07,.035),smoothstep(.55,.8,n1.r+n2.r*.4)*.7);AL=f*.012*(1.-longe);R=.5;ME=.55;}
+else{float nit=1.-smoothstep(.012,.045,px),f=sin(U.x*42.);C*=.8+.2*f*nit;C*=.86+.24*n2.g;C=mix(C,vec3(.20,.10,.055),smoothstep(.70,.98,n1.r+n2.r*.4)*.55);AL=f*.012*nit;R=.64;ME=.2;} // zinco: a onda some antes de cintilar
 diffuseColor.rgb=C;
 `;
 
@@ -141,6 +143,12 @@ export function materialObra(extra = {}) {
 const PRE = new THREE.MeshBasicMaterial({ colorWrite: false });
 // Monta peças simples e junta tudo por pedaço do mapa
 const cor = new THREE.Color();
+// Põe no fim as faces finas demais para serem vistas de longe (menos de um pixel): world.update corta por distância
+function porTamanho(a) {
+  const G = [[], [], []], p = a.p, q = (i, j) => Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]);
+  for (let k = 0; k < a.i.length; k += 3) { const [x, y, z] = [a.i[k], a.i[k + 1], a.i[k + 2]], A = q(x, y), B = q(y, z), C = q(z, x), s = (A + B + C) / 2, fina = (2 * Math.sqrt(Math.max(0, s * (s - A) * (s - B) * (s - C)))) / Math.max(A, B, C, 1e-6); G[fina > 0.4 ? 0 : fina > 0.13 ? 1 : 2].push(x, y, z); }
+  return { i: G[0].concat(G[1], G[2]), n: [G[0].length, G[0].length + G[1].length, a.i.length] };
+}
 export class Obra {
   constructor(celula = 170) { this.celula = celula; this.partes = new Map(); this.base(0, 0, 0, 0); }
   base(x, y, z, ry = 0) { this.ry = ry; this.b = [x, y, z, Math.sin(ry), Math.cos(ry)]; const k = Math.floor(x / this.celula) * 1000 + Math.floor(z / this.celula); let p = this.partes.get(k); if (!p) this.partes.set(k, (p = { p: [], n: [], c: [], m: [], u: [], i: [] })); this.a = p; return this; }
@@ -186,11 +194,11 @@ export class Obra {
     for (let i = 0; i <= n; i++) { const t = (i / n) * 6.28319, ct = Math.cos(t), st = Math.sin(t), nn = [0, 1, 2].map((j) => u[j] * ct + v[j] * st); for (const [o, rr] of [[a, r], [b, r1]]) { const px = o[0] + nn[0] * rr, py = o[1] + nn[1] * rr, pz = o[2] + nn[2] * rr; A.p.push(bx + px * co + pz * s, by + py, bz - px * s + pz * co); A.n.push(nn[0] * co + nn[2] * s, nn[1], -nn[0] * s + nn[2] * co); A.c.push(cor.r, cor.g, cor.b); A.m.push(0, rg, m, 0); A.u.push(0, 0); } }
     for (let i = 0; i < n; i++) { const q = k + i * 2; A.i.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
   }
-  malhas(mat, { sombra = true, ordem = 0, pre = false } = {}) {
+  malhas(mat, { sombra = true, ordem = 0, pre = false, corta = null } = {}) {
     const out = [];
     for (const a of this.partes.values()) {
       if (!a.i.length) continue;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(a.c, 3)); g.setAttribute('mt', new THREE.Float32BufferAttribute(a.m, 4)); g.setAttribute('um', new THREE.Float32BufferAttribute(a.u, 2)); g.setIndex(a.i);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(a.c, 3)); g.setAttribute('mt', new THREE.Float32BufferAttribute(a.m, 4)); g.setAttribute('um', new THREE.Float32BufferAttribute(a.u, 2)); if (corta) { const t = porTamanho(a); g.setIndex(t.i); corta.push({ g, n: t.n }); } else g.setIndex(a.i);
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.castShadow = sombra; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = ordem; m.onBeforeRender = (r, s, cam) => mat.userData.u.olho.value.setFromMatrixPosition(cam.matrixWorld); out.push(m);
       if (pre) { const q = new THREE.Mesh(g, PRE); q.matrixAutoUpdate = false; q.renderOrder = -10; out.push(q); }
