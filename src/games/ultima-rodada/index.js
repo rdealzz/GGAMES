@@ -11,7 +11,8 @@ import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
 import { GUN_INFO, brass, loadHands } from './models.js';
-import { Inventario } from './inventario.js';
+import { Lobby } from './lobby.js';
+import { loadGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
 import { Visao } from './visao.js';
 import { displaySettings, bindDisplay } from '../../shared/opcoes.js';
@@ -21,7 +22,7 @@ const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
-  await Promise.all([loadBodies(), loadHands()]);
+  await Promise.all([loadBodies(), loadHands(), loadGente()]);
   const shell = new Shell(root, 'rodada');
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
@@ -44,14 +45,13 @@ export async function start(root, exit) {
     map = new GameMap(id, renderer);
     scene = map.scene;
     scene.add(muzzle);
-    shell.setSun(map.sun);
     vm.use(map);
-    const L = map.theme.look;
-    Object.assign(shell.post.look, { exposure: L.exposure, contrast: L.contrast, saturation: L.saturation, bloom: L.bloom });
-    shell.post.look.tint.set(L.tint); shell.post.look.shadow.set(L.shadow);
-    shell.post.cutBlur();
     radarImg = map.radar(8);
+    lobby?.poeMapa(map);
   }
+  // Luz e cor da imagem: cada mapa tem as suas, e o lobby também
+  const padrao = { vignette: shell.post.look.vignette, adapt: shell.post.look.adapt };
+  function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); shell.post.look.shadow.set(shadow); shell.post.cutBlur(); }
 
   // ── Efeitos ──
   const fx = [];
@@ -223,34 +223,43 @@ export async function start(root, exit) {
     bindDisplay(ui.menu, on);
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
-  const settings = () => `<label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}`;
+  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${sens}"></label><label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}</div>`;
   const keys = `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; botão direito usa a luneta ou o golpe forte da faca</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C ou Ctrl</dt><dd>agachar</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  // ── Lobby em 3D ──
+  const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
+  const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
+  const somLobby = { passa: () => audio.burst({ freq: 2600, type: 'bandpass', q: 6, gain: 0.07, dur: 0.03 }), clique: () => { audio.burst({ freq: 900, gain: 0.3, dur: 0.05 }); audio.burst({ freq: 2400, type: 'bandpass', q: 4, gain: 0.2, dur: 0.03, delay: 0.05 }); audio.tone({ freq: 150, to: 80, dur: 0.09, gain: 0.25 }); }, anda: () => audio.burst({ freq: 340, gain: 0.16, dur: 0.5 }), troca: () => { for (const [t, k] of [[0, 1700], [0.16, 1300], [0.27, 2300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.3, dur: 0.05, delay: t }); } };
+  const partida = () => lobby.estado({ mapa: mapId, modo: kind, nivel: level });
+  lobby.liga(telaLobby.lastChild, on, {
+    jogar: newGame, sair: exit, som: (n) => { audio.start(); somLobby[n](); }, pintou: () => { somLobby.troca(); vm.prepare(); },
+    mapa: (k) => { if (k === mapId) return; mapId = k; store.set('rodada.mapa', k); partida(); drop(); setTimeout(() => setMap(k), 60); },
+    modo: (k) => { kind = k; store.set('rodada.modo', k); partida(); }, nivel: (k) => { level = k; store.set('rodada.nivel', k); partida(); },
+    ajustes: () => { lobby.travado = true; menu(`<div class="u-card"><h2>Ajustes</h2>${settings()}<details><summary>Controles</summary>${keys}</details><button class="primary" data-a="ok">Pronto</button></div>`, { ok: fechaAjustes }); },
+    mudou: (anda) => { const r = lobby.resumo; ficha.hidden = !r; if (r) { text(ficha.children[0], r[0]); text(ficha.children[1], r[1]); } if (anda && telaLobby.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) setTimeout(() => foca(0, 1), 80); },
+  });
+  function fechaAjustes() { lobby.travado = false; ui.menu.hidden = true; }
+  // Setas e controle andam entre as teclas visíveis
+  function foca(dx, dy) {
+    const L = [...telaLobby.querySelectorAll('.l-tecla:not([hidden])')], c = (b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, at = document.activeElement; if (!L.length) return;
+    if (!L.includes(at)) { L[0].focus({ focusVisible: true }); return; } const [x, y] = c(at); let m = null, d = 1e9; for (const b of L) { if (b === at) continue; const [a, e] = c(b), u = (a - x) * dx + (e - y) * dy, v = Math.abs((a - x) * dy) + Math.abs((e - y) * dx); if (u < 6) continue; const k = u + v * 2.2; if (k < d) { d = k; m = b; } } m?.focus({ focusVisible: true });
+  }
+  on(window, 'keydown', (e) => { if (mode !== 'menu') return; if (e.code === 'Escape') { if (lobby.travado) fechaAjustes(); else if (lobby.aberta) lobby.fecha(); else if (lobby.parada !== 'base') lobby.vai('base'); return; } if (lobby.travado) return; const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (d) { e.preventDefault(); foca(...d); } });
+  let puxa = null;
+  on(telaLobby, 'pointerdown', (e) => { if (lobby.aberta && !e.target.closest('button')) { puxa = [e.clientX, e.clientY]; lobby.arrasta = true; telaLobby.setPointerCapture(e.pointerId); } });
+  on(telaLobby, 'pointermove', (e) => { if (!puxa) return; lobby.gira(e.clientX - puxa[0], e.clientY - puxa[1]); puxa = [e.clientX, e.clientY]; });
+  for (const ev of ['pointerup', 'pointercancel']) on(telaLobby, ev, () => { puxa = null; lobby.arrasta = false; });
+  on(telaLobby, 'wheel', (e) => { if (!lobby.aberta) return; lobby.zoom = clamp(lobby.zoom - Math.sign(e.deltaY) * 0.08, 0.7, 1.6); e.preventDefault(); });
   function showMenu() {
     mode = 'menu';
-    ui.hud.hidden = true;
-    toggleBuy(false);
-    const pick = (list, cur, a) => Object.entries(list).map(([k, l]) => `<button data-a="${a}" data-v="${k}" aria-pressed="${k === cur}">${l.name}</button>`).join('');
-    menu(`<div class="u-card"><h1>Última Rodada</h1>
-      <h3>Modo</h3><div class="u-levels two">${pick(MODES, kind, 'kind')}</div><p>${MODES[kind].note}</p>
-      <h3>Mapa</h3><div class="u-levels">${pick(MAPS, mapId, 'map')}</div><p>${MAPS[mapId].note}</p>
-      <h3>Bots</h3><div class="u-levels">${pick(LEVELS, level, 'lvl')}</div>
-      <button class="primary" data-a="go">Começar partida</button><button data-a="inv">Inventário: skins, facas e luvas</button><details><summary>Controles</summary>${keys}</details><details><summary>Ajustes</summary>${settings()}</details><button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
-      lvl: (k) => { level = k; store.set('rodada.nivel', k); showMenu(); }, kind: (k) => { kind = k; store.set('rodada.modo', k); showMenu(); },
-      map: (k) => { mapId = k; store.set('rodada.mapa', k); showMenu(); drop(); setMap(k); }, go: newGame, exit, inv: openInv,
-    });
-  }
-  let shop = null;
-  function openInv() {
-    mode = 'inv';
-    shop ??= new Inventario(renderer);
-    shop.open(ui.menu, on, () => { vm.prepare(); showMenu(); });
-    shell.post.cutBlur();
+    ui.hud.hidden = ui.menu.hidden = true; telaLobby.hidden = false; lobby.travado = false;
+    toggleBuy(false); partida(); tema(lobby.sol, { ...lobby.look, tint: '#ffffff', shadow: '#000000' });
+    if (lobby.parada !== 'base') lobby.vai('base');
   }
   function drop() { for (const b of bodies.values()) b.dispose(); bodies.clear(); game = null; }
   function newGame() {
     drop();
     clearFx();
-    setMap(mapId);
+    setMap(mapId); tema(map.sun, map.theme.look); telaLobby.hidden = true;
     mode = 'play';
     game = new Game(map, emit, level, kind);
     for (const f of game.fighters) {
@@ -420,7 +429,7 @@ export async function start(root, exit) {
     if (show !== scoreHold) { scoreHold = show; ui.score.hidden = !show; if (show) ui.score.innerHTML = table(); }
   }
 
-  setMap(mapId);
+  setMap(mapId); lobby.poeMapa(map);
   showMenu();
   shell.run((dt, t) => {
     if (mode === 'play') {
@@ -436,11 +445,6 @@ export async function start(root, exit) {
     for (const k of ['A', 'B']) { const h = game?.hack?.site === k; map.terminals[k].forEach((m, i) => { m.emissive.set(h ? 0xff3b1f : 0x4be08a); m.emissiveIntensity = (i ? 5 : 1.6) * (h ? 1 + 0.7 * Math.sin(t * 12) : 1); }); }
     if (game && mode !== 'menu') {
       if (mode === 'play') { updateView(dt, t); updateHud(dt); }
-    } else {
-      const a = t * 0.07;
-      const D = map.theme.night ? 0.62 : 1; camera.position.set(Math.sin(a) * 36 * D, 21 * D + 6, Math.cos(a) * 32 * D);
-      camera.rotation.set(0, 0, 0); camera.lookAt(-Math.cos(a) * 10, 0, Math.sin(a) * 10);
-      if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
     }
     const fdt = mode === 'pause' ? 0 : dt;
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -452,11 +456,11 @@ export async function start(root, exit) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
-    if (mode === 'inv') { shop.update(dt, innerWidth, innerHeight); shell.post.cutBlur(); shell.post.render(shop.scene, shop.cam, dt, t); return; }
+    if (mode === 'menu') { const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     const arms = game && mode !== 'menu' && vm.root.visible;
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
-  return () => { drop(); map.dispose(); shop?.dispose(); shell.dispose(); };
+  if (import.meta.env.DEV) window.__game = { lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; } };
+  return () => { drop(); map.dispose(); lobby.dispose(); shell.dispose(); };
 }

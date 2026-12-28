@@ -32,7 +32,7 @@ export async function start(root, exit) {
   let foco = FOCO.pintura, orb = 0, orbDrag = null;
   let race = null, near = null, cam = 0, acc = 0, toast = 0, menuAngle = 2.4;
   let carIdx = clamp(store.get('mare.car', 0), 0, CARS.length - 1);
-  const shells = new Set(store.get('mare.found', []));
+  const shells = new Set(store.get('mare.conchas', []));
   let body, snd = null;
 
   // ── Carro do jogador ──
@@ -121,10 +121,10 @@ export async function start(root, exit) {
     for (const ev of ['pointerup', 'pointercancel']) on(b, ev, () => input.keys.delete(b.dataset.k));
   }
   on($('.m-pausebtn'), 'click', () => mode === 'drive' && showPause());
-  on(ui.prompt, 'click', () => near && beginRace(near));
+  on(ui.prompt, 'click', () => (naPorta ? showOficina(drive, true) : near && beginRace(near)));
 
   function big(text, secs = 1, cls = '') { ui.big.textContent = text; ui.big.className = 'm-big show ' + cls; toast = secs; }
-  const best = (id) => store.get('mare.best.' + id, null);
+  const best = (id) => store.get('mare.tempo.' + id, null);
 
   function menu(html, handlers) {
     ui.menu.innerHTML = html;
@@ -166,8 +166,11 @@ export async function start(root, exit) {
       exit,
     });
   }
-  function showOficina(volta = drive) {
-    mode = 'oficina';
+  // O carro entra no box da oficina e, na saída, volta para onde estava (ou sai pela frente, se chegou dirigindo)
+  let naPorta = false;
+  function showOficina(volta = drive, chegou = false) {
+    const O = world.lugares.oficina, de = chegou ? O.saida : { x: body.pos.x, z: body.pos.z, h: body.heading };
+    mode = 'oficina'; naPorta = false; body.place(O.x, O.z, O.h); snapOf = true;
     orb = 0; body.vel.set(0, 0, 0); body.speed = body.slip = 0;
     ui.hud.hidden = true;
     const spec = CARS[carIdx];
@@ -176,7 +179,7 @@ export async function start(root, exit) {
       foco: (k) => { foco = FOCO[k]; orb = 0; },
       mudou: (m, k) => { if (!k || !(k in m.perf)) body.model.setLook(m.visual); body.stats = numeros(spec, m); if (k === 'altura') body.heaveV -= 0.25; },
       som: (peca) => { audio.start(); if (peca) { audio.burst({ freq: 2600, gain: 0.25, dur: 0.12 }); audio.tone({ freq: 180, to: 90, dur: 0.16, gain: 0.25, type: 'square' }); } else audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); },
-      sair: () => { snapCam = true; volta(); },
+      sair: () => { body.place(de.x, de.z, de.h); snapCam = true; volta(); },
     });
   }
   function showPause() {
@@ -196,12 +199,12 @@ export async function start(root, exit) {
   function showResult() {
     mode = 'result';
     const def = race.def, old = best(def.id), rec = !old || race.finalTime < old;
-    if (rec) store.set('mare.best.' + def.id, race.finalTime);
+    if (rec) store.set('mare.tempo.' + def.id, race.finalTime);
     const rows = [...race.results].sort((a, b) => a.time - b.time);
     const rest = race.rivals.filter((r) => !r.done).sort((a, b) => b.d - a.d);
     menu(`<div class="m-card"><h2>${race.place}º lugar</h2><p>${def.name} em ${formatTime(race.finalTime)}${rec ? '. Novo recorde!' : `. Recorde: ${formatTime(old)}`}</p>
       <ol>${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><span>${r.name}</span><b>${formatTime(r.time)}</b></li>`).join('')}${rest.map((r) => `<li><span>${r.name}</span><b>na pista</b></li>`).join('')}</ol>
-      <button class="primary" data-a="again">Correr de novo</button><button data-a="free">Passear pela ilha</button><button data-a="garage">Garagem</button></div>`, {
+      <button class="primary" data-a="again">Correr de novo</button><button data-a="free">Passear pela cidade</button><button data-a="garage">Garagem</button></div>`, {
       again: () => beginRace(def), free: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); },
     });
   }
@@ -323,6 +326,7 @@ export async function start(root, exit) {
       for (const v of race.rivals) dot(v.body.pos.x, v.body.pos.z, 11, v.tint);
     } else {
       races.forEach((r, i) => dot(markers[i].position.x, markers[i].position.z, 17, '#ff7a1a'));
+      const O = world.lugares.oficina; dot(O.x, O.z, 17, '#17323a'); dot(O.x, O.z, 6, '#ffc21a');
       conchas.forEach((c) => c.visible && dot(c.position.x, c.position.z, 7, '#ffb3a0'));
     }
     x.translate(body.pos.x, body.pos.z);
@@ -386,10 +390,11 @@ export async function start(root, exit) {
         }
       } else {
         near = races.find((r, i) => Math.hypot(markers[i].position.x - body.pos.x, markers[i].position.z - body.pos.z) < 9) || null;
-        if (near && input.pressed('Enter', 'KeyE')) beginRace(near);
+        const O = world.lugares.oficina; naPorta = !near && Math.abs(body.speed) < 14 && Math.min(Math.hypot(O.x - body.pos.x, O.z - body.pos.z), Math.hypot(O.entrada.x - body.pos.x, O.entrada.z - body.pos.z)) < 10;
+        if (near && input.pressed('Enter', 'KeyE')) beginRace(near); else if (naPorta && input.pressed('Enter', 'KeyE')) showOficina(drive, true);
         conchas.forEach((c, i) => {
           if (c.visible && c.position.distanceTo(body.pos) < 3.6) {
-            c.visible = false; shells.add(i); store.set('mare.found', [...shells]);
+            c.visible = false; shells.add(i); store.set('mare.conchas', [...shells]);
             big(`Concha ${shells.size} de ${conchas.length}`, 1.4, 'small');
             [784, 1175].forEach((f, k) => audio.tone({ freq: f, dur: 0.25, delay: k * 0.09, gain: 0.2 }));
           }
@@ -419,7 +424,7 @@ export async function start(root, exit) {
         ui.time.textContent = formatTime(race.time);
         ui.cp.textContent = `Portal ${Math.min(race.next + 1, race.cps.length)} de ${race.cps.length}`;
       }
-      const prompt = near ? `${near.name}: aperte Enter para largar` : '';
+      const prompt = race ? '' : near ? `${near.name}: aperte Enter para largar` : naPorta ? 'Oficina Maré Alta: aperte Enter para entrar' : '';
       if (ui.prompt.textContent !== prompt) ui.prompt.textContent = prompt;
       drawMap();
     }

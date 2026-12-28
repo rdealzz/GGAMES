@@ -57,7 +57,7 @@ export function plantar(world) {
   const livre = (x, z, r) => { for (const o of world.near(x, z)) { if (o.r ? Math.hypot(o.x - x, o.z - z) < o.r + r : Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hw + r && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hd + r) return false; } return true; };
 
   // ── Coqueiros ──
-  const cocos = [], coco = (x, z, forcar) => { if (!forcar && (world.roadDist(x, z) < 1.6 || !livre(x, z, 1.6))) return; cocos.push({ x, y: world.ground(x, z) - 0.15, z, ry: R() * 6.28, rx: (R() - 0.4) * 0.13, s: 0.82 + R() * 0.5, c: pick(['#ffffff', '#f3ffe0', '#e6f2c8', '#fff3cf']) }); world.addSolid(x, z, 0.32); };
+  const cocos = [], coco = (x, z, forcar) => { if (world.naTrilha(x, z)) return; if (!forcar && (world.roadDist(x, z) < 1.6 || !livre(x, z, 1.6))) return; cocos.push({ x, y: world.ground(x, z) - 0.15, z, ry: R() * 6.28, rx: (R() - 0.4) * 0.13, s: 0.82 + R() * 0.5, c: pick(['#ffffff', '#f3ffe0', '#e6f2c8', '#fff3cf']) }); world.addSolid(x, z, 0.32); };
   for (let x = -930; x < 930; x += 11 + R() * 5) if (R() < 0.88) coco(x, costa(x) - 59 + R() * 3); // fila entre a areia e o calçadão
   for (let x = -930; x < 930; x += 17) if (R() < 0.35) coco(x, costa(x) - 47 + R() * 7);
   for (let i = 0; i < 260; i++) { const x = (R() - 0.5) * 2300, s = 90 + R() * 160; if (Math.abs(x) > 490) coco(x, costa(x) - s); }

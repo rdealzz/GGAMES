@@ -13,8 +13,9 @@
 .m-speed span { font-size: 18px; font-weight: 650; margin-left: 6px; }
 .m-speed i { display: block; height: 8px; margin-top: 10px; background: #0f3a4299; border-radius: 4px; overflow: hidden; }
 .m-speed em { display: block; height: 100%; background: var(--sol); }
-.m-prompt { position: absolute; left: 50%; bottom: 26%; translate: -50%; font-size: 20px; font-weight: 700; background: var(--coral); padding: 12px 20px; border-radius: 10px; text-shadow: none; pointer-events: auto; cursor: pointer; text-align: center; }
+.m-prompt { position: absolute; left: 50%; top: 17%; translate: -50%; font-size: 20px; font-weight: 700; background: var(--coral); padding: 12px 20px; border-radius: 10px; text-shadow: none; pointer-events: auto; cursor: pointer; text-align: center; }
 .m-prompt:empty { display: none; }
+@media (min-width: 900px) and (pointer: fine) { .m-prompt { top: auto; bottom: 3%; } }
 .m-big { position: absolute; inset: 24% 16px auto; text-align: center; font-size: clamp(44px, 9vw, 112px); line-height: 1; font-weight: 880; font-stretch: 120%; opacity: 0; scale: 0.92; transition: opacity 0.18s, scale 0.18s; }
 .m-big.small { font-size: clamp(24px, 3.4vw, 38px); }
 .m-big.show { opacity: 1; scale: 1; }

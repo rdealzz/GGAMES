@@ -14,19 +14,19 @@ npm run dev
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
-Seis carros próprios, com oficina: cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
+Cidade de praia com orla de prédios, bairro de casas, morro, serra e BR de reta longa. São seis provas, com a largada marcada na rua e no minimapa. Seis carros próprios e uma oficina de verdade no mapa (também dá para abrir pelo menu): cor e acabamento, kit de carroceria, aerofólio, rodas, suspensão e desempenho.
 
 | Tecla | Ação |
 | --- | --- |
 | W A S D ou setas | dirigir |
 | Espaço | freio de mão (drift) |
 | C / R / H | câmera / voltar à pista / buzina |
-| Enter | largar, dentro de um marcador de corrida |
+| Enter | largar, dentro de um marcador de corrida; entrar na oficina |
 
 Também aceita controle (gamepad) e botões na tela do celular.
 
 ### Última Rodada: FPS tático contra bots
-Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com inventário de skins, facas e luvas.
+Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
 
 | Tecla | Ação |
 | --- | --- |
@@ -49,6 +49,14 @@ npm run carros
 npm run esculpir
 ```
 
+As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
+
+## Créditos
+
+- Pessoas: malhas e texturas do [MakeHuman](http://www.makehumancommunity.org) (CC0), de Data Collection AB, Joel Palmius, Jonas Hauquier e da comunidade (Margaret Toigo, Elvaerwyn, culturalibre, RehmanPolanski e outros), obtidas pelo pacote npm `ara3d-data`
+- Fontes: Archivo e Inter (SIL Open Font License)
+- Motor 3D: three.js (MIT)
+
 ## Onde mexer
 
 - `src/main.js` e `src/abertura.js`: abertura, tela inicial e lista de jogos
@@ -56,7 +64,10 @@ npm run esculpir
 - `src/games/mare-alta/formas.js` e `pintura.js`: forma e detalhes de cada carro
 - `src/games/mare-alta/cars.js`: nomes, cores e números dos carros
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
-- `src/games/mare-alta/world.js` e `race.js`: cenário e corridas
+- `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
+- `src/games/mare-alta/race.js`: provas e rivais
+- `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
+- `src/shared/boneco.js`: pessoas
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
 - `src/games/ultima-rodada/weapons.js` e `skins.js`: armas, recuo e skins
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras

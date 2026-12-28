@@ -6,11 +6,12 @@ import { bindDisplay, displaySettings } from './shared/opcoes.js';
 import { store } from './shared/store.js';
 import { formatTime } from './shared/util.js';
 
-const recorde = (id, nome) => { const t = store.get('mare.best.' + id, null); return t ? [nome, formatTime(t)] : null; };
+const recorde = (id, nome) => { const t = store.get('mare.tempo.' + id, null); return t ? [nome, formatTime(t)] : null; };
+const PROVAS = [['orla', 'Volta da Orla'], ['serra', 'Subida da Serra'], ['areia', 'Rali da Areia'], ['reta', 'Retão da BR'], ['descida', 'Descida do Morro'], ['centro', 'Circuito do Centro']];
 // Para adicionar um jogo novo: crie a pasta em src/games e registre aqui.
 const GAMES = [
   { id: 'mare-alta', title: 'Maré Alta', text: 'Corrida em mundo aberto na praia. Monte seu carro na oficina e dispute as provas.', cover: capaMare, pos: '64% 50%', cor: '#ff5a36', on: '#1b0905', load: () => import('./games/mare-alta/index.js'),
-    dados: () => [recorde('orla', 'Volta da Orla'), recorde('serra', 'Subida da Serra'), recorde('areia', 'Rali da Areia'), store.get('mare.found', []).length ? ['Conchas', `${store.get('mare.found', []).length} de 15`] : null] },
+    dados: () => [...PROVAS.map((q) => recorde(...q)).filter(Boolean).slice(0, 3), store.get('mare.conchas', []).length ? ['Conchas', `${store.get('mare.conchas', []).length} de 15`] : null] },
   { id: 'ultima-rodada', title: 'Última Rodada', text: 'Tiro tático em rodadas ou mata-mata contra bots, em três mapas. Pede teclado e mouse.', cover: capaRodada, pos: '70% 40%', cor: '#c9f04b', on: '#141a04', load: () => import('./games/ultima-rodada/index.js'),
     dados: () => [['Mapa', { porto: 'Porto', vila: 'Vila', estacao: 'Estação' }[store.get('rodada.mapa', 'porto')]], ['Modo', store.get('rodada.modo', 'rodadas') === 'mata' ? 'Mata-mata' : 'Rodadas']] },
 ];

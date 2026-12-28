@@ -201,3 +201,5 @@ export function buildView(id, look) {
   return root;
 }
 export const brass = () => materials().brass;
+// Luva vestida, para o inventário
+export function luva() { dressHands(); handMat ??= clothMaterial(1.6, true); return { geo: hands.direita, mat: handMat }; }

@@ -41,6 +41,8 @@ const amostra = (pts, fechada, passo = 2) => {
 export class Mapa {
   constructor() {
     this.solids = new Map(); // grade de colisão
+    this.soltos = []; // coisas que mudam de lugar (carros parados): { x, z, hw, hd, s, c }
+    this.pontos = []; // onde alguém pode sentar ou deitar
     this.ramps = [];
     this.criarRuas();
     this.criarRelevo();
@@ -77,9 +79,10 @@ export class Mapa {
     this.quadras = [];
     for (let j = 0; j < RZ.length; j++) for (let i = 0; i < RX.length - 1; i++) this.quadras.push({ i, j, x0: RX[i] + meia(RX[i]), x1: RX[i + 1] - meia(RX[i + 1]), z0: RZ[j] + 4.6, z1: j < RZ.length - 1 ? RZ[j + 1] - 4.6 : null });
     // Trilha do rali, na areia perto da água
-    this.sand = Array.from({ length: 881 }, (_, i) => { const x = -880 + i * 2; return new THREE.Vector3(x, 0, costa(x) - 34 - 9 * Math.sin(x / 47)); });
+    this.sand = Array.from({ length: 881 }, (_, i) => { const x = -880 + i * 2; return new THREE.Vector3(x, 0, costa(x) - lerp(34 + 9 * Math.sin(x / 47), 51, Math.exp(-(((x + 405) / 46) ** 2)))); }); // contorna a entrada do píer
     this.coast = A;
   }
+  naTrilha(x, z, folga = 7) { const p = this.sand[clamp(Math.round((x + 880) / 2), 0, 880)]; return Math.abs(p.z - z) < folga && Math.abs(p.x - x) < 9; }
   fundoQuadra(q, x) { return q.z1 ?? orlaZ(x) - 8.6; }
 
   criarRelevo() {
@@ -158,6 +161,7 @@ export class Mapa {
   *near(x, z) {
     const i = Math.floor(x / 16), j = Math.floor(z / 16);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.solids.get((i + a) * 4096 + j + b); if (l) yield* l; }
+    for (const o of this.soltos) if (Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9) yield o;
   }
 
   // GPS: caminho mais curto pelas ruas

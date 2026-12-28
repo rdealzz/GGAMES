@@ -104,5 +104,6 @@ export const inv = {
   skin(id) { const s = this.all[id]; return SKINS[s] ? s : 'original'; },
   get knife() { return KNIVES[this.all.knife] ? this.all.knife : 'tatica'; },
   get glove() { return GLOVES[this.all.glove] ? this.all.glove : 'padrao'; },
+  get vitrine() { const v = this.all.vitrine; return ['vento', 'trovao', 'brisa', 'falcao', 'marreta', 'arpao', 'faca'].includes(v) ? v : 'falcao'; },
   set(k, v) { store.set('rodada.inventario', { ...this.all, [k]: v }); },
 };

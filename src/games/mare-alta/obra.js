@@ -139,7 +139,7 @@ export function materialObra(extra = {}) {
 const cor = new THREE.Color();
 export class Obra {
   constructor(celula = 170) { this.celula = celula; this.partes = new Map(); this.base(0, 0, 0, 0); }
-  base(x, y, z, ry = 0) { this.b = [x, y, z, Math.sin(ry), Math.cos(ry)]; const k = Math.floor(x / this.celula) * 1000 + Math.floor(z / this.celula); let p = this.partes.get(k); if (!p) this.partes.set(k, (p = { p: [], n: [], c: [], m: [], u: [], i: [] })); this.a = p; return this; }
+  base(x, y, z, ry = 0) { this.ry = ry; this.b = [x, y, z, Math.sin(ry), Math.cos(ry)]; const k = Math.floor(x / this.celula) * 1000 + Math.floor(z / this.celula); let p = this.partes.get(k); if (!p) this.partes.set(k, (p = { p: [], n: [], c: [], m: [], u: [], i: [] })); this.a = p; return this; }
   mundo(x, z) { const [bx, , bz, s, c] = this.b; return [bx + x * c + z * s, bz - x * s + z * c]; }
   // Face com 3 ou 4 cantos em sentido anti-horário
   face(pts, uvs, c, mt) {

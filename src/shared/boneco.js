@@ -212,8 +212,8 @@ const esfera = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.4);
 const X1 = v3(1, 0, 0), Y1 = v3(0, 1, 0), ORD = () => D.ossos;
 export class Boneco extends Esqueleto {
   /** detalhe: 'perto' (jogador), 'longe' (pedestre) ou 'dois' (troca pela distância) */
-  constructor(look, detalhe = 'dois') {
-    const g = montar(look, [detalhe !== 'longe', detalhe !== 'perto']); super(g.J, ORD());
+  constructor(look, detalhe = 'dois', pronto = null) { // `pronto`: resultado de montar(), para repetir a mesma pessoa sem refazer a malha
+    const g = pronto || montar(look, [detalhe !== 'longe', detalhe !== 'perto']); super(g.J, ORD()); this.dividida = !!pronto;
     this.fase = Math.random(); this.t = Math.random() * 20; this.corr = 0; this.ar = 0; this.gira = 0; this.detalhe = detalhe; this.fecha = { L: 0.3, R: 0.3 }; this.piscar = Math.random() * 4; this.olhar = [0, 0]; this.look = { ...LOOK, ...look }; this.poe(g);
   }
   poe(g) {
@@ -224,7 +224,7 @@ export class Boneco extends Esqueleto {
   }
   /** Troca o visual. O corpo pode mudar de proporção, então o esqueleto é refeito */
   vestir(look) { const pai = this.root.parent, novo = new Boneco({ ...this.look, ...look }, this.detalhe), { position, quaternion } = this.root; novo.root.position.copy(position); novo.root.quaternion.copy(quaternion); for (const k of ['fase', 't', 'corr', 'ar', 'gira', 'fecha']) novo[k] = this[k]; this.dispose(); if (pai) pai.add(novo.root); return Object.assign(this, novo); }
-  limpa() { for (const m of [this.perto, this.longe]) if (m) { this.root.remove(m); m.geometry.dispose(); } }
+  limpa() { for (const m of [this.perto, this.longe]) if (m) { this.root.remove(m); if (!this.dividida) m.geometry.dispose(); } }
   lod(d) { if (this.perto && this.longe) { this.perto.visible = d < 9; this.longe.visible = d >= 9; } }
   dispose() { this.limpa(); this.root.removeFromParent(); this.skel.dispose(); }
   // Mão apontando numa direção, com o dorso para outro lado
