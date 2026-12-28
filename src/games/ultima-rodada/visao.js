@@ -12,7 +12,7 @@ class Spring {
   constructor(k, c) { Object.assign(this, { k, c, x: 0, v: 0 }); }
   step(dt, to = 0) { for (let i = 0; i < 2; i++) { const h = dt / 2; this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
 }
-const REST = { rifle: [0.105, -0.142, -0.27], pistol: [0.085, -0.118, -0.4], knife: [0.1, -0.125, -0.34] };
+const REST = { rifle: [0.105, -0.142, -0.27], sniper: [0.112, -0.166, -0.345], pistol: [0.085, -0.118, -0.4], knife: [0.1, -0.125, -0.34] };
 export const sua = (t) => t * t * (3 - 2 * t);
 const seg = (t, a, b) => smoothstep(a, b, t), vai = (t, [a, b]) => clamp((t - a) / (b - a), 0, 1);
 const COTO = { d: [0.235, -0.37, 0.06], e: [-0.17, -0.375, -0.2], pistol: [-0.2, -0.37, -0.02] }; // onde ficam os cotovelos, no espaço da câmera
@@ -89,7 +89,7 @@ export class Visao {
     this.amp = damp(this.amp || 0, f.ground ? run : run * 0.15, 10, dt);
     const a = this.amp * (1 - f.crouch * 0.4), b = this.bob, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c;
     const kick = S.kick.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
-    const R = REST[hold], n = this.idle, breathe = Math.sin(n * 1.7) * 0.0015 + Math.sin(n * 0.73 + 1) * 0.0008, vago = (Math.sin(n * 0.61) + Math.sin(n * 1.13 + 2)) * 0.0022, T = this.shot, passo = (1 - Math.cos(b * 2)) / 2;
+    const R = REST[w.scope ? 'sniper' : hold], n = this.idle, breathe = Math.sin(n * 1.7) * 0.0015 + Math.sin(n * 0.73 + 1) * 0.0008, vago = (Math.sin(n * 0.61) + Math.sin(n * 1.13 + 2)) * 0.0022, T = this.shot, passo = (1 - Math.cos(b * 2)) / 2;
 
     // Qual gesto manda agora. Ao trocar, guarda onde estava e emenda
     const rec = f.reloading && !melee ? clamp(1 - f.reloading / w.reload, 0, 1) : -1, O = OLHA[w.scope ? 'sniper' : hold], ciclo = w.scope && T < 1.3, golpe = melee && T < (this.heavy ? 0.82 : 0.54);

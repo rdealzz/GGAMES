@@ -11,7 +11,7 @@ import { Corpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadHands } from './models.js';
+import { GUN_INFO, MIRA, brass, loadArmas, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES } from './skins.js';
@@ -25,7 +25,7 @@ const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
-  await Promise.all([loadHands(), loadGente()]); loadBodies();
+  await Promise.all([loadHands(), loadArmas(), loadGente()]); loadBodies();
   const shell = new Shell(root, 'rodada');
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });

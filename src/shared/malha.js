@@ -40,6 +40,7 @@ function aberta(m, buf, base) {
     for (let i = 0; i < w.length; i += 4) { const t = w[i] + w[i + 1] + w[i + 2] + w[i + 3] || 1; let r = 255; for (let k = 1; k < 4; k++) r -= w[i + k] = Math.round((w[i + k] * 255) / t); w[i] = r; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(V(m.c, 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
   }
+  if (m.e) g.setAttribute('extra', new THREE.BufferAttribute(V(m.e, 4), 4, true));
   g.setIndex(new THREE.BufferAttribute(m.n > 65535 ? ix : new Uint16Array(ix), 1));
   g.userData = { mat, ao };
   return g;

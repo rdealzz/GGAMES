@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "carros": "node tools/carros.mjs",
     "esculpir": "node tools/esculpir.mjs",
+    "armas": "node tools/armas.mjs",
     "mao": "node tools/mao.mjs",
     "pegada": "node tools/pegada.mjs"
   },

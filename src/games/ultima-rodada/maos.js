@@ -39,6 +39,8 @@ export class Mao {
     this.malha = new THREE.SkinnedMesh(geo, mat); this.malha.bind(new THREE.Skeleton(B), new THREE.Matrix4()); this.malha.frustumCulled = false; this.malha.castShadow = this.malha.receiveShadow = true;
     this.g = new THREE.Group(); this.g.add(this.raiz, this.malha);
   }
+  /** Relógio: malha presa no osso do braço, e o mostrador por cima */
+  prende(geo, mat, face) { const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.ossos[0].add(o, face); this.face = face; }
   dedo(d, abre, a, b, c) {
     const B = this.ossos, i = 2 + d * 3, x = this.eixos[d], r = d === 4 ? [0, 0, 0] : DOBRA;
     B[i].quaternion.setFromAxisAngle(CIMA, abre * this.e).multiply(Q.setFromAxisAngle(x, a - r[0]));

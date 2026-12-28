@@ -76,7 +76,7 @@ export function polygonize(layer, cell, lo, hi) {
 
 // Material e osso de cada vértice vêm da forma mais próxima.
 export function build(layers, bones) {
-  const all = layers.map(field), out = { pos: [], normal: [], idx: [], mat: [], ao: [], si: [], sw: [] };
+  const all = layers.map(field), out = { pos: [], normal: [], idx: [], mat: [], ao: [], si: [], sw: [], cor: [] };
   const names = bones ? Object.keys(bones) : [];
   const segs = names.map((n) => cone(bones[n].a, bones[n].b, 0));
   for (const L of layers) {
@@ -89,6 +89,7 @@ export function build(layers, bones) {
       for (let s = 1; s <= 5; s++) { const h = (s / 5) * S; let d = 1e9; for (const f of all) d = Math.min(d, f(x + a * h, y + b * h, z + c * h)); occ += Math.max(0, h - d) / h / 5; }
       out.ao.push(Math.max(0.12, 1 - occ * 1.05));
       out.mat.push(L.paint?.(x, y, z, best.mat ?? L.mat) ?? best.mat ?? L.mat);
+      if (L.cor) out.cor.push(...L.cor(x, y, z, [a, b, c]));
       if (bones) {
         let w = L.pesos?.(x, y, z, best);
         if (w) w = w.sort((p, q) => q[1] - p[1]).slice(0, 4);

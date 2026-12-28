@@ -1,6 +1,7 @@
 // Encaixa as mãos em cada arma: encosta a palma, fecha dedo por dedo até tocar a peça, sem atravessar.
 // `npm run pegada` refaz src/games/ultima-rodada/pegadas.js. Rode quando mudar a forma de uma arma.
 import { writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import * as THREE from 'three';
 import { createServer } from 'vite';
@@ -111,9 +112,9 @@ function indicador(P0, F, alvo) {
 
 async function trabalha(id) {
   globalThis.document ??= { createElement: () => ({ style: {}, getContext: () => new Proxy({}, { get: (t, k) => t[k] ?? (() => new Proxy(() => {}, { get: () => () => {}, apply: () => ({}) })), set: (t, k, v) => ((t[k] = v), true) }) }) }; globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
-  const s = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } }), { buildGun } = await s.ssrLoadModule('/src/games/ultima-rodada/models.js'), out = {}, log = [];
+  const s = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } }), { buildGun, loadArmas } = (globalThis.fetch = async (u) => new Response(await readFile(new URL('..' + String(u).split('?')[0], import.meta.url))), await s.ssrLoadModule('/src/games/ultima-rodada/models.js')), out = {}, log = [];
   const triangulos = (g) => { const t = []; g.updateMatrixWorld(true); g.traverse((o) => { if (!o.isMesh || ['gravura', 'lente'].includes(o.userData.tipo)) return; const p = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : p.count, v = new THREE.Vector3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, I ? I.getX(i) : i); t.push(v.x, v.y, v.z); } }); return t; };
-  const [arma, faca] = id.split(':'), g = buildGun(arma, false, { knife: faca }), box = g.userData.box, F = campo(triangulos(g), [Math.min(-0.09, box.min.x), -0.24, Math.max(-0.46, box.min.z - 0.02)], [Math.max(0.09, box.max.x), 0.2, Math.min(0.22, box.max.z + 0.05)]);
+  await loadArmas(); const [arma, faca] = id.split(':'), g = buildGun(arma, false, { knife: faca }), box = g.userData.box, F = campo(triangulos(g), [Math.min(-0.09, box.min.x), -0.24, Math.max(-0.46, box.min.z - 0.02)], [Math.max(0.09, box.max.x), 0.2, Math.min(0.22, box.max.z + 0.05)]);
   let direita = null;
   for (const [nome, rec] of Object.entries(faca ? { punho: R.faca[faca] } : R[arma])) {
     if (rec.sobre) rec.obst = direita.bolas.map((b) => [-b[0], b[1], b[2], b[3]]);

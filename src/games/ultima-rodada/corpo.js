@@ -43,7 +43,7 @@ export class Corpo extends Boneco {
     if (this.gunId === id) return;
     this.gunId = id;
     this.gun.clear();
-    this.gun.add(buildGun(id, true, this.looks?.(id)));
+    this.gun.add(buildGun(id, true, { ...this.looks?.(id), longe: true }));
   }
   /** s: { speed, vx, vz (no espaço do corpo), crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
   update(dt, s) {
