@@ -147,7 +147,7 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
   }
   // Baixada que guardou água: escurece em volta e no fundo vira espelho
   float po=M.z*.62+g3.r*.38+(tp<16.5&&tp<14.5?smoothstep(1.3,.2,h-a)*.10:0.)-(alto-.5)*.16-.79,um=smoothstep(-.11,.0,po),fp=fwidth(po)*.7+1e-4,ag=smoothstep(-fp,fp,po);
-  C*=1.-.52*um;R=mix(R,.60,um*.8);gT*=1.-ag;gVar*=1.-ag;C*=1.-.45*ag;R=mix(R,.045,ag);ME*=1.-ag;AL*=1.-um;
+  C*=1.-.52*um;R=mix(R,.60,um*.8);gT*=step(ag,.5);gVar*=step(ag,.5);C*=1.-.45*ag;R=ag>.5?.045:R;/* brilho no meio do caminho pegaria o sol inteiro e viraria um fio branco */ME*=1.-ag;AL*=1.-um;
   gT+=(rz(w*.052).rg-.5)*.035*(1.-ag); // a pista nunca é um plano perfeito
   R=clamp(sqrt(R*R+min(gVar*.7,.16)),.04,1.);
 }
