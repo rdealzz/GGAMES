@@ -12,14 +12,14 @@ const ROSTOS = [
   { tom: 0.2, etnia: [0.95, 0.05, 0], idade: 0.42, forte: 0.4, barba: 'rala', fio: 0.4, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.45, serio: 0.4, nariz_comprido: 0.3 } },
 ];
 const TIME = {
-  mare: { farda: { corBlusa: '#4c5547', corBaixo: '#625c46', corPes: '#3a2f24', cabeca: 'bone', corCabeca: '#3f4a40' }, colete: { colete: '#4d5243', fita: '#3b3f34', time: '#1f8d86', nome: 'MARÉ' } },
-  brasa: { farda: { corBlusa: '#5b4636', corBaixo: '#3c3f42', corPes: '#241f1c', cabeca: 'boneTras', corCabeca: '#2b2a2a', oculos: true }, colete: { colete: '#3b3532', fita: '#2a2523', time: '#d8562a', nome: 'BRASA' } },
+  mare: { farda: { corBlusa: '#66705a', corBlusa2: '#39463a', corBaixo: '#6d6a52', corBaixo2: '#3f4a3a', corPes: '#4a3a2a', corCabeca: '#4a5647' }, cabeca: [{ cabeca: 'bone' }, { cabeca: 'boneTras' }, { cabeca: 'nada', cabelo: 'penteado', oculos: true }], colete: { colete: '#59604c', fita: '#444a3a', time: '#1f8d86', nome: 'MARÉ' } },
+  brasa: { farda: { corBlusa: '#8a6b4c', corBlusa2: '#5a4130', corBaixo: '#75614a', corBaixo2: '#4a3a2e', corPes: '#2c2420', corCabeca: '#4b3526' }, cabeca: [{ cabeca: 'boneTras', oculos: true }, { cabeca: 'nada', cabelo: 'curto' }, { cabeca: 'bone' }], colete: { colete: '#5c4d3f', fita: '#46392e', time: '#d8562a', nome: 'BRASA' } },
 };
 const prontos = {};
 export function loadBodies() {
   if (prontos.mare) return;
   for (const t of ['mare', 'brasa']) prontos[t] = ROSTOS.map((r, i) => {
-    const look = { ...r, sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, blusa: 'social', estampa: 0, baixo: 'calcaSocial', pes: 'bota', luvas: true, altura: [1.0, 1.02, 0.985][i], ...TIME[t].farda };
+    const look = { ...r, sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, blusa: 'social', estampa: 0, baixo: 'calca', camo: true, folga: 0, pes: 'bota', luvas: true, altura: [1.0, 1.02, 0.985][i], ...TIME[t].farda, ...TIME[t].cabeca[i] };
     return { look, corpo: montar(look), kit: null };
   });
 }
@@ -138,7 +138,7 @@ export class Corpo extends Boneco {
     this.setGun(f.gun.id);
     const k = f.alive ? 1 : 0;
     this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / f.weapon.reload : 0, since: f.sinceShot });
-    this.lod(cam.distanceTo(f.pos));
+    this.lod(cam.distanceTo(f.pos) * Boneco.zoom);
   }
   dispose() { this.gun.clear(); super.dispose(); }
 }

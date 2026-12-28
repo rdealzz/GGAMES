@@ -82,7 +82,7 @@ export function colete(b, look, pronto = null) {
   for (const s of [-1, 1]) F.push(placa(T, { a: s * 1.5708, meia: () => 0.15, y0: Y(0.05), y1: Y(0.33), base: 0.003, esp: 0.012, cor: esc, nu: 26, borda: 0.12 }));
   const fora = (a, y, e = 0.036) => e; void fora;
   // Fitas para prender os bolsos
-  for (const [a, larg, t0, n] of [[0, 0.102, 0.5, 4], [Math.PI, 0.098, 0.14, 6]]) for (let i = 0; i < n; i++) F.push(placa(T, { a, meia: () => larg, y0: Y(t0 + i * 0.072), y1: Y(t0 + i * 0.072) + 0.022, base: 0.0335, esp: 0.0042, nu: 18, nv: 4, cor: esc, borda: 0.2 }));
+  for (const [a, larg, t0, n] of [[0, 0.102, 0.5, 4], [Math.PI, 0.098, 0.14, 6]]) for (let i = 0; i < n; i++) F.push(placa(T, { a, meia: () => larg, y0: Y(t0 + i * 0.072), y1: Y(t0 + i * 0.072) + 0.022, base: a ? 0.0372 : 0.0345, esp: 0.0042, nu: 18, nv: 4, cor: esc, borda: 0.2 }));
   // Bolsos dos carregadores
   const J2 = (T.raio(0, Y(0.2)) || 0.13) + 0.05;
   for (const s of [-1, 0, 1]) { const a = (s * 0.083) / J2; F.push(encosta(T, caixa(0.076, 0.15, 0.034, 0.012, cor), a, Y(0.2), 0.048)); F.push(encosta(T, caixa(0.079, 0.052, 0.039, 0.012, esc), a, Y(0.2) + 0.056, 0.049)); K.push(encosta(T, caixa(0.056, 0.03, 0.021, 0.004, '#17181a'), a, Y(0.2) + 0.09, 0.047)); F.push(encosta(T, caixa(0.02, 0.05, 0.004, 0.0015, '#191b1a'), a, Y(0.2) + 0.026, 0.069)); }
@@ -125,7 +125,7 @@ export function fones(b, pronto = null) {
   return prende(b, 'head', M.polimero, L);
 }
 
-export const OPERADOR = { sexo: 'm', tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, peso: -0.05, tracos: { mandibula: 0.55, sorriso: 0.05, serio: 0.25, rosto_quadrado: 0.35 }, cabelo: 'curto', corCabelo: '#1a1512', barba: 'cheia', fio: 0.55, olhos: '#4a3420', sobrancelha: 1, blusa: 'camiseta', corBlusa: '#3d4038', estampa: 0, baixo: 'calcaSocial', corBaixo: '#5d5642', pes: 'bota', corPes: '#4a3a29', cabeca: 'bone', corCabeca: '#454a3c', luvas: true, altura: 1.0 };
+export const OPERADOR = { sexo: 'm', tom: 0.46, etnia: [0.6, 0.35, 0.05], idade: 0.22, forte: 0.5, peso: -0.05, tracos: { mandibula: 0.55, sorriso: 0.05, serio: 0.25, rosto_quadrado: 0.35 }, cabelo: 'curto', corCabelo: '#1a1512', barba: 'cheia', fio: 0.55, olhos: '#4a3420', sobrancelha: 1, blusa: 'camiseta', corBlusa: '#66705a', corBlusa2: '#39463a', estampa: 0, baixo: 'calca', corBaixo: '#6d6a52', corBaixo2: '#3f4a3a', camo: true, folga: 0, pes: 'bota', corPes: '#4a3a29', cabeca: 'bone', corCabeca: '#4a5143', luvas: true, altura: 1.0 };
 
 export class Operador extends Boneco {
   constructor() {
