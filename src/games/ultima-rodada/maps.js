@@ -41,7 +41,7 @@ export const MAPS = {
     theme: {
       wall: 'reboco', paints: ['#d9b98a', '#c08a6a', '#b4c0bb', '#ddceaf', '#7b9da3', '#b3785f', '#ccb98a'], roof: 'laje', floor: 'concreto', tall: 'conteiner', low: 'caixote',
       sun: [38, 46, 26], sunColor: '#ffdfb0', sunPower: 5.2, sky: ['#dcc3a0', '#3f79b5'], ground: '#a08c72', cloud: 0.7, fog: ['#dcc9ae', 70, 300], ambient: 0.95,
-      look: { exposure: 0.86, contrast: 1.12, saturation: 0.86, bloom: 0.045, tint: '#fffaf0', shadow: '#04070c' }, cranes: true,
+      look: { exposure: 0.86, contrast: 1.12, saturation: 0.86, bloom: 0.045, raios: 0.22, tint: '#fffaf0', shadow: '#04070c' }, cranes: true,
     },
   },
   vila: {
@@ -80,7 +80,7 @@ export const MAPS = {
     theme: {
       wall: 'casario', paints: ['#efe6d6', '#dcb873', '#efe9df', '#7fa8b8', '#f0e4d2', '#c98d72', '#e9ddc4', '#93ad84'], roof: 'telha', floor: 'pedra', tall: 'barraca', low: 'canteiro',
       sun: [-52, 23, 30], sunColor: '#ffb56b', sunPower: 6.4, sky: ['#f2a468', '#3a5f98'], ground: '#8f7358', cloud: 0.85, fog: ['#e6b388', 60, 280], ambient: 1.05,
-      look: { exposure: 0.95, contrast: 1.12, saturation: 0.88, bloom: 0.06, tint: '#fff3e2', shadow: '#070610' }, lanterns: true,
+      look: { exposure: 0.95, contrast: 1.12, saturation: 0.88, bloom: 0.06, raios: 0.4, tint: '#fff3e2', shadow: '#070610' }, lanterns: true,
     },
   },
   estacao: {
@@ -114,7 +114,7 @@ export const MAPS = {
 ######################################`,
     theme: {
       wall: 'tijolo', paints: ['#8a4a36', '#74443a', '#93583f', '#6b5a55'], roof: 'laje', floor: 'patio', tall: 'vagao', low: 'caixote',
-      sun: [-26, 48, -34], sunColor: '#8fb2ff', sunPower: 1.5, sky: ['#33415f', '#070d1e'], ground: '#23242c', cloud: 0.35, night: true, fog: ['#222c42', 45, 210], ambient: 1.3,
+      sun: [-26, 48, -34], sunColor: '#8fb2ff', sunPower: 1.5, sky: ['#33415f', '#070d1e'], ground: '#23242c', cloud: 0.35, night: true, fog: ['#222c42', 45, 210], ambient: 1.3, sombra: ['#8ea6da', '#4c4036', 0.5],
       look: { exposure: 1.5, contrast: 1.12, saturation: 0.95, bloom: 0.1, tint: '#f4f7ff', shadow: '#05070f' },
       lamps: [[-22, -10, '#ffc078'], [2, 6, '#ffc078'], [17, -13, '#d8e8ff'], [17, 15, '#d8e8ff'], [-14, 14, '#ffc078'], [30, 0, '#ffc078']],
     },

@@ -10,10 +10,34 @@ const grime = (x, w, h, seed, top = 0.25, base = 0.5) => {
   const r = rng(seed);
   for (let i = 0; i < 34; i++) { const a = r() * w, l = 40 + r() * 300, k = x.createLinearGradient(0, 0, 0, l); k.addColorStop(0, `rgba(58,48,40,${0.08 + r() * 0.16})`); k.addColorStop(1, 'rgba(58,48,40,0)'); x.fillStyle = k; x.fillRect(a, 0, 1 + r() * 8, l); }
 };
-const blotch = (x, w, h, seed, n, c, a) => { const r = rng(seed); for (let i = 0; i < n; i++) { const p = r() * w, q = r() * h, s = 20 + r() * 110, g = x.createRadialGradient(p, q, 0, p, q, s); g.addColorStop(0, `rgba(${c},${a * r()})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(p - s, q - s, s * 2, s * 2); } };
+// Manchas: cada uma é um punhado de borrões desencontrados, para ter contorno irregular. Dão a volta na borda, sem emenda
+const blotch = (x, w, h, seed, n, c, a) => {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const p = r() * w, q = r() * h, s = 20 + r() * 110, f = a * r() * 0.42;
+    for (let k = 0; k < 9; k++) {
+      const t = r() * 6.283, d = Math.sqrt(r()) * s * 0.8, u = p + Math.cos(t) * d, v = q + Math.sin(t) * d * 0.8, m = s * (0.16 + r() * r() * 0.6);
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+        const X = u + ox, Y = v + oy; if (X + m < 0 || X - m > w || Y + m < 0 || Y - m > h) continue;
+        const g = x.createRadialGradient(X, Y, 0, X, Y, m); g.addColorStop(0, `rgba(${c},${f})`); g.addColorStop(0.5, `rgba(${c},${f * 0.55})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(X - m, Y - m, m * 2, m * 2);
+      }
+    }
+  }
+};
 const bricks = (x, w, h, fn) => { const r = rng(5), rows = 16, bw = w / 8, bh = h / rows; for (let j = 0; j < rows; j++) for (let i = -1; i < 8; i++) fn(i * bw + (j % 2 ? bw / 2 : 0), j * bh, bw, bh, r()); };
-const stones = (() => { let l; return (S) => { if (l) return l; const r = rng(17); l = []; const n = 14; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) l.push([((i + 0.5 + (r() - 0.5) * 0.42 + (j % 2) * 0.5) / n) * S, ((j + 0.5 + (r() - 0.5) * 0.42) / n) * S, (S / n) * (0.47 + r() * 0.07), (S / n) * (0.45 + r() * 0.07), r() * 0.8 - 0.4, r()]); return l; }; })();
-const eachStone = (x, S, f) => { for (const [a, b, rx, ry, t, k] of stones(S)) for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (a + ox < -60 || a + ox > S + 60 || b + oy < -60 || b + oy > S + 60) continue; x.beginPath(); x.ellipse(a + ox, b + oy, rx, ry, t, 0, 7); f(k, a + ox, b + oy, rx); } };
+// Calçamento: cada pedra ocupa o espaço até a vizinha (células de Voronoi que dão a volta na borda). f(pixel, distância até a junta, número da pedra, x e y a partir do centro)
+const N_PEDRAS = 13;
+const calcada = (S, f) => {
+  const n = N_PEDRAS, r = rng(17), C = S / n, P = Array.from({ length: n * n }, (_, k) => [((k % n) + 0.5 + (r() - 0.5) * 0.52 + ((k / n) & 1) * 0.5) * C, (((k / n) | 0) + 0.5 + (r() - 0.5) * 0.5) * C]), V = new Float32Array(75);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const cj = Math.floor(y / C), ci = Math.floor(x / C); let m = 0, best = 1e9, a = 0, b = 0, id = 0;
+    for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 2; i++) { const wi = (i + n) % n, wj = (j + n) % n, k = wj * n + wi, dx = P[k][0] + (i - wi) * C - x, dy = P[k][1] + (j - wj) * C - y, d = dx * dx + dy * dy; V[m++] = dx; V[m++] = dy; if (d < best) { best = d; a = dx; b = dy; id = k; } }
+    let e = 1e9;
+    for (let k = 0; k < m; k += 2) { const dx = V[k] - a, dy = V[k + 1] - b, l = Math.hypot(dx, dy); if (l > 1e-3) e = Math.min(e, ((V[k] + a) * dx + (V[k + 1] + b) * dy) / (2 * l)); }
+    f((y * S + x) * 4, e / C, id, -a / C, -b / C);
+  }
+};
+const passo = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, sorte = (k, s) => { const v = Math.sin(k * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, ...o });
 const plaster = (seed) => () => std({
@@ -33,8 +57,16 @@ const MAKE = {
   }),
   pedra: () => std({
     vertexColors: false, roughness: 0.78,
-    map: canvasTexture(1024, 1024, (x, S) => { x.fillStyle = '#6a5d4f'; x.fillRect(0, 0, S, S); speckle(x, S, S, 30000, 0.3, 3, 2); eachStone(x, S, (k) => { const v = 150 + k * 70; x.fillStyle = `rgb(${v},${v * 0.94},${v * 0.85})`; x.fill(); }); blotch(x, S, S, 8, 40, '40,34,28', 0.3); speckle(x, S, S, 60000, 0.16, 5, 2); }),
-    normalMap: reliefTexture(1024, 1024, (x, S) => { x.fillStyle = '#181818'; x.fillRect(0, 0, S, S); eachStone(x, S, (k, a, b, r) => { const g = x.createRadialGradient(a, b, r * 0.2, a, b, r * 1.05); g.addColorStop(0, '#e8e8e8'); g.addColorStop(0.6, '#cfcfcf'); g.addColorStop(1, '#3a3a3a'); x.fillStyle = g; x.fill(); }); speckle(x, S, S, 50000, 0.12, 5, 2); }, 3.4),
+    map: canvasTexture(1024, 1024, (x, S) => {
+      const I = x.createImageData(S, S), D = I.data;
+      calcada(S, (p, e, k) => { const v = 142 + sorte(k, 1) * 66, q = sorte(k, 2), w = passo(0.035, 0.1, e), l = 0.8 + 0.2 * passo(0.06, 0.3, e); D[p] = 84 + (v * (1 + q * 0.04) * l - 84) * w; D[p + 1] = 74 + (v * (0.95 - q * 0.02) * l - 74) * w; D[p + 2] = 62 + (v * (0.9 - q * 0.1) * l - 62) * w; D[p + 3] = 255; });
+      x.putImageData(I, 0, 0); blotch(x, S, S, 8, 40, '40,34,28', 0.3); speckle(x, S, S, 70000, 0.15, 5, 2);
+    }),
+    normalMap: reliefTexture(1024, 1024, (x, S) => {
+      const I = x.createImageData(S, S), D = I.data;
+      calcada(S, (p, e, k, a, b) => { const h = passo(0.02, 0.2, e) * 150 + passo(0.1, 0.5, e) * 40 + (a * (sorte(k, 3) - 0.5) + b * (sorte(k, 4) - 0.5)) * 46 * passo(0.05, 0.2, e); D[p] = D[p + 1] = D[p + 2] = 32 + h; D[p + 3] = 255; });
+      x.putImageData(I, 0, 0); speckle(x, S, S, 60000, 0.09, 5, 2);
+    }, 3.6),
   }),
   patio: () => std({
     vertexColors: false, roughness: 0.55,

@@ -56,7 +56,17 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 
 ## Imagem e desempenho
 
-A cena é desenhada em HDR, com desfoque de movimento, brilho, adaptação de luz e curva de filme (`src/shared/post.js`). A qualidade sobe e desce sozinha mirando 60 quadros por segundo (`src/shared/shell.js`); em placas de vídeo muito simples pode não chegar lá.
+A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
+
+A imagem nunca tem menos de 1080 linhas, em qualquer janela e qualquer qualidade; em janelas menores que isso ela é desenhada maior e reduzida. A qualidade sobe e desce sozinha mirando 60 quadros por segundo (`src/shared/shell.js`), mas o que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Em Ajustes dá para fixar a qualidade:
+
+| Qualidade | Resolução | Efeitos |
+| --- | --- | --- |
+| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p) | conforme a máquina |
+| Baixa | 1080p | sem sombra de contato, raios e capim |
+| Média | 1080p ou um pouco mais | quase todos |
+| Alta | a da tela, até cerca de 1440p | todos |
+| Ultra | maior que a tela, reduzida depois | todos, no máximo |
 
 ## Modelos 3D
 
@@ -85,7 +95,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
 - `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
-- `src/games/mare-alta/mapa.js`, `cidade.js` e `natureza.js`: ruas e relevo, construções, vegetação
+- `src/games/mare-alta/mapa.js`, `cidade.js`, `natureza.js` e `relva.js`: ruas e relevo, construções, vegetação, capim
 - `src/games/mare-alta/race.js`: provas e rivais
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo

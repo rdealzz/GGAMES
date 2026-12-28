@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
+import { RELEVO } from '../../shared/atmosfera.js';
 import { matagal, plantar } from './natureza.js';
-import { materialObra, ruido } from './obra.js';
+import { inclinacao, materialObra, ruido } from './obra.js';
+import { Relva } from './relva.js';
 import { construir } from './cidade.js';
 
 export { SIZE, HALF, inland };
 export const SUN = new THREE.Vector3(0.6, 0.47, 0.64).normalize();
 const LX = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), LY = SUN.clone().cross(LX), foco = new THREE.Vector3();
+// Alcance dos dois mapas de sombra, em metros para cada lado: o de perto anda com quem joga; o de longe só é refeito de vez em quando
+const PERTO = 62, LONGE = 420, REFAZ = 45;
 const CEU = `
   float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -30,6 +34,7 @@ export class World extends Mapa {
     this.ceu();
     this.mar();
     Object.assign(this, plantar(this));
+    this.relva = new Relva(this);
   }
 
   // ── Terreno em pedaços, com menos triângulos longe ──
@@ -37,9 +42,9 @@ export class World extends Mapa {
     const M = N + 1, H = this.H, Q = 32, P = N / Q, W = Q + 1;
     const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.ruido = { value: ruido() };
+      s.uniforms.ruido = { value: ruido() }; s.uniforms.incl = { value: inclinacao() };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 solo;attribute vec4 mata;varying float vMa;varying vec4 vSo;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSo=solo;vW=position;vMa=mata.x;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSo;varying vec3 vW;varying float vMa;uniform sampler2D ruido;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSo;varying vec3 vW;varying float vMa;uniform sampler2D ruido,incl;' + RELEVO)
         .replace('#include <color_fragment>', `
           float dz=length(vViewPosition),pt=1.-smoothstep(14.,70.,dz),md=1.-smoothstep(120.,520.,dz);
           vec3 a=texture2D(ruido,vW.xz*.55).rgb,b=texture2D(ruido,vW.xz*.052).rgb,c=texture2D(ruido,vW.xz*.0061).rgb,f=texture2D(ruido,vW.xz*2.6).rgb;
@@ -52,9 +57,10 @@ export class World extends Mapa {
           float esc=texture2D(ruido,vec2((vW.x+vW.z)*.031,vW.y*.0035)).r;
           vec3 rocha=mix(vec3(.12,.105,.095),vec3(.36,.32,.28),smoothstep(.3,.68,esc*.75+a.r*.3))*(.72+.4*a.g+.16*f.b*pt);rocha=mix(rocha,vec3(.10,.14,.04),smoothstep(.62,.75,c.g*.5+b.r*.5)*.6);
           diffuseColor.rgb=areia*w.x+mato*w.y+terra*w.z+rocha*w.w;
-          float AL=((on*.012+f.b*.006)*w.x*(1.-mol)+(f.g*.022+a.r*.05)*w.y+(a.g*.05+f.b*.02)*w.z+(a.r*.22+a.g*.12)*w.w)*pt+(b.r*.55*(w.w+w.y*.5))*md;float RG=mix(1.,.28,mol*w.x);`)
+          float AL=(on*.012*w.x*(1.-mol)+a.r*.05*w.y+a.r*.22*w.w)*pt+(b.r*.55*(w.w+w.y*.5))*md;
+          vec4 dF=texture2D(incl,vW.xz*2.6)*2.-1.,dA=texture2D(incl,vW.xz*.55)*2.-1.;vec2 GR=dF.zw*(.20*w.x*(1.-mol)+.35*w.z)+dF.xy*.75*w.y+dA.xy*(.25*w.x*(1.-mol)+.8*w.z+1.1*w.w);float RG=mix(1.,.28,mol*w.x);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=RG;')
-        .replace('#include <normal_fragment_maps>', '{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);normal=normalize((abs(de)+1e-7)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));}');
+        .replace('#include <normal_fragment_maps>', '{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);normal=normalize((abs(de)+1e-7)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));normal=relevo(normal,vec3(GR.x,0.,GR.y));}');
     };
     const cor = (this.solo = new Uint8Array(M * M * 4)), nor = new Int8Array(M * M * 4), ma4 = new Uint8Array(M * M * 4), at = (i, j) => H[clamp(j, 0, N) * M + clamp(i, 0, N)];
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -75,7 +81,7 @@ export class World extends Mapa {
       saia.forEach((q, i) => poe(W * W + i, ci * Q + (q % W), cj * Q + Math.floor(q / W), 5));
       if (ma < -9) continue;
       const x = (ci + 0.5) * Q * STEP - HALF, z = (cj + 0.5) * Q * STEP - HALF, at3 = [['position', new THREE.BufferAttribute(pos, 3)], ['normal', new THREE.BufferAttribute(nn, 4, true)], ['solo', new THREE.BufferAttribute(so, 4, true)], ['mata', new THREE.BufferAttribute(mm, 4, true)]];
-      const gs = idx.map((ix) => { const g = new THREE.BufferGeometry(); for (const [k, a] of at3) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (mi + ma) / 2, z), Math.hypot(Q * STEP * 0.71, (ma - mi) / 2 + 5)); return g; }), m = new THREE.Mesh(gs[2], mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
+      const gs = idx.map((ix) => { const g = new THREE.BufferGeometry(); for (const [k, a] of at3) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (mi + ma) / 2, z), Math.hypot(Q * STEP * 0.71, (ma - mi) / 2 + 5)); return g; }), m = new THREE.Mesh(gs[2], mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
       this.chunks.push({ x, z, m, gs, bloco: (ci >> 2) * 99 + (cj >> 2) });
     }
     // Longe, cada 16 pedaços viram uma malha só: bem menos ordens para a placa de vídeo
@@ -83,7 +89,7 @@ export class World extends Mapa {
       const cs = this.chunks.filter((c) => c.bloco === b), nome = ['position', 'normal', 'solo', 'mata'], ind = [], v = nome.map(() => []); let base = 0;
       for (const c of cs) { const g = c.gs[2], mapa = new Map(); for (const k of g.index.array) { if (!mapa.has(k)) { mapa.set(k, base++); nome.forEach((q, i) => { const a = g.attributes[q], n = a.itemSize; for (let e = 0; e < n; e++) v[i].push(a.array[k * n + e]); }); } ind.push(mapa.get(k)); } }
       const g = new THREE.BufferGeometry(); nome.forEach((q, i) => { const a = cs[0].gs[2].attributes[q]; g.setAttribute(q, new THREE.BufferAttribute(new a.array.constructor(v[i]), a.itemSize, a.normalized)); }); g.setIndex(ind); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); return { cs, m };
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); return { cs, m };
     });
     // Continuação grosseira para além do mapa: horizonte com serra
     const L = 5200, n = 104, g = new THREE.PlaneGeometry(L, L, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, so = new Uint8Array(p.count * 4);
@@ -110,9 +116,13 @@ export class World extends Mapa {
     this.sun = new THREE.DirectionalLight(0xffd9a6, 5.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 1, far: 520 });
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.07;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight(0x8fc0ee, 0xa8865a, 0.55));
+    const caixa = (l, r) => Object.assign(l.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+    Object.assign(caixa(this.sun, PERTO), { near: 1, far: 520 });
+    this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.045; this.sun.shadow.radius = 1.5;
+    // Mesma luz, vista de longe: não ilumina, só dá sombra ao que passa da borda da de cima (ver atmosfera.js)
+    const l = (this.solLonge = new THREE.DirectionalLight(0xffffff, 0)); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.autoUpdate = false;
+    Object.assign(caixa(l, LONGE), { near: 1, far: 1500 }); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.5; l.shadow.radius = 1.3;
+    this.scene.add(this.sun, this.sun.target, l, l.target, new THREE.HemisphereLight(0x8fc0ee, 0xa8865a, 0.55));
   }
 
   environment(renderer) { // reflexos na lataria e nos vidros
@@ -176,9 +186,9 @@ export class World extends Mapa {
   update(t, focus, dt = 0) {
     this.seaTime.value = t; this.vento.value = t;
     // A luz anda de pixel em pixel do mapa de sombra: a borda das sombras não treme quando o carro se move
-    const px = 170 / this.sun.shadow.mapSize.x, f = foco.copy(focus), a = f.dot(LX), b = f.dot(LY); f.addScaledVector(LX, Math.round(a / px) * px - a).addScaledVector(LY, Math.round(b / px) * px - b);
-    this.sun.position.copy(f).addScaledVector(SUN, 260);
-    this.sun.target.position.copy(f);
+    const poe = (l, raio, longe) => { const px = (raio * 2) / l.shadow.mapSize.x, f = foco.copy(focus), a = f.dot(LX), b = f.dot(LY); f.addScaledVector(LX, Math.round(a / px) * px - a).addScaledVector(LY, Math.round(b / px) * px - b); l.position.copy(f).addScaledVector(SUN, longe); l.target.position.copy(f); };
+    poe(this.sun, PERTO, 260);
+    const L = this.solLonge; if (!this.feitaEm || this.feitaEm.distanceToSquared(focus) > REFAZ * REFAZ) { (this.feitaEm ??= new THREE.Vector3()).copy(focus); poe(L, LONGE, 750); L.shadow.needsUpdate = true; }
     for (const c of this.chunks) { const d = Math.hypot(c.x - focus.x, c.z - focus.z), l = d < 270 ? 0 : d < 620 ? 1 : 2; c.l = l; c.m.geometry = c.gs[l]; }
     for (const b of this.blocos) { const v = b.cs.every((c) => c.l === 2); b.m.visible = v; for (const c of b.cs) c.m.visible = !v; }
     this.bosque.update(focus);

@@ -1,20 +1,31 @@
 import * as THREE from 'three';
+import './atmosfera.js'; // antes de tudo: muda trechos de shader
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
 import { opt } from './opcoes.js';
 import { store } from './store.js';
 
-// Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo.
+// Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer degrau e qualquer janela.
+// O teto de pixels só segura janelas muito compridas e finas.
+const LINHAS = 1080, PISO_MAX = 5200 * 1080;
+// Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo. Descer nunca
+// passa do piso de 1080p: o que sai de cena são os efeitos.
+// scale: resolução sobre a da tela; pixels: teto dela; ao: amostras da sombra de contato; relva: quanto capim aparece
 const LEVELS = [
-  { scale: 0.5, samples: 0, shadow: 1024, blur: 5, detail: 0 },
-  { scale: 0.62, samples: 0, shadow: 1024, blur: 5, detail: 0 },
-  { scale: 0.75, samples: 2, shadow: 1536, blur: 7, detail: 0 },
-  { scale: 0.88, samples: 2, shadow: 2048, blur: 9, detail: 1 },
-  { scale: 1, samples: 4, shadow: 2048, blur: 9, detail: 1 },
-  { scale: 1.35, samples: 4, shadow: 3072, blur: 11, detail: 1 },
-  { scale: 1.75, samples: 4, shadow: 4096, blur: 13, detail: 1 },
+  { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, ao: 0, raios: false, relva: 0 },
+  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, ao: 0, raios: false, relva: 0 },
+  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, ao: 5, raios: false, relva: 0.2 },
+  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, ao: 6, raios: true, relva: 0.4 },
+  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, ao: 8, raios: true, relva: 0.6 },
+  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 3072, blur: 11, detail: 1, ao: 11, raios: true, relva: 0.8 },
+  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 4096, blur: 13, detail: 1, ao: 16, raios: true, relva: 1 },
 ];
+/** Quantos pixels desenhar por pixel de CSS numa área de w x h */
+export function escala(w, h, L, densidade = 1) {
+  const piso = Math.min(LINHAS / Math.min(w, h), Math.sqrt(PISO_MAX / (w * h)));
+  return Math.max(piso + 1e-4, Math.min(L.scale, densidade, Math.sqrt(L.pixels / (w * h))));
+}
 
 let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
 // Objeto escondido não gasta conta de posição (gente e carros longe têm dezenas de peças cada)
@@ -53,19 +64,19 @@ export class Shell {
     this.input = new Input(this.renderer.domElement, this.abort.signal);
     this.audio = new Audio();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
-    this.max = LEVELS.length - 1;
-    while (this.max > 4 && LEVELS[this.max].scale > devicePixelRatio) this.max--;
-    this.max = Math.min(this.max, teto);
+    this.max = teto;
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) ? 2 : 4), this.max); // começa onde a última partida ficou firme
+    this.level = this.pedido ?? this.level; this.feito = opt.quality;
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
-      const fit = Math.min(1, Math.sqrt(3.7e6 / (w * h * L.scale * L.scale))); // teto de pixels para telas enormes
-      this.renderer.setPixelRatio(L.scale * fit);
+      // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
+      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : Math.max(1, devicePixelRatio)));
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
-      this.post.samples = L.samples;
+      this.post.samples = c.width * c.height > 4.2e6 ? Math.min(2, L.samples) : L.samples; // com imagem maior que a tela, 2 já bastam
+      this.linhas = Math.min(c.width, c.height);
       this.post.resize(c.width, c.height);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
@@ -101,14 +112,15 @@ export class Shell {
     }
   }
   get detail() { return LEVELS[this.level].detail; }
+  get relva() { return LEVELS[this.level].relva; }
   applyLevel() {
     const L = LEVELS[this.level], F = this.post.final;
-    F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
+    this.post.aoN = L.ao; this.post.raiosOn = L.raios; F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
     if (this.sun && this.sun.shadow.mapSize.x !== L.shadow) { this.sun.shadow.mapSize.set(L.shadow, L.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.resize();
     this.onLevel?.(L);
   }
-  setSun(light) { this.sun = light; this.applyLevel(); }
+  setSun(light) { this.sun = light; this.post.sol = light.position.clone().sub(light.target.position).normalize(); this.applyLevel(); }
   // Mede meio segundo por vez e ajusta a qualidade
   govern(raw) {
     const g = this.gov;
@@ -118,11 +130,11 @@ export class Shell {
     if (g.t < 0.5) return;
     const fps = g.n / g.t, bad = g.late / g.n;
     this.fps = fps;
-    if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS`;
+    if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS · ${this.linhas}p`;
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0;
     if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
-    if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') { if (opt.quality !== 'auto') this.fix(); return; }
+    this.fix(); if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') return;
     if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
       this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 45; this.applyLevel(); return;
     }
@@ -132,7 +144,9 @@ export class Shell {
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
     } else if ((g.antes = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < this.max) { this.level++; g.good = 0; g.wait = 1.5; this.applyLevel(); }
   }
-  fix() { const want = Math.min(this.max, { baixa: 1, media: 3, alta: this.max }[opt.quality] ?? 4); if (want !== this.level) { this.level = want; this.applyLevel(); } }
+  /** Degrau pedido em Ajustes, ou null no automático */
+  get pedido() { return opt.quality === 'auto' ? null : Math.min(this.max, { baixa: 1, media: 3, alta: 5 }[opt.quality] ?? this.max); }
+  fix() { const want = this.pedido ?? this.level; if (want === this.level && this.feito === opt.quality) return; this.level = want; this.feito = opt.quality; this.applyLevel(); }
   run(frame) {
     let last = performance.now(), erros = 0;
     const tick = (now) => {

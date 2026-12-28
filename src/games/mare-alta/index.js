@@ -23,7 +23,7 @@ import { Transito, caixaDe } from './transito.js';
 import { soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
-import { HALF, SIZE, World } from './world.js';
+import { HALF, SIZE, SUN, World } from './world.js';
 
 const PASSO = 1 / 120;
 const CAMS = ['perseguição', 'longe', 'primeira pessoa'];
@@ -32,12 +32,12 @@ export async function start(root, exit) {
   await Promise.all([loadCars(), loadGente(), document.fonts.load("800 20px 'Archivo Variable'")]);
   const shell = new Shell(root, 'mare');
   const { renderer, camera, input, audio, hud, post } = shell;
-  Object.assign(post.look, { exposure: 0.9, contrast: 1.27, saturation: 0.98, bloom: 0.055, vignette: 0.32, adapt: 0.35 });
+  Object.assign(post.look, { exposure: 0.9, contrast: 1.27, saturation: 0.98, bloom: 0.055, vignette: 0.32, adapt: 0.35, raios: 0.32 }); post.aoRaio = 1.3; post.aoLonge = 140;
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
   const world = new World(scene);
   world.environment(renderer);
-  shell.setSun(world.sun);
+  shell.setSun(world.sun); post.sol = SUN;
   const races = makeRaces(world);
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
@@ -80,7 +80,7 @@ export async function start(root, exit) {
   }
   // Carro vazio na rua vira obstáculo
   function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixaDe(vazio, body)); }
-  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1, 1][shell.level]; };
+  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); };
   shell.onLevel();
   setCar(carIdx);
   const spawn = () => { const p = world.coast[(world.lugares.largada.i - 14 + world.coast.length) % world.coast.length], q = world.lugares.largada; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
@@ -623,12 +623,12 @@ export async function start(root, exit) {
     const dentro = cam === 2 && !aPe && !['menu', 'oficina', 'estilo'].includes(mode) && shell.level > 0;
     for (const e of [body.model.espelhos, cabine?.esp]) if (e) { e.liga = dentro; e.base = body.model.group.matrixWorld; }
     if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : body.spec.picape ? 1.65 : 1.15, [body.model.group, ...markers]); }
-    post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
+    world.relva.update(camera.position); post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
   });
 
   // Usado nos testes automáticos
   const api = { ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); world.relva.soltar(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }
