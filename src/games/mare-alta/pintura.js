@@ -12,7 +12,7 @@ export function round(g, p, r = 0.02) { g.beginPath(); for (const q of arred(p, 
 class Pincel {
   constructor(px) {
     const mk = (s) => { const c = document.createElement('canvas'); c.width = Math.round(ATLAS.w * s); c.height = Math.round(ATLAS.h * s); const g = c.getContext('2d'); g.scale(s, s); g.lineJoin = g.lineCap = 'round'; return g; };
-    this.a = mk(px); this.b = mk(px / 2); this.px = px;
+    this.a = mk(px); this.b = mk(px > 450 ? px : px / 2); /* de perto os faróis pedem a resolução toda */ this.px = px;
   }
   // Roda `fn` nas duas camadas, já na vista pedida; frente e traseira são espelhadas.
   on(v, fn, twin = v === 'f' || v === 'r') {

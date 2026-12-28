@@ -57,7 +57,7 @@ export class Visao {
     this.map = map;
     this.scene.environment = map.scene.environment;
     this.scene.environmentIntensity = map.theme.ambient * 0.9;
-    this.fill.intensity = map.theme.night ? 0.45 : 0.7; this.fill.color.set(map.theme.night ? '#9fb6e6' : '#ffffff');
+    this.rebate = map.theme.night ? 0.5 : 0.85; this.fill.color.set(map.theme.night ? '#9fb6e6' : '#ffffff');
     this.sun.color.set(map.theme.sunColor);
     this.sunDir = new THREE.Vector3(...map.theme.sun).normalize();
   }
@@ -129,7 +129,7 @@ export class Visao {
 
     // A luz do sol só bate na arma quando bate em quem segura
     this.lit = damp(this.lit, light, 7, dt);
-    this.sun.intensity = this.map.theme.sunPower * this.lit;
+    this.sun.intensity = this.map.theme.sunPower * this.lit; this.fill.intensity = this.rebate * (1 + (1 - this.lit) * (this.map.theme.night ? 0.3 : 1.3)); // na sombra, quem ilumina é a rua em volta
     this.sun.target.position.set(0.05, -0.1, -0.42); this.sun.target.updateMatrixWorld();
     this.sun.position.copy(TMP.copy(this.sunDir).applyQuaternion(Q.copy(camera.quaternion).invert())).multiplyScalar(3).add(this.sun.target.position);
     // O reflexo do mapa chega girado para a câmera

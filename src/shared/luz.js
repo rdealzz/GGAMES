@@ -70,12 +70,12 @@ export class Luz {
         c.rgb+=cor*s.b*quer.z*fase;
         float lim=daArma(b)?1.5:length(D/-D.z)*z;
         for(int n=0;n<6;n++){if(n>=nl)break;float h=dot(lp[n],D),q=sqrt(max(dot(lp[n],lp[n])-h*h,.0025));float x=(atan((min(lim,120.)-h)/q)+atan(h/q))/q;c.rgb+=lc[n]*x;} // halo dos postes, pela conta exata da luz no ar
-        if(foco.w>0.){vec4 q=texture2D(f,u);float cc=daArma(b)?0.:clamp(abs(1.-foco.x/z)*foco.y,0.,1.);c.rgb=mix(c.rgb,q.rgb,max(smoothstep(.06,.3,cc),daArma(b)?0.:smoothstep(.25,.7,q.a)*step(foco.x*.9,z)));}
+        if(foco.w>0.){vec4 q=texture2D(f,u);float cc=clamp(abs(1.-foco.x/z)*foco.y,0.,1.),solta=daArma(b)?0.:1.-smoothstep(1.,1.8,c.a);c.rgb=mix(c.rgb,q.rgb,solta*max(smoothstep(.06,.3,cc),smoothstep(.25,.7,q.a)*step(foco.x*.9,z)));}
         gl_FragColor=c;}`);
     // Fundo desfocado como lente: cada pixel junta os vizinhos que se espalham até ele
     this.lenteDesce = passe({ ...base, t: { value: null }, foco: { value: new THREE.Vector4() } }, `
       varying vec2 u;${LINEAR} uniform sampler2D t;uniform vec4 foco;
-      void main(){float z=min(metros(bruto(u)),4000.);vec3 c=min(texture2D(t,u).rgb,vec3(18.));float k=daArma(bruto(u))?0.:clamp((1.-foco.x/z)*foco.y,-.6,1.);gl_FragColor=vec4(c,k);}`);
+      void main(){float z=min(metros(bruto(u)),4000.);vec4 c4=texture2D(t,u);vec3 c=min(c4.rgb,vec3(18.));float k=daArma(bruto(u))||c4.a>1.5?0.:clamp((1.-foco.x/z)*foco.y,-.6,1.);gl_FragColor=vec4(c,k);}`);
     this.lenteAbre = passe({ t: { value: null }, r: { value: new THREE.Vector2() } }, `
       varying vec2 u;uniform sampler2D t;uniform vec2 r;
       void main(){vec4 c=texture2D(t,u);float m=abs(c.a);vec3 s=c.rgb*(.05+m);float W=.05+m,M=m;
@@ -104,7 +104,7 @@ export class Luz {
       b.t.value = this.a.texture; b.dir.value.set(1 / this.a.width, 0); P.draw(this.borra, this.b); b.t.value = this.b.texture; b.dir.value.set(0, 1 / this.a.height); P.draw(this.borra, this.a);
     }
     j.o.value = n ? this.a.texture : null; j.t.value = main.texture;
-    const F = this.foco, liga = n && F.f > 0.02; j.foco.value.set(F.d, F.f, 0, liga ? 1 : 0);
+    const F = this.foco, liga = n && (F.f > 0.02 || !this.pronta); this.pronta ||= n; /* a lente roda uma vez no começo, para não engasgar quando abrir */ j.foco.value.set(F.d, F.f, 0, liga ? 1 : 0);
     if (liga) { const l = this.lenteDesce.uniforms, h = this.lenteAbre.uniforms; l.t.value = main.texture; l.foco.value.copy(j.foco.value); P.draw(this.lenteDesce, this.f); h.t.value = this.f.texture; h.r.value.set((0.017 * this.f.height) / this.f.width, 0.017); P.draw(this.lenteAbre, this.g); j.f.value = this.g.texture; }
     P.draw(this.junta, this.comp);
     return this.comp;
