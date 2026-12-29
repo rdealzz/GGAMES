@@ -23,9 +23,11 @@ const ELENCO = {
 const prontos = {};
 export function loadBodies() {
   USO.value = 1; if (prontos.mare) return;
-  for (const t of ['mare', 'brasa']) prontos[t] = ELENCO[t].map((e) => { const look = { ...BASE, ...e.look }; return { look, corpo: montar(look), veste: { ...e.kit, calca: look.corBaixo }, kit: null }; });
+  for (const t of ['mare', 'brasa']) prontos[t] = ELENCO[t].map((e) => { const look = { ...BASE, ...e.look }; let c = null; return { look, get corpo() { return (c ??= montar(look)); }, get feito() { return !!c; }, veste: { ...e.kit, calca: look.corBaixo }, kit: null }; });
 }
-export function soltarCorpos() { for (const l of Object.values(prontos)) for (const p of l) { for (const g of [p.corpo.perto, p.corpo.longe, ...(p.kit || [])]) g?.dispose(); p.kit = null; } delete prontos.mare; delete prontos.brasa; }
+/** Um do elenco que ainda não tem colete, já vestido, ou null. Serve para vestir todos antes da partida, um por vez */
+export function proximoCorpo(scene) { for (const t in prontos) { const i = prontos[t].findIndex((p) => !p.kit); if (i >= 0) return new Corpo(t, scene, null, i); } return null; }
+export function soltarCorpos() { for (const l of Object.values(prontos)) for (const p of l) if (p.feito) { for (const g of [p.corpo.perto, p.corpo.longe, ...(p.kit || [])]) g?.dispose(); p.kit = null; } delete prontos.mare; delete prontos.brasa; }
 
 // Queda: joelhos cedem, tronco tomba e os membros soltam. Vale para qualquer Boneco já posado
 export function tombar(b, d, dir) {

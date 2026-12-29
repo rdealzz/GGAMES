@@ -5,6 +5,7 @@ import { Boneco } from '../../shared/boneco.js';
 import { letras } from '../../shared/letras.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
+import { caixaRuido, ruido3 } from '../../shared/ruido.js';
 import { GUN_INFO, buildGun } from './models.js';
 import { inv } from './skins.js';
 
@@ -14,11 +15,11 @@ let mats = null;
 function tecido() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   m.onBeforeCompile = (s) => {
+    s.uniforms.caixaR = caixaRuido;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 cx;attribute float tc;varying vec4 vX;varying float vK;varying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvX=cx;vK=tc;vP=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vX;varying float vK;varying vec3 vP;float AL,RU;
-      float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-      float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+${ruido3('nn')}`)
       .replace('#include <color_fragment>', `{vec3 C=vColor.rgb;vec2 q=vX.xy;float px=length(fwidth(vP)),fz=1.-smoothstep(.0004,.0017,px),fm=1.-smoothstep(.0012,.0045,px),k=floor(vK+.5);AL=0.;RU=.92;
         vec2 dl=vec2(vX.z-abs(q.x),vX.w-abs(q.y));float ed=vX.z>0.?min(dl.x,dl.y):.05,al=dl.x<dl.y?q.y:q.x;float s1=nn(vP*26.),s2=nn(vP*90.);
         if(k<.5){vec2 w=q/.00125;float c=mod(floor(w.x)+floor(w.y),2.),h=c>.5?sin(fract(w.x)*3.1416):sin(fract(w.y)*3.1416);C*=mix(1.,.66+.5*h,fz);AL+=h*.00022*fz;

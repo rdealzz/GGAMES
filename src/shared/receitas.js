@@ -51,14 +51,34 @@ export const RECEITA = {
     c=mix(vec3(.085,.075,.065),mix(vec3(.15,.145,.14),vec3(.33,.31,.285),s.w)*(.75+.5*g),max(e,.25*sm(.03,.2,z.x)));c=mix(c,vec3(.20,.10,.05)*(.6+.8*g),sm(.55,.75,fb(u,5.,40.,3))*.35);r=.93;`],
 };
 
+const CAM = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), prontas = new Map();
+function chapa(frag) {
+  const cena = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp float;in vec2 u;' + frag, depthTest: false, depthWrite: false, toneMapped: false }));
+  m.frustumCulled = false; cena.add(m); return cena;
+}
 export function assa(renderer, lado, frag, n = 1) {
   const o = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 8, count: n };
-  const rt = new THREE.WebGLRenderTarget(lado, lado, o), cena = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp float;in vec2 u;' + frag, depthTest: false, depthWrite: false, toneMapped: false }));
-  m.frustumCulled = false; cena.add(m); const antes = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(cena, cam); renderer.setRenderTarget(antes); m.geometry.dispose(); m.material.dispose(); return rt;
+  const rt = new THREE.WebGLRenderTarget(lado, lado, o), cena = prontas.get(frag) || chapa(frag), m = cena.children[0]; prontas.delete(frag);
+  const antes = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(cena, CAM); renderer.setRenderTarget(antes); m.geometry.dispose(); m.material.dispose(); return rt;
+}
+/** Quantas leituras a placa pode fazer numa textura vista de lado. Custa caro em placa fraca, e dá para mudar com a textura já pronta */
+export function filtra(renderer, t, vezes) {
+  const gl = renderer.getContext(), x = renderer.extensions.get('EXT_texture_filter_anisotropic'), w = renderer.properties.get(t).__webglTexture; if (!x || !w) return;
+  renderer.state.bindTexture(gl.TEXTURE_2D, w); gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(vezes, renderer.capabilities.getMaxAnisotropy())); renderer.state.unbindTexture();
+}
+/** O mesmo para tudo que está pendurado em `raiz` e já foi desenhado uma vez */
+export function filtraTudo(renderer, raiz, vezes) {
+  const l = new Set(); raiz.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const u of Object.values(renderer.properties.get(m).uniforms || {})) if (u?.value?.isTexture && !u.value.isDataArrayTexture && u.value.anisotropy > 1) l.add(u.value); });
+  for (const t of l) filtra(renderer, t, Math.min(vezes, t.anisotropy));
 }
 /** Duas texturas por receita. A: raiz da cor, altura. B: inclinação em x e y, rugosidade, inclinação ao quadrado (de longe ela diz quanto de grão a média escondeu) */
-export const assaReceita = (renderer, lado, n) => assa(renderer, lado, RUIDO + `
+const fragDe = (lado, n) => RUIDO + `
   layout(location=0) out vec4 A;layout(location=1) out vec4 B;
   float rec(vec2 u,out vec3 c,out float r){float h=0.;c=vec3(.5);r=.9;${RECEITA[n][1]}return h;}
   void main(){vec3 c,k;float r,q;float e=1./${lado}.,h=rec(u,c,r),x=rec(u+vec2(e,0.),k,q)-rec(u-vec2(e,0.),k,q),y=rec(u+vec2(0.,e),k,q)-rec(u-vec2(0.,e),k,q);
-    vec3 N=normalize(vec3(-vec2(x,y)/(2.*e*${RECEITA[n][0].toFixed(2)}),1.));A=vec4(sqrt(clamp(c,0.,1.)),clamp(h/.06+.5,0.,1.));B=vec4(N.xy*.5+.5,clamp(r,0.,1.),dot(N.xy,N.xy));}`, 2);
+    vec3 N=normalize(vec3(-vec2(x,y)/(2.*e*${RECEITA[n][0].toFixed(2)}),1.));A=vec4(sqrt(clamp(c,0.,1.)),clamp(h/.06+.5,0.,1.));B=vec4(N.xy*.5+.5,clamp(r,0.,1.),dot(N.xy,N.xy));}`;
+export const assaReceita = (renderer, lado, n) => assa(renderer, lado, fragDe(lado, n), 2);
+/** Compila várias receitas ao mesmo tempo. Quem assar depois encontra o shader pronto */
+export async function aqueceReceitas(renderer, lado, nomes) {
+  try { await Promise.race([Promise.all(nomes.map((n) => { const f = fragDe(lado, n), c = chapa(f); prontas.set(f, c); return renderer.compileAsync(c, CAM); })), new Promise((ok) => setTimeout(ok, 15000))]); } catch { /* compila na hora de usar */ }
+}

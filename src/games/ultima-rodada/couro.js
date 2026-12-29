@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from '../../shared/util.js';
+import { caixaRuido, ruido3 } from '../../shared/ruido.js';
 
 // Materiais da mão em primeira pessoa: pele (foto + poros, pelos e veias) e luva (pintura de luvas.js + grão de couro ou pano).
 // Todo o relevo nasce da pose de montagem, então acompanha o dedo quando ele dobra.
@@ -39,8 +40,7 @@ function texturas() {
   return (T = { couro, pele, pano, pelos });
 }
 const RUIDO = `
-float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+${ruido3('nn')}
 // Textura pelos três lados: devolve a inclinação no espaço da peça e guarda a altura
 float gH,gB;vec3 tres(sampler2D t,vec3 p,vec3 w,float k){vec4 a=texture2D(t,p.zy*k),b=texture2D(t,p.xz*k),c=texture2D(t,p.xy*k);gH=a.b*w.x+b.b*w.y+c.b*w.z;gB=a.a*w.x+b.a*w.y+c.a*w.z;a.rg=a.rg*2.-1.;b.rg=b.rg*2.-1.;c.rg=c.rg*2.-1.;return vec3(0.,a.g,a.r)*w.x+vec3(b.r,0.,b.g)*w.y+vec3(c.r,c.g,0.)*w.z;}
 `;
@@ -85,7 +85,7 @@ export const TOM = { value: new THREE.Vector3(0.545, 0.5, 0.445) };
 export function materialPele(lado, { cor, relevo }, quadro) {
   const t = texturas(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tMao: { value: cor }, tRel: { value: relevo }, tPele: { value: t.pele }, tPelos: { value: t.pelos }, tom: TOM, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
+    Object.assign(s.uniforms, { caixaR: caixaRuido, tMao: { value: cor }, tRel: { value: relevo }, tPele: { value: t.pele }, tPelos: { value: t.pelos }, tom: TOM, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', COMUM + `
       uniform sampler2D tMao,tRel,tPele,tPelos;uniform vec3 tom;vec2 dR;float UN;
       float unha(vec2 p,vec2 c,vec2 r){vec2 d=(p-c)/r;return smoothstep(1.06,.94,length(d));}`)
@@ -115,7 +115,7 @@ export function materialPele(lado, { cor, relevo }, quadro) {
 export function materialLuva(lado, U, quadro) {
   const t = texturas(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tCor: U.cor, tFino: U.fino, tCouro: { value: t.couro }, tPano: { value: t.pano }, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
+    Object.assign(s.uniforms, { caixaR: caixaRuido, tCor: U.cor, tFino: U.fino, tCouro: { value: t.couro }, tPano: { value: t.pano }, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', COMUM + 'uniform sampler2D tCor,tFino,tCouro,tPano;vec2 uX,uY;vec4 F;')
       .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR; float k=step(0.,vE.x),dor=smoothstep(-.07,.07,vE.x);
         vec2 ax=dFdx(vP.xy),ay=dFdy(vP.xy),bx=dFdx(vP.zw),by=dFdy(vP.zw),e=vec2(.5,1.)/quadro.zw,a=(vP.xy-quadro.xy)*e,b=(vP.zw-quadro.xy)*e+vec2(.5,0.); uX=mix(bx,ax,k);uY=mix(by,ay,k);

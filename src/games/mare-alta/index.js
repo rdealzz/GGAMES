@@ -21,7 +21,7 @@ import { Gente } from './gente.js';
 import { Race, makeMarker, makeRaces } from './race.js';
 import { CASAS, PREMIOS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, rendeu, save, temVeiculo, vagaLivre } from './save.js';
 import { Transito, caixaDe } from './transito.js';
-import { assarRua, soltarObra } from './obra.js';
+import { assarRua, filtroRua, soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
 import { HALF, SIZE, SUN, World } from './world.js';
@@ -97,7 +97,7 @@ export async function start(root, exit) {
   }
   // Carro vazio na rua vira obstáculo
   function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixaDe(vazio, body)); }
-  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); espelho.liga = hora.molhado && shell.level > 2; };
+  shell.onLevel = () => { filtroRua(renderer, shell.level > 3 ? 8 : shell.level > 1 ? 4 : 2); body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); espelho.liga = hora.molhado && shell.level > 2; };
   shell.onLevel();
   setCar(carIdx);
   const spawn = () => { const p = world.coast[(world.lugares.largada.i - 14 + world.coast.length) % world.coast.length], q = world.lugares.largada; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };

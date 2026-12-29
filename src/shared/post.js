@@ -129,13 +129,16 @@ export class Post {
   // a arma por cima, isso custava uma junção a mais por quadro e deixava o fundo dela por conta da placa de vídeo.
   // Sem amostras no alvo, ele pula essa etapa; quem escolhe o alvo já passou (ver o constructor de Shell)
   depoisDaSombra() { if (this.segura) this.main.samples = 0; }
-  // `after` desenha por cima na mesma imagem HDR (braços e arma)
-  render(scene, camera, dt, time, after) {
+  // `after` desenha por cima na mesma imagem HDR (braços e arma). `antes` grava só a profundidade do que `after` vai desenhar:
+  // o cenário tapado pela arma, até um quarto da tela, não chega a ser pintado
+  render(scene, camera, dt, time, after, antes) {
     if (import.meta.env.DEV && window.__cego) return;
     const r = this.r;
     r.autoClear = true;
     r.setRenderTarget(this.main);
-    this.segura = !!after; r.render(scene, camera); this.segura = false; this.main.samples = this.samples;
+    this.segura = !!after;
+    if (antes) { antes(r); this.main.samples = this.samples; r.setRenderTarget(this.main); r.autoClearDepth = false; }
+    r.render(scene, camera); r.autoClearDepth = true; this.segura = false; this.main.samples = this.samples;
     if (after) { r.autoClear = false; after(r); }
     r.autoClear = false;
     const nv = scene.fog, N = this.luz.nevoa; if (nv?.isFog) N.set(nv.near, nv.far, 0); else N.set(1e8, 1e9, nv?.density || 0);

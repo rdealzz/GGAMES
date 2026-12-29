@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { caixaRuido, ruido3 } from './ruido.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { lerBytes } from './util.js';
 
@@ -74,11 +75,11 @@ export function dress(geo, team, over = {}) {
 export function clothMaterial(scale = 1, still = false, lado = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
+    s.uniforms.caixaR = caixaRuido;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf;varying vec4 vS;varying vec3 vR;varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=surf;vR=position;vRN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vS;varying vec3 vR;varying vec3 vRN;
-      float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-      float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+${ruido3('nn')}
       float weave(vec2 p){return sin(p.x)*sin(p.y);}
       float gWv,gFade;`)
       .replace('#include <color_fragment>', `#include <color_fragment>

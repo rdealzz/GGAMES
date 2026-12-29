@@ -1,20 +1,27 @@
 import * as THREE from 'three';
-import { RECEITA, RUIDO, assa, assaReceita } from '../../shared/receitas.js';
+import { RECEITA, RUIDO, aqueceReceitas, assa, assaReceita, filtra } from '../../shared/receitas.js';
 import { comRebate } from './rebate.js';
 import { letra } from './letreiros.js';
 
 // Superfícies do cenário. A textura (shared/receitas.js) é colocada pela posição no mundo, em metros, e por cima vêm as camadas do lugar:
 // reboco que descasca até o tijolo, água escorrida, respingo do chão, ferrugem e poça.
 const QUAL = { value: 1 }; // menos camadas por ponto em placa fraca: 0 = mínimo, 0,5 = médio, 1 = tudo
-export const capricho = (nivel) => { QUAL.value = nivel > 2 ? 1 : nivel > 1 ? 0.5 : 0; };
+export const capricho = (nivel) => {
+  QUAL.value = nivel > 2 ? 1 : nivel > 1 ? 0.5 : 0; if (!banco) return;
+  const a = nivel > 3 ? 8 : nivel > 1 ? 4 : 2, l = Object.values(banco.R), k = a * 100 + l.length; if (banco.filtro === k) return;
+  banco.filtro = k; for (const r of l) for (const t of r.textures) filtra(banco.renderer, t, a);
+};
 let banco = null; // { renderer, lado, receitas prontas, ruído }
 /** Liga o banco de texturas à placa atual. Fazer isso antes de montar o mapa */
 export function abreSuperficies(renderer, lado = 1024) {
   if (banco?.renderer === renderer && banco.lado === lado) return;
   soltaSuperficies(); banco = { renderer, lado, R: {}, M: {} };
-  banco.ru = assa(renderer, 512, RUIDO + `layout(location=0) out vec4 o;void main(){o=vec4(fb(u,4.,1.,5),fb(u,8.,11.,5),fb(u,16.,21.,5),fb(u,vec2(5.),31.,2));o=clamp((o-.5)*1.55+.5,0.,1.);}`);
+  banco.ru = assa(renderer, 512, RUIDO + `layout(location=0) out vec4 o;void main(){o=vec4(fb(u,4.,1.,5),fb(u,8.,11.,5),fb(u,16.,21.,5),fb(u,vec2(5.),31.,2));o=clamp((o-.5)*1.55+.5,0.,1.);}`); filtra(renderer, banco.ru.texture, 2); // mancha grande e lisa: não precisa de mais
 }
 export function soltaSuperficies() { if (!banco) return; banco.ru.dispose(); for (const r of Object.values(banco.R)) r.dispose(); for (const m of Object.values(banco.M)) { m.map?.dispose(); m.dispose(); } banco = null; }
+/** Deixa prontos, de uma vez, os shaders das texturas que um mapa usa. Chamar antes de montar o mapa */
+const USA = { porto: ['concreto', 'reboco', 'tijolo', 'metal', 'chapa', 'madeira'], vila: ['pedra', 'cantaria', 'reboco', 'tijolo', 'madeira', 'metal', 'telha', 'brita'], estacao: ['concreto', 'brita', 'madeira', 'metal', 'tijolo', 'chapa'], quarentena: ['concreto', 'tijolo', 'chapa', 'metal', 'madeira', 'reboco', 'cantaria'] };
+export const aqueceSuperficies = (renderer, lado, mapa) => { const f = (USA[mapa] || []).filter((n) => !banco || banco.renderer !== renderer || banco.lado !== lado || !banco.R[n]); return f.length ? aqueceReceitas(renderer, lado, f) : null; };
 const receita = (n) => (banco.R[n] ??= assaReceita(banco.renderer, banco.lado, n));
 
 // ── Camadas do lugar ──
