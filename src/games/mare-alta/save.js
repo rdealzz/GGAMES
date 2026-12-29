@@ -73,7 +73,7 @@ export function venderVeiculo(spec) {
 }
 
 // Código para levar o jogo a outro navegador
-const CHAVES = ['mare.save', 'mare.mods', 'mare.conchas', ...['orla', 'serra', 'areia', 'reta', 'descida', 'centro'].map((r) => 'mare.tempo.' + r)];
+const CHAVES = ['mare.save', 'mare.mods', 'mare.conchas', ...['orla', 'serra', 'areia', 'reta', 'descida', 'centro'].map((r) => 'mare.tempo2.' + r)];
 export const exportar = () => { guardar(); const o = {}; for (const k of CHAVES) { const v = store.get(k, null); if (v !== null) o[k] = v; } return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))); };
 export function importar(codigo) {
   try {

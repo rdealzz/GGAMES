@@ -95,6 +95,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `tools/motos_formas.mjs`, `src/games/mare-alta/motos.js` e `motoPintura.js`: forma, medidas e grafismos de cada moto
 - `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
 - `src/games/mare-alta/cars.js`: nomes, cores e números dos veículos
+- `src/games/mare-alta/physics.js`: dirigibilidade. `PNEU` no começo do arquivo diz quanto os carros seguram na curva e na freada
 - `src/games/mare-alta/oficina.js`: peças e efeitos da oficina
 - `src/games/mare-alta/mapa.js`, `cidade.js`, `bairros.js`, `natureza.js` e `relva.js`: ruas e relevo, construções, escola/hospital/indústria e afins, vegetação, capim
 - `src/games/mare-alta/race.js`: provas e rivais
