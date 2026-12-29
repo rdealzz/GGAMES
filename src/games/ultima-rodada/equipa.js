@@ -6,7 +6,7 @@ import { letras } from '../../shared/letras.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
 import { GUN_INFO, buildGun } from './models.js';
-import { GLOVES, inv } from './skins.js';
+import { inv } from './skins.js';
 
 // Operador do lobby: uma pessoa de verdade com colete, coldre e fone moldados no próprio corpo.
 let mats = null;
@@ -236,4 +236,3 @@ export class Operador extends Boneco {
     if (faca) { this.ik('armL', peito.clone().add(v3(0.27, -0.36, 0.12)), v3(0.8, -0.2, -0.7)); this.mao('L', v3(0.05, -0.8, 0.5).normalize(), v3(1, 0.2, 0.1)); this.dedos('L', 0.6); } else { const f = pist ? G(-0.03, -0.075, 0.055) : G(-0.012, info.front[0] - 0.062, info.front[1] + 0.06); this.ik('armL', f, v3(1.7, -0.3, 0.3)); this.mao('L', (pist ? D(0.25, 0.1, -1) : D(0.62, 0.42, -0.66)).normalize(), (pist ? D(-1, 0.1, 0) : D(-0.45, -0.85, 0.1)).normalize()); this.dedos('L', pist ? 1.1 : 0.85); }
   }
 }
-void GLOVES;

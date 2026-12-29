@@ -3,10 +3,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
 import { refletir, valoresSonda } from '../../shared/reflexo.js';
 import { acabar, alisar, gravura } from './acabamento.js';
-import { FORJADAS, GLOVES, SKINS, inv, skinTexture } from './skins.js';
-import { materialMao, mostrador, vesteMao } from './couro.js';
+import { FORJADAS, SKINS, inv, skinTexture } from './skins.js';
+import { materialLuva, materialPele, relogio } from './couro.js';
+import { LUVAS, costura } from './luvas.js';
+import { QPELE, QUADRO, calca, lerMao, peleNua } from './malhaMao.js';
 import { Mao, espelha } from './maos.js';
 import handsUrl from '../../assets/malhas/mao.bin?url';
+import peleUrl from '../../assets/gente/mao.webp?url';
+import relevoUrl from '../../assets/gente/mao_relevo.webp?url';
 
 // Armas esculpidas por tools/armas.mjs: { falcao: { 'base.dark': malha, 'base.dark~': versão de longe } }
 const ARMAS = import.meta.glob('../../assets/malhas/arma-*.bin', { eager: true, query: '?url', import: 'default' }), feitas = {};
@@ -181,17 +185,36 @@ export function buildGun(id, shadow = false, look = {}) {
   return g;
 }
 
-let cru = null, cores = null, matD = null, matE = null, calcada = null, par = null;
-export async function loadHands() { const m = await loadMeshes(handsUrl), e = espelha(m.mao); e.userData = m.mao.userData; cru = { d: m.mao, e, r: m.relogio }; dressHands(); }
+// ── Mãos: a pele é sempre a mesma; a luva escolhida é cortada e costurada em cima dela na hora ──
+let cru = null, vestida = null, par = null; const matMao = {}, U = { cor: { value: null }, fino: { value: null } };
+const PEQUENA = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // no celular a pintura da luva vem na metade do tamanho
+export async function loadHands() {
+  const T = new THREE.TextureLoader(), [m, cor, relevo] = await Promise.all([lerMao(handsUrl), T.loadAsync(peleUrl), T.loadAsync(relevoUrl)]), foto = { cor, relevo }; cor.colorSpace = THREE.SRGBColorSpace; for (const t of [cor, relevo]) { t.flipY = false; t.anisotropy = 8; } cru = m;
+  for (const [k, l] of [['d', 1], ['e', -1]]) { matMao[k] = refletir(materialPele(l, foto, QPELE), MAO); matMao['l' + k] = refletir(materialLuva(l, U, QUADRO), MAO); }
+  matMao.vd = materialPele(1, foto, QPELE); matMao.ve = materialPele(-1, foto, QPELE); matMao.vld = materialLuva(1, U, QUADRO); matMao.vle = materialLuva(-1, U, QUADRO); dressHands();
+}
 export function dressHands() {
-  if (calcada === inv.glove) return;
-  calcada = inv.glove; par = null; const [couro, palma] = GLOVES[calcada].c, c = { couro, palma, pele: '#a67a5e', manga: '#5b6350' };
-  cores = { d: vesteMao(cru.d, c), e: vesteMao(cru.e, c), r: vesteMao(cru.r, c) };
+  if (vestida?.id === inv.glove) return; par = null;
+  const id = inv.glove, L = costura(id, PEQUENA ? 2.5 : 5), g = L ? calca(cru, L.corte, L.altura) : { pele: peleNua(cru), luva: null };
+  if (L) { U.cor.value?.dispose(); U.fino.value?.dispose(); const c = (U.cor.value = new THREE.CanvasTexture(L.cor)), f = (U.fino.value = new THREE.DataTexture(L.fino, L.w, L.h)); c.colorSpace = THREE.SRGBColorSpace; c.flipY = false; f.minFilter = THREE.LinearMipmapLinearFilter; f.magFilter = THREE.LinearFilter; f.generateMipmaps = true; c.anisotropy = f.anisotropy = 8; f.needsUpdate = true; }
+  if (vestida) for (const m of [vestida.d, vestida.e]) { m.pele.dispose(); m.luva?.dispose(); for (const c of [m.corte]) c?.forEach((x) => x.dispose()); }
+  vestida = { id, d: g, e: { pele: espelha(g.pele), luva: g.luva && espelha(g.luva) } };
 }
 /** As duas mãos em primeira pessoa, com ossos: { d, e } */
 export function maos() {
-  dressHands(); if (par) return par; matD ??= refletir(materialMao(1), MAO); matE ??= refletir(materialMao(-1), MAO);
-  par = { d: new Mao(cores.d, matD), e: new Mao(cores.e, matE, true) }; par.e.prende(cores.r, matE, mostrador()); return par;
+  dressHands(); if (par) return par; const um = (k) => new Mao([[vestida[k].pele, matMao[k]], ...(vestida[k].luva ? [[vestida[k].luva, matMao['l' + k]]] : [])], k === 'e');
+  par = { d: um('d'), e: um('e') }; par.e.prende(relogio(cru)); return par;
+}
+/** As duas mãos com a luva vestida, de pé e à vontade, para o inventário: uma mostra as costas, a outra a palma */
+export function maosNaVitrine(fim = 0.1) {
+  dressHands(); const g = new THREE.Group();
+  for (const k of ['d', 'e']) {
+    const v = vestida[k], curta = (x) => { const o = new THREE.BufferGeometry(); for (const n in x.attributes) o.setAttribute(n, x.attributes[n]); const P = x.attributes.position, I = x.index.array, J = []; for (let i = 0; i < I.length; i += 3) if (P.getZ(I[i]) < fim && P.getZ(I[i + 1]) < fim && P.getZ(I[i + 2]) < fim) J.push(I[i], I[i + 1], I[i + 2]); o.setIndex(J); return o; };
+    v.corte ??= [curta(v.pele), v.luva && curta(v.luva)]; const e = k === 'e', m = new Mao([[v.corte[0], matMao['v' + k]], ...(v.luva ? [[v.corte[1], matMao['vl' + k]]] : [])], e);
+    const s = e ? -1 : 1, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.08, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), e ? Math.PI - 0.35 : -0.25));
+    m.aplica([s * 0.088, -0.045, 0, ...q.toArray(), 0.07, 0.16, 0.2, 0.12, 0, 0.2, 0.26, 0.14, -0.07, 0.27, 0.3, 0.16, -0.16, 0.34, 0.32, 0.18, 0.05, 0.12, 0.16, 0.14]); g.add(m.g);
+  }
+  return g;
 }
 // Arma em primeira pessoa, com materiais que o desfoque ignora
 const stillMats = new Map();
@@ -202,10 +225,3 @@ export function buildView(id, look) {
   return root;
 }
 export const brass = () => materials().brass;
-// Luva vestida, para o inventário
-let soLuva = null;
-export function luva() {
-  dressHands();
-  if (soLuva?.de !== cores.d) { const g = cores.d.clone(), I = cores.d.index.array, m = cru.d.userData.mat; g.setIndex([...I].filter((_, i) => ![0, 8].includes(m[I[i - (i % 3)]]))); soLuva = { de: cores.d, g }; }
-  return { geo: soLuva.g, mat: (luva.m ??= materialMao(1)) };
-}

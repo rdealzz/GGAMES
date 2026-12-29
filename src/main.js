@@ -2,7 +2,7 @@ import './style.css';
 import capaMare from './assets/capa-mare-alta.jpg';
 import capaRodada from './assets/capa-ultima-rodada.jpg';
 import { ligar, som } from './abertura.js';
-import { bindDisplay, displaySettings } from './shared/opcoes.js';
+import { bindDisplay, displaySettings, medirTela } from './shared/opcoes.js';
 import { store } from './shared/store.js';
 import { formatTime } from './shared/util.js';
 
@@ -71,7 +71,7 @@ function inicio() {
     }
     requestAnimationFrame(controle);
   })();
-  mostra(i, true);
+  mostra(i, true); medirTela();
   return () => { segue = false; clearInterval(relogio); ac.abort(); el.remove(); };
 }
 

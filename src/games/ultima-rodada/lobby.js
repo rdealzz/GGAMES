@@ -6,7 +6,8 @@ import { LEVELS } from './bot.js';
 import { Operador } from './equipa.js';
 import { MODES } from './game.js';
 import { MAPS } from './maps.js';
-import { TILT, buildGun, luva } from './models.js';
+import { estampa } from './luvas.js';
+import { TILT, buildGun, maosNaVitrine } from './models.js';
 import { GLOVES, KNIVES, SKINS, art, inv } from './skins.js';
 import { WEAPONS } from './weapons.js';
 
@@ -144,10 +145,8 @@ export class Lobby {
   exposta(id) {
     const g = new THREE.Group();
     if (id === 'luvas') {
-      const { geo, mat } = luva(), P = geo.attributes.position, d = new THREE.Vector3(), q = new THREE.Vector3(); let n = 0; for (let i = 0; i < P.count; i += 3) { q.fromBufferAttribute(P, i); if (q.length() > 0.2) { d.add(q.normalize()); n++; } } d.normalize();
-      const I = geo.index?.array, fim = 0.185, J = []; const longe = (i) => q.fromBufferAttribute(P, i).dot(d) > fim; for (let i = 0; i < (I ? I.length : P.count); i += 3) { const a = I ? [I[i], I[i + 1], I[i + 2]] : [i, i + 1, i + 2]; if (!a.some(longe)) J.push(...a); } const corte = (geo.userData.corte ??= geo.clone()); corte.setIndex(J); corte.clearGroups();
-      for (const s of [-1, 1]) { const h = new THREE.Group(), m = new THREE.Mesh(corte, mat); m.castShadow = true; m.quaternion.setFromUnitVectors(d, new THREE.Vector3(0, -1, 0)); h.add(m); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.033, 0.05, 32).translate(0, -fim - 0.012, 0), mats().haste); st.castShadow = true; h.add(st); h.scale.x = s; h.position.set(s * 0.085, 0.07, 0); h.rotation.y = s * 0.5; g.add(h); }
-      return { g, w: 0.34, a: 0.54 };
+      g.add(maosNaVitrine()); for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.035, 40).translate(s * 0.088, -0.152, 0), mats().haste); st.castShadow = true; g.add(st); }
+      g.children.forEach((c) => { c.position.y += 0.022; }); return { g, w: 0.34, a: 0.42 };
     }
     const o = buildGun(id, true, { skin: inv.skin(id), knife: inv.knife }), b = o.userData.box, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); o.position.copy(c).negate(); if (id !== 'faca') { g.add(o); return { g, w: s.z, a: s.y }; }
     const q = new THREE.Group(); q.add(o); q.rotation.x = -TILT + Math.PI / 2 - 0.02; g.add(q); return { g, w: 0.3, a: 0.09 };
@@ -225,4 +224,4 @@ export class Lobby {
 }
 const v = new THREE.Vector3(), q0 = new THREE.Quaternion(), EIXO = new THREE.Vector3(1, 0, 0), mini = {};
 function miniatura(id) { return (mini[id] ??= canvasTexture(160, 160, (x) => { if (id !== 'original') { x.drawImage(art(id), 600, 180, 640, 640, 0, 0, 160, 160); return; } const g = x.createLinearGradient(0, 0, 160, 160); g.addColorStop(0, '#74787d'); g.addColorStop(1, '#2b2e32'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); speckle(x, 160, 160, 1500, 0.08, 2, 2); }, false)); }
-function luvaTex(k) { const c = GLOVES[k].c; return (mini['l' + k] ??= canvasTexture(160, 160, (x) => { x.fillStyle = c[0]; x.fillRect(0, 0, 160, 160); x.fillStyle = c[1]; x.beginPath(); x.moveTo(160, 0); x.lineTo(160, 160); x.lineTo(0, 160); x.fill(); }, false)); }
+function luvaTex(k) { return (mini['l' + k] ??= canvasTexture(160, 160, (x) => { if (!GLOVES[k].c) { const g = x.createLinearGradient(0, 0, 160, 160); g.addColorStop(0, '#e0ab8a'); g.addColorStop(1, '#a8694c'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); return; } const t = estampa(k, 1.4), n = Math.min(t.width, t.height) * 0.7; x.drawImage(t, (t.width - n) / 2, (t.height - n) / 2, n, n, 0, 0, 160, 160); }, false)); }

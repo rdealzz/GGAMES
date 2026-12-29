@@ -12,10 +12,10 @@ class Spring {
   constructor(k, c) { Object.assign(this, { k, c, x: 0, v: 0 }); }
   step(dt, to = 0) { for (let i = 0; i < 2; i++) { const h = dt / 2; this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
 }
-const REST = { rifle: [0.105, -0.142, -0.27], sniper: [0.112, -0.166, -0.345], pistol: [0.085, -0.118, -0.4], knife: [0.1, -0.125, -0.34] };
+const REST = { rifle: [0.1, -0.136, -0.35], sniper: [0.108, -0.158, -0.4], pistol: [0.085, -0.112, -0.42], knife: [0.1, -0.125, -0.34] };
 export const sua = (t) => t * t * (3 - 2 * t);
 const seg = (t, a, b) => smoothstep(a, b, t), vai = (t, [a, b]) => clamp((t - a) / (b - a), 0, 1);
-const COTO = { d: [0.235, -0.37, 0.06], e: [-0.17, -0.375, -0.2], pistol: [-0.2, -0.37, -0.02] }; // onde ficam os cotovelos, no espaço da câmera
+const COTO = { d: [0.235, -0.37, 0.06], e: [-0.1, -0.45, -0.13], pistol: [-0.2, -0.37, -0.02] }; // onde ficam os cotovelos, no espaço da câmera
 // Mão esquerda solta, relaxada, fora do quadro (espaço da câmera)
 const SOLTA = [-0.13, -0.36, -0.3, 0.32, -0.28, 0.3, 0.85, 0.05, 0.35, 0.5, 0.25, 0, 0.45, 0.6, 0.3, -0.04, 0.55, 0.65, 0.35, -0.1, 0.6, 0.7, 0.35, 0, 0.1, 0.25, 0.2];
 const POSES = {}, poses = (id, faca) => (POSES[id + faca] ??= (() => { const P = Object.fromEntries(Object.entries(PEGADAS[id === 'faca' ? 'faca:' + faca : id]).map(([k, v]) => [k, Float32Array.from(v)])); P.reto ??= P.punho; return P; })()); // `reto`: dedo fora do gatilho
@@ -35,7 +35,8 @@ export class Visao {
     const faixa = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial()); faixa.geometry.setDrawRange(0, 0); faixa.frustumCulled = false; faixa.renderOrder = -99; faixa.onBeforeRender = (r) => r.getContext().depthRange(0, 0.02); this.scene.add(faixa);
     this.views = {};
     this.S = { kick: new Spring(420, 26), roll: new Spring(300, 20), sx: new Spring(190, 19), sy: new Spring(190, 19), dip: new Spring(170, 17), tilt: new Spring(90, 15), fwd: new Spring(110, 17) };
-    this.bob = this.idle = 0; this.lit = 1; this.shot = 9; this.since = 9; this.look = 99;
+    this.bob = this.idle = 0; this.lit = 1; this.amb = 0.5; this.chave = 1.55; // luz do ambiente e luz do céu aberto na mão e na arma
+     this.shot = 9; this.since = 9; this.look = 99;
     // Mãos: pose de agora, e a de antes para emendar um gesto no outro sem pulo
     this.off = new Float64Array(6); this.antes = { off: new Float64Array(6), d: new Float32Array(NP), e: new Float32Array(NP), t: 9, dur: 0.25 }; this.pd = new Float32Array(NP); this.pe = new Float32Array(NP); this.gesto = ''; this.abre = 0; this.reto = 0;
     const tex = canvasTexture(256, 256, (x) => {
@@ -56,9 +57,9 @@ export class Visao {
   use(map) {
     this.map = map; this.ceu = 1;
     this.scene.environment = map.scene.environment;
-    this.scene.environmentIntensity = map.theme.ambient * 0.9;
+    this.scene.environmentIntensity = map.theme.ambient * this.amb;
     this.rebate = map.theme.night ? 0.5 : 0.85; this.fill.color.set(map.theme.night ? '#9fb6e6' : '#ffffff');
-    this.sun.color.set(map.theme.sunColor);
+    this.corSol = new THREE.Color(map.theme.sunColor); this.corCeu = new THREE.Color(map.theme.night ? '#a9bdf0' : '#e9f0ff'); this.sun.color.copy(this.corSol);
     this.sunDir = new THREE.Vector3(...map.theme.sun).normalize();
   }
   set(id, look) {
@@ -129,10 +130,12 @@ export class Visao {
 
     // A luz do sol só bate na arma quando bate em quem segura
     this.lit = damp(this.lit, light, 7, dt);
-    if (this.map.rebate) { const m = this.map.rebate.media(camera.position, MED), v = (m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722) / this.map.rebate.aberto[0]; this.ceu = damp(this.ceu, Math.min(1.1, 0.3 + v * 0.8), 5, dt); this.scene.environmentIntensity = this.map.theme.ambient * 0.9 * this.ceu; } // em beco, chega menos céu na arma
-    this.sun.intensity = this.map.theme.sunPower * this.lit; this.fill.intensity = this.rebate * (1 + (1 - this.lit) * (this.map.theme.night ? 0.3 : 1.3)); // na sombra, quem ilumina é a rua em volta
+    if (this.map.rebate) { const m = this.map.rebate.media(camera.position, MED), v = (m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722) / this.map.rebate.aberto[0]; this.ceu = damp(this.ceu, Math.min(1.1, 0.3 + v * 0.8), 5, dt); this.scene.environmentIntensity = this.map.theme.ambient * this.amb * this.ceu; } // em beco, chega menos céu na arma
+    // Na sombra quem ilumina é o pedaço de céu aberto: a mesma luz sai do sol e vai para o alto, à esquerda de quem joga, mais fraca. Assim a mão nunca fica chapada
+    const M = this.map.theme, L0 = this.lit, sol = L0 * L0 * (3 - 2 * L0), ceu = (M.night ? 0.45 : 1) * this.chave * this.ceu;
+    this.sun.intensity = M.sunPower * sol + ceu * (1 - sol); this.sun.color.copy(this.corSol).lerp(this.corCeu, 1 - sol); this.sun.shadow.radius = 2.2 + 3.5 * (1 - sol); this.fill.intensity = this.rebate * (1 + (1 - sol) * (M.night ? 0.1 : 0.5));
     this.sun.target.position.set(0.05, -0.1, -0.42); this.sun.target.updateMatrixWorld();
-    this.sun.position.copy(TMP.copy(this.sunDir).applyQuaternion(Q.copy(camera.quaternion).invert())).multiplyScalar(3).add(this.sun.target.position);
+    this.sun.position.copy(TMP.set(0, 1, 0).applyQuaternion(Q.copy(camera.quaternion).invert()).add(ALTO).normalize().lerp(TMP2.copy(this.sunDir).applyQuaternion(Q), sol).normalize()).multiplyScalar(3).add(this.sun.target.position);
     // O reflexo do mapa chega girado para a câmera
     MAO.sondaQ.value.setFromMatrix4(M4.makeRotationFromQuaternion(camera.quaternion)); MAO.sondaC.value.copy(camera.position);
     this.clarao.position.copy(this.root.position).add(TMP.set(0, 0.06, info.muzzle - 0.05)); this.clarao.intensity = this.shot < 0.06 && !w.melee ? 1.1 * (1 - this.shot / 0.06) : 0;
@@ -208,4 +211,4 @@ export class Visao {
 const ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
 const TAU = Math.PI * 2, AX = new THREE.Vector3(1, 0, 0);
 export const mine = (id) => ({ skin: inv.skin(id), knife: id === 'faca' ? inv.knife : undefined });
-const TMP = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];
+const TMP = new THREE.Vector3(), TMP2 = new THREE.Vector3(), ALTO = new THREE.Vector3(-0.75, 0.1, 0.35), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];
