@@ -17,6 +17,7 @@
 .m-prompt:empty { display: none; }
 @media (min-width: 900px) and (pointer: fine) { .m-prompt { top: auto; bottom: 3%; } }
 .m-big { position: absolute; inset: 24% 16px auto; text-align: center; font-size: clamp(44px, 9vw, 112px); line-height: 1; font-weight: 880; font-stretch: 120%; opacity: 0; scale: 0.92; transition: opacity 0.18s, scale 0.18s; }
+@media (max-height: 480px) { .m-big { font-size: clamp(32px, 6.2vw, 56px); } }
 .m-big.small { font-size: clamp(24px, 3.4vw, 38px); }
 .m-big.show { opacity: 1; scale: 1; }
 .m-pausebtn { position: absolute; top: 18px; right: 20px; pointer-events: auto; background: #0f3a42b3; color: var(--areia); border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px/1 'Archivo Variable', sans-serif; }
@@ -53,6 +54,7 @@
 .m-card p { margin: 0; }
 .m-card label { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-weight: 600; }
 .m-card input { accent-color: var(--coral); height: 32px; }
+.m-hora { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-weight: 600; } .m-garage .m-hora select { font: inherit; font-weight: 550; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid #0f3a4244; background: #fff; color: inherit; }
 .m-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 0; font-size: 15px; }
 .m-card dt { font-weight: 700; } .m-card dd { margin: 0; }
 .m-card ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: p; font-variant-numeric: tabular-nums; }

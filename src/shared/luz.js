@@ -71,7 +71,7 @@ export class Luz {
         c.rgb+=cor*s.b*quer.z*fase;
         float lim=daArma(b)?1.5:length(D/-D.z)*z;
         for(int n=0;n<6;n++){if(n>=nl)break;float h=dot(lp[n],D),q=sqrt(max(dot(lp[n],lp[n])-h*h,.0025));float x=(atan((min(lim,120.)-h)/q)+atan(h/q))/q;c.rgb+=lc[n]*x;} // halo dos postes, pela conta exata da luz no ar
-        if(foco.w>0.){vec4 q=texture2D(f,u);float cc=clamp(abs(1.-foco.x/z)*foco.y,0.,1.),solta=daArma(b)?0.:1.-smoothstep(1.,1.8,c.a);c.rgb=mix(c.rgb,q.rgb,solta*max(smoothstep(.06,.3,cc),smoothstep(.25,.7,q.a)*step(foco.x*.9,z)));}
+        if(foco.w>0.){vec4 q=texture2D(f,u);float cc=clamp(abs(1.-foco.x/z)*foco.y,0.,1.),solta=daArma(b)?0.:1.-smoothstep(1.5,1.9,c.a);c.rgb=mix(c.rgb,q.rgb,solta*max(smoothstep(.06,.3,cc),smoothstep(.25,.7,q.a)*step(foco.x*.9,z)));}
         gl_FragColor=c;}`);
     // Fundo desfocado como lente: cada pixel junta os vizinhos que se espalham até ele
     this.lenteDesce = passe({ ...base, t: { value: null }, foco: { value: new THREE.Vector4() } }, `

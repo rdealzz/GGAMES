@@ -41,7 +41,7 @@ uniform samplerCube sonda;uniform vec3 sondaP[6];uniform mat3 sondaQ;uniform vec
 vec4 sondaRaio(vec3 d,float nivel){
   d=sondaQ*d; vec3 a=abs(d),w=sondaQ*(cameraPosition-vViewPosition*mat3(viewMatrix))+sondaC; int f=a.x>=a.y&&a.x>=a.z?(d.x>0.?0:1):a.y>=a.z?(d.y>0.?2:3):(d.z>0.?4:5);
   float t=mix(sondaK.z,500.,smoothstep(.4,.85,d.y)); if(d.y<0.)t=min(t,max(w.y-sondaK.w,.02)/-d.y);
-  vec3 o=w-sondaP[f]; float longe=1.-smoothstep(14.,30.,length(o)); return vec4(min(textureLod(sonda,o+d*t,nivel).rgb,vec3(40.)),longe*sondaK.x); }
+  vec3 o=w-sondaP[f]; float longe=1.-smoothstep(14.,30.,length(o)); return vec4(clamp(textureLod(sonda,o+d*t,nivel).rgb,vec3(0.),vec3(40.)),longe*sondaK.x); }
 `;
 const lugar = (s) => s.replace('#include <envmap_physical_pars_fragment>', LER + THREE.ShaderChunk.envmap_physical_pars_fragment
   .replace('return PI * envMapColor.rgb * envMapIntensity;', `
