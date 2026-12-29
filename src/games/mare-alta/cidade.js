@@ -109,7 +109,7 @@ export function construir(w) {
     const H = andares * 3, b = 4.1;
     o.caixa(0, 0, 0, W, b, D, { cor: terreo === 'loja' ? '#b9b2a5' : cor, lado: terreo === 'loja' ? T.loja : T.parede, seed: sd, cima: T.calcada, corCima: '#9b978e' });
     if (terreo === 'loja') { o.caixa(0, b - 0.95, 0, W + 0.5, 0.95, D + 0.5, { cor: '#d8d2c6', r: 0.8 }); o.caixa(0, b - 1.02, D / 2 + 0.95, W * 0.98, 0.12, 1.5, { cor: '#cfc9bc' }); const n = Math.max(1, Math.floor(W / 6.5)); for (let i = 0; i < n; i++) { o.letreiro(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 0.82, D / 2 + 0.262, Math.min(5.2, (W / n) * 0.86), 0.66, nome && !i ? nome : Math.floor(R() * 16), 0.22); if (R2() < 0.55) toldo(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 1.04, D / 2 + 0.03, (W / n) * 0.8); } }
-    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.loja, seed: sd, corCima: '#cfc9bc' }); porta2(0, D / 2 + 2.8); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
+    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.vidro, seed: sd, corCima: '#cfc9bc' }); porta2(0, D / 2 + 2.8); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
     const recuo = 1.35, var0 = W * 0.36; // varandas nos dois lados da fachada, faixa colorida no meio
     o.caixa(0, b, 0, W, H, D, { cor, lado: T.predio, frente: T.varanda, seed: sd, cima: T.calcada, corCima: '#a19c92' });
     o.caixa(0, b, D / 2 + 0.2, W * 0.14, H + 1.7, 0.5, { cor: acento, lado: T.parede, seed: sd }); o.caixa(0, b, -D / 2 - 0.1, W * 0.2, H + 1, 0.3, { cor: acento, lado: T.parede, seed: sd });

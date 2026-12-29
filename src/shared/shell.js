@@ -14,15 +14,15 @@ const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os tr
 // passa do piso de 1080p: o que sai de cena são os efeitos.
 // scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
 // perto: até onde carros e pessoas usam o modelo pesado
-// filtro: amostras da sombra do sol; ar: amostras da luz no ar (0 desliga); sonda: lados do reflexo por quadro
+// filtro: amostras da sombra do sol; ar: amostras da luz no ar (0 desliga); sonda: lados do reflexo por quadro (0,5 = um a cada dois)
 const LEVELS = [
   { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 4, ao: 0, ar: 0, sonda: 0, raios: false, relva: 0, perto: 0.5 },
-  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 1, raios: false, relva: 0, perto: 0.5 },
-  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 1, raios: false, relva: 0.2, perto: 0.6 },
-  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 1, raios: true, relva: 0.4, perto: 0.8 },
-  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 1, raios: true, relva: 0.6, perto: 1 },
-  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 2, raios: true, relva: 0.8, perto: 1 },
-  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 2, raios: true, relva: 1, perto: 1 },
+  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 0.5, raios: false, relva: 0, perto: 0.5 },
+  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 0.5, raios: false, relva: 0.2, perto: 0.6 },
+  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 0.5, raios: true, relva: 0.4, perto: 0.8 },
+  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 0.5, raios: true, relva: 0.6, perto: 1 },
+  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 1, raios: true, relva: 0.8, perto: 1 },
+  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 1, raios: true, relva: 1, perto: 1 },
 ];
 /** Quantos pixels desenhar por pixel de CSS numa área de w x h */
 export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
@@ -114,7 +114,7 @@ export class Shell {
   }
   /** Compila os materiais e manda tudo para a placa de vídeo antes de começar. Sem isso, cada peça nova que aparece dá um engasgo */
   async aquecer(cena, cam, passes) {
-    this.renderer.setRenderTarget(this.post.main);
+    this.renderer.setRenderTarget(this.post.main); this.post.aquece();
     try { await Promise.race([this.renderer.compileAsync(cena, cam), new Promise((ok) => setTimeout(ok, 12000))]); } catch { /* sem compilação paralela: compila no primeiro quadro */ }
     if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
   }
@@ -123,7 +123,7 @@ export class Shell {
     cena.traverse((o) => { if (o.isLOD && o.autoUpdate) { o.autoUpdate = false; lods.push(o); } o.userData.versao?.(1); if (o === cena || o.isLight || // sem isto só a versão de longe subia, e a de perto engasgava ao chegar
       (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     alvo.viewport.set(0, 0, 16, 16); alvo.scissor.set(0, 0, 16, 16); alvo.scissorTest = true; r.setRenderTarget(alvo);
-    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); if (lods.length) r.render(cena, cam); for (const p of passes) p(r); } finally {
+    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); r.render(cena, cam); /* a segunda vez já com as luzes contadas: é quando sai o programa certo das sombras */ for (const p of passes) p(r); } finally {
       alvo.viewport.set(0, 0, alvo.width, alvo.height); alvo.scissor.set(0, 0, alvo.width, alvo.height); alvo.scissorTest = false; r.setRenderTarget(null); this.post.cutBlur();
       for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; } for (const o of lods) { o.autoUpdate = true; o.userData.versao?.(); }
     }

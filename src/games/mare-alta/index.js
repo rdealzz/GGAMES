@@ -44,7 +44,7 @@ export async function start(root, exit) {
   shell.setSun(world.sun); post.sol = SUN;
   const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
   // A rua em volta do carro vira reflexo na lataria
-  function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group]); world.disco.value = 1; }
+  function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group, world.relva.malha], world.sun); world.disco.value = 1; }
   const races = makeRaces(world);
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
@@ -480,7 +480,7 @@ export async function start(root, exit) {
   function showEstilo(volta) {
     const eraAPe = aPe; if (!aPe) { const h = body.heading; ape.poe(body.pos.x + Math.cos(h) * 1.9, body.pos.z - Math.sin(h) * 1.9, h + 0.9); ape.aparece(true); } 
     // Vira para onde a câmera cabe sem parede no meio e, podendo escolher, com o sol no rosto
-    { const p = ape.pos, S = world.sun.position.clone().sub(world.sun.target.position), sol = Math.atan2(S.x, S.z); let m = -9; const h0 = ape.h; for (let i = 0; i < 12; i++) { const h = h0 + (i * Math.PI) / 6, a = h + 0.35, n = Math.min(...[-0.25, 0, 0.25].map((q) => visada(world, p.x, p.z, Math.sin(a + q), Math.cos(a + q), camera.aspect < 0.9 ? 7.2 : 4.4, () => p.y + 1.1))) + 0.7 * Math.cos(h - 0.3 - sol); if (n > m) { m = n; ape.h = ape.camH = h; } } }
+    { const p = ape.pos, sol = Math.atan2(SUN.x, SUN.z); let m = -9; const h0 = ape.h; for (let i = 0; i < 12; i++) { const h = h0 + (i * Math.PI) / 6, a = h + 0.35, n = Math.min(...[-0.25, 0, 0.25].map((q) => visada(world, p.x, p.z, Math.sin(a + q), Math.cos(a + q), camera.aspect < 0.9 ? 7.2 : 4.4, () => p.y + 1.1))) + 0.7 * Math.cos(h - 0.3 - sol); if (n > m) { m = n; ape.h = ape.camH = h; } } }
     mode = 'estilo'; orb = 0; snapOf = true; ui.hud.hidden = true; input.unlock(); ape.vel.set(0, 0, 0);
     let refaz = false; editor({ el: ui.menu, on, look: save.look, foco: (k) => { abaEstilo = k; }, mudou: (l) => { ape.vestir(l); ape.b.root.visible = true; refaz = true; save.look = structuredClone(l); guardar(); }, som: () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); }, sair: () => { if (refaz) { piloto?.dispose(); piloto = null; vestirPiloto(); } if (!eraAPe) ape.aparece(false); ui.menu.hidden = true; snapCam = true; ape.corta = true; volta(); } });
   }

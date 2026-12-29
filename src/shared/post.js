@@ -114,6 +114,8 @@ export class Post {
   free() { this.main?.depthTexture.dispose(); this.main?.dispose(); this.luz.livra(); for (const m of [...(this.mips || []), this.ra]) m?.dispose(); }
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   cutBlur() { this.skip = true; }
+  /** Compila todos os passes de tela de uma vez. Antes, cada um travava o quadro em que aparecia pela primeira vez */
+  aquece() { for (const m of [...this.luz.passes, ...(this.volume?.passes || []), this.raios, this.down, this.up, this.final]) { this.quad.material = m; this.r.compile(this.scene, this.cam); } }
 
   /** Devolve a força dos raios neste quadro: some quando o sol fica fora do campo de visão */
   luzes(camera) {
@@ -137,7 +139,8 @@ export class Post {
     if (after) { r.autoClear = false; after(r); }
     r.autoClear = false;
     const nv = scene.fog, N = this.luz.nevoa; if (nv?.isFog) N.set(nv.near, nv.far, 0); else N.set(1e8, 1e9, nv?.density || 0);
-    const feita = this.luz.liga ? this.luz.aplica(camera, this.main) : this.main;
+    let feita = this.luz.liga ? this.luz.aplica(camera, this.main) : this.main;
+    if (this.volume?.liga) feita = this.volume.aplica(this, camera, feita); // fumaça com volume: entra depois dos cantos escuros, para eles não aparecerem por cima
     const F = this.final.uniforms;
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     F.re.value.copy(this.vp).invert().premultiply(this.prev);

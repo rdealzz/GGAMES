@@ -50,7 +50,10 @@ export class Visao {
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
-  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F); this.render(r); F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
+  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
+    const fora = []; this.scene.traverse((o) => { if (o.isMesh && (o.frustumCulled || !o.visible)) { fora.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); // lente e relógio ficam fora do quadro e só subiam no meio da partida
+    this.render(r); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
+    F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
   vesteMaos() { const m = maos(); if (this.maos === m) return; if (this.maos) this.scene.remove(this.maos.d.g, this.maos.e.g); this.maos = m; this.scene.add(m.d.g, m.e.g); }
   get olhando() { return this.look < OLHA[this.info?.hold]?.fim - 0.9; }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
@@ -218,6 +221,8 @@ export class Visao {
     if (turn) { g.rotation.x = turn; g.position.set(0, py, pz).sub(TMP.set(0, py, pz).applyAxisAngle(AX, turn)); }
     const giro = turn + phi + psi, vel = Math.abs(giro - (this.giro ?? giro)) / Math.max(dt, 1e-3); this.giro = giro; this.abre = damp(this.abre, clamp(vel / 9, 0, 1), 14, dt);
   }
+  /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
+  leve(sim) { const s = this.sun.shadow; if (s.autoUpdate !== sim) return; s.autoUpdate = !sim; s.intensity = sim ? 0 : 1; }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
     r.render(this.scene, this.cam);

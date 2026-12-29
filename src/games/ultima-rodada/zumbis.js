@@ -252,7 +252,7 @@ export class Horda extends Game {
       for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(o, d, muro.dist); if (h) l.push([h.dist, z, h.part]); }
       l.sort((a, b) => a[0] - b[0]); const usa = l.slice(0, w.fura || 1); let forca = 1;
       for (const [dist, z, part] of usa) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * w.falloff ** (dist / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; }
-      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal]);
+      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal, muro.feito]);
     }
     this.coice(f); this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
     for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name);

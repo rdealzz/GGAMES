@@ -157,7 +157,7 @@ export class Game {
     if (!w.melee) this.coice(f);
     f.sinceShot = 0;
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
-    this.emit('shot', f, end, best ? null : wall.normal);
+    this.emit('shot', f, end, best ? null : wall.normal, wall.feito);
     if (who) {
       let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
       if (best.part === 'head') dmg *= w.head || 1.6;
@@ -174,7 +174,7 @@ export class Game {
       this.direcao(f, abre, d); const wall = this.map.ray(o, d, 150); let best = null, who = null;
       for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
       if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
-      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal]);
+      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito]);
     }
     this.coice(f); f.sinceShot = 0;
     this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
