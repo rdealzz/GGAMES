@@ -6,7 +6,7 @@ import { CARS } from './cars.js';
 // ─────────────────────────────────────────────────────────────
 export const CASAS = [
   { id: 'kitnet', nome: 'Kitnet do Mercado', bairro: 'Centro', nota: 'Pequena, em cima da loja. Boa para começar.', preco: 45000, vagas: 1 },
-  { id: 'morro', nome: 'Casa do Morro', bairro: 'Ladeira do Morro', nota: 'Tijolo à vista e a melhor vista da baía.', preco: 70000, vagas: 2 },
+  { id: 'morro', nome: 'Casa do Morro', bairro: 'Ladeira do Morro', nota: 'Sobrado amarelo na ladeira, com a melhor vista da baía.', preco: 70000, vagas: 2 },
   { id: 'vila', nome: 'Casa de Vila', bairro: 'Rua da Igreja', nota: 'Térrea, com quintal e portão de ferro.', preco: 95000, vagas: 2 },
   { id: 'sobrado', nome: 'Sobrado da Praça', bairro: 'Rua da Feira', nota: 'Dois andares, varanda e garagem coberta.', preco: 165000, vagas: 3 },
   { id: 'praia', nome: 'Casa Pé na Areia', bairro: 'Orla Leste', nota: 'Atravessou a avenida, já está no mar.', preco: 320000, vagas: 4 },

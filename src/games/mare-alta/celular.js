@@ -44,13 +44,13 @@ export class Celular {
   recado(t) { this.app.querySelector('.cel-recado')?.remove(); const p = document.createElement('p'); p.className = 'cel-recado'; p.role = 'status'; p.textContent = t; this.app.append(p); setTimeout(() => p.remove(), 3200); }
 
   pinta(manter) {
-    const [app, arg] = this.pilha.at(-1), rol = manter ? this.app.querySelector('.cel-rola')?.scrollTop : 0; this.confirma = null; this.mapa = null;
+    const [app, arg] = this.pilha.at(-1), rol = manter ? this.app.querySelector('.cel-rola')?.scrollTop : 0; this.confirma = null; this.mapa = null; this.api.soltaFotos();
     this.app.className = 'cel-app cel-' + app; this.app.innerHTML = this['tela_' + app](arg); const r = this.app.querySelector('.cel-rola'); if (r) r.scrollTop = rol || 0;
     if (app === 'mapa') this.ligaMapa(); if (app === 'ajustes') this.ligaAjustes();
-    for (const i of this.app.querySelectorAll('[data-foto]')) this.api.foto(i.dataset.foto, (u) => { i.style.backgroundImage = `url(${u})`; i.classList.add('ok'); });
+    for (const i of this.app.querySelectorAll('[data-foto]')) this.api.foto(i.dataset.foto, (u) => { i.style.backgroundImage = `url(${u})`; i.classList.add('veio'); });
     if (!manter) { this.app.tabIndex = -1; (this.app.querySelector('[data-foco]') || this.app).focus({ preventScroll: true }); }
   }
-  topo(t) { return `<header><button data-f="volta" aria-label="Voltar">${IC.volta}</button><h2>${t}</h2><span>${reais(save.grana)}</span></header>`; }
+  topo(t) { return `<header><button data-f="volta" aria-label="Voltar">${IC.volta}</button><h2${t.length > 13 ? ' class="longo"' : ''}>${t}</h2><span>${reais(save.grana)}</span></header>`; }
   foto(id, cls = '') { return `<i class="foto ${cls}" data-foto="${id}"></i>`; }
 
   tela_inicio() {
@@ -79,7 +79,9 @@ export class Celular {
   // Serra em cima e mar embaixo; a seta aponta para onde você está virado
   desenha() {
     const c = this.mapa; if (!c?.isConnected) return; const D = Math.min(2, devicePixelRatio || 1), W = Math.round(c.clientWidth * D), H = Math.round(c.clientHeight * D); if (!W) return; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const x = c.getContext('2d'), v = this.vista, { img, HALF, SIZE } = this.api.mapa, P = this.api.posicao(), gps = this.api.gps(); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#58a3b0'; x.fillRect(0, 0, W, H);
+    const x = c.getContext('2d'), v = this.vista, { img, HALF, SIZE } = this.api.mapa, P = this.api.posicao(), gps = this.api.gps(), mx = c.clientWidth / v.k / 2, my = c.clientHeight / v.k;
+    v.x = clamp(v.x, Math.min(0, mx - HALF), Math.max(0, HALF - mx)); v.z = clamp(v.z, my * 0.42 - HALF, Math.max(0, HALF - my * 0.58)); // a vista não passa da borda do mapa
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#2a78a0'; x.fillRect(0, 0, W, H);
     x.translate(W / 2, H * 0.42); x.scale(v.k * D, v.k * D); x.translate(-v.x, -v.z); x.imageSmoothingQuality = 'high'; x.drawImage(img, -HALF, -HALF, SIZE, SIZE); const px = 1 / v.k;
     if (gps?.pts?.length) { x.beginPath(); x.moveTo(P.x, P.z); for (const p of gps.pts) x.lineTo(p.x, p.z); x.lineJoin = x.lineCap = 'round'; x.lineWidth = 7 * px; x.strokeStyle = '#ffffff'; x.stroke(); x.lineWidth = 4.4 * px; x.strokeStyle = '#0a6cff'; x.stroke(); }
     for (const l of this.api.lugares()) { const s = (l.id === this.alvo ? 9 : 6) * px; x.beginPath(); x.arc(l.x, l.z, s, 0, 7); x.fillStyle = l.cor; x.fill(); x.lineWidth = 2 * px; x.strokeStyle = '#fff'; x.stroke(); }
