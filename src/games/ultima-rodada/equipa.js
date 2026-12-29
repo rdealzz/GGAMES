@@ -47,6 +47,7 @@ const plana = (g) => {
 const feito = (g, tc, osso) => { if (tc !== undefined) g.attributes.tc.array.fill(tc); if (osso) g.userData.osso = osso; return g; }; // tipo de material e osso que carrega a peça
 
 // Superfície do tronco: raio em função do ângulo (0 = frente) e da altura, já suavizada
+const FA = 24, FY = 12, perto = (d) => (d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d); // fatias do tronco; diferença de ângulo pelo lado mais curto
 const SEIS = ['hips', 'spine', 'chest', 'neck', 'upperL', 'upperR'];
 class Tronco {
   constructor(b) {
@@ -57,7 +58,11 @@ class Tronco {
       const y = P[i * 3 + 1]; if (y < this.y0 - 0.04 || y > this.y1 + 0.02) continue; let w = 0; const s = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const q = SEIS.indexOf(nomes[I[i * 4 + k]]); if (q >= 0) s[q] += W[i * 4 + k]; if (tr.has(I[i * 4 + k]) || (y < J.hips[2] + 0.09 && /^thigh/.test(nomes[I[i * 4 + k]]))) w += W[i * 4 + k]; }
       if (w < 150) continue; const x = P[i * 3], z = P[i * 3 + 2] - this.cz; pts.push([Math.atan2(x, z), y, Math.hypot(x, z), s]);
     }
-    for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nt; i++) { const a = (i / this.nt) * 6.2832, y = lerp(this.y0, this.y1, j / (this.ny - 1)); let m = 0; for (const p of pts) { const da = Math.abs(Math.atan2(Math.sin(p[0] - a), Math.cos(p[0] - a))), dy = Math.abs(p[1] - y); if (da < 0.13 && dy < 0.026) m = Math.max(m, p[2] * (1 - da * 0.25)); } R[j * this.nt + i] = m; }
+    // Cada ponto do corpo marca só as células perto dele; refazer isto célula por célula custava segundos por boneco
+    const pa = 6.2832 / this.nt, py = (this.y1 - this.y0) / (this.ny - 1);
+    for (const p of pts) for (let j = Math.max(0, Math.ceil((p[1] - 0.026 - this.y0) / py)); j < this.ny && Math.abs(this.y0 + j * py - p[1]) < 0.026; j++) { const c = Math.round(p[0] / pa); for (let k = c - 2; k <= c + 2; k++) { const i = ((k % this.nt) + this.nt) % this.nt, da = Math.abs(perto(p[0] - i * pa)), q = j * this.nt + i; if (da < 0.13) R[q] = Math.max(R[q], p[2] * (1 - da * 0.25)); } }
+    // Pontos guardados por fatia de ângulo e de altura, para achar os vizinhos sem passar por todos
+    this.fat = Array.from({ length: FA * FY }, () => []); for (const p of pts) this.fat[Math.min(FA - 1, ((p[0] + Math.PI) / 6.28319 * FA) | 0) + FA * clamp(((p[1] - this.y0 + 0.05) / 0.08) | 0, 0, FY - 1)].push(p[0], p[1], ...p[3]);
     for (let k = 0; k < 40; k++) for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nt; i++) if (!R[j * this.nt + i]) { const q = [R[j * this.nt + ((i + 1) % this.nt)], R[j * this.nt + ((i + this.nt - 1) % this.nt)], j ? R[(j - 1) * this.nt + i] : 0, j < this.ny - 1 ? R[(j + 1) * this.nt + i] : 0].filter(Boolean); if (q.length) R[j * this.nt + i] = q.reduce((s, v) => s + v, 0) / q.length; }
     for (let k = 0; k < 3; k++) { const S = R.slice(); for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nt; i++) { let s = 0, n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = S[clamp(j + dj, 0, this.ny - 1) * this.nt + ((i + di + this.nt) % this.nt)]; s += q; n++; } R[j * this.nt + i] = Math.max(s / n, S[j * this.nt + i] * 0.985); } }
     // Na lateral a manga não conta: o painel desce reto da axila
@@ -71,7 +76,8 @@ class Tronco {
     return m;
   }
   pesos(x, y, z, ombro) { // mesmos ossos da pele ao lado
-    const a = Math.atan2(x, z - this.cz), s = [0, 0, 0, 0, 0, 0], nk = ombro ? 6 : 4; let t = 0; for (const p of this.pts) { const da = Math.atan2(Math.sin(p[0] - a), Math.cos(p[0] - a)) * 0.16, dy = p[1] - y, d = da * da + dy * dy; if (d > 0.0064) continue; const w = 1 / (d + 0.0002); t += w; for (let k = 0; k < nk; k++) s[k] += p[3][k] * w; }
+    const a = Math.atan2(x, z - this.cz), s = [0, 0, 0, 0, 0, 0], nk = ombro ? 6 : 4, ca = ((a + Math.PI) / 6.28319 * FA) | 0, cy = Math.floor((y - this.y0 + 0.05) / 0.08); let t = 0;
+    for (let j = clamp(cy - 1, 0, FY - 1); j <= clamp(cy + 1, 0, FY - 1); j++) for (let i = ca - 2; i <= ca + 2; i++) { const l = this.fat[((i % FA) + FA) % FA + FA * j]; for (let q = 0; q < l.length; q += 8) { const da = perto(l[q] - a) * 0.16, dy = l[q + 1] - y, d = da * da + dy * dy; if (d > 0.0064) continue; const w = 1 / (d + 0.0002); t += w; for (let k = 0; k < nk; k++) s[k] += l[q + 2 + k] * w; } }
     if (!t) return [[2, 1]]; const m = s.map((v, k) => [k, v]).sort((a2, b2) => b2[1] - a2[1]).slice(0, 4), q = m.reduce((c, v) => c + v[1], 0); return m.map(([k, v]) => [k, v / q]);
   }
 }
