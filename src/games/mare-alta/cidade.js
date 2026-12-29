@@ -95,6 +95,10 @@ export function construir(w) {
   // ══ Construções ══
   const ferro = { cor: '#cfd3d2', r: 0.35, m: 0.5 };
   function arCond(x, y, z, ry = 0) { o.caixa(x, y, z, 0.82, 0.56, 0.32, { cor: '#dcdcd6', lado: T.portao, ry, r: 0.6 }); }
+  // Portas de entrada: dupla de vidro nos prédios, pivotante de madeira nas casas modernas
+  const porta2 = (x, z) => { const M = { cor: '#23292b', m: 0.6, r: 0.4 }; for (const s of [-1, 1]) { const c = x + s * 0.53; o.caixa(c, 0.12, z + 0.03, 0.9, 2.2, 0.03, { cor: '#6f8f90', r: 0.06, m: 0.35 }); for (const q of [-0.48, 0.48]) o.caixa(c + q, 0, z + 0.045, 0.09, 2.45, 0.09, M); for (const [y, h] of [[0, 0.14], [2.31, 0.14]]) o.caixa(c, y, z + 0.045, 0.96, h, 0.09, M); o.caixa(x + s * 0.17, 0.85, z + 0.13, 0.035, 0.7, 0.05, { cor: '#d5d8d8', m: 0.8, r: 0.25 }); } };
+  const pivo = (x, z, c) => { o.caixa(x, 0, z + 0.05, 1.7, 2.75, 0.1, { cor: '#2b2622' }); o.caixa(x, 0.06, z + 0.11, 1.42, 2.55, 0.07, { cor: c, lado: T.madeira }); o.caixa(x + 0.52, 0.65, z + 0.19, 0.045, 1.3, 0.05, { cor: '#d5d8d8', m: 0.8, r: 0.25 }); o.caixa(x, 0, z + 0.75, 2.1, 0.07, 1.3, { cor: '#cfc8ba', cima: T.calcada }); };
+
   const R2 = rng(911); // detalhes de fachada sorteiam à parte: mexer neles não muda a cidade de lugar
   const TOLDOS = ['#8f2f24', '#1f5a4a', '#24486e', '#b98a2c', '#5a5f63', '#7a3f5a'];
   // Toldo de lona: pano inclinado, saia na frente e dois braços
@@ -108,7 +112,7 @@ export function construir(w) {
     const H = andares * 3, b = 4.1;
     o.caixa(0, 0, 0, W, b, D, { cor: terreo === 'loja' ? '#b9b2a5' : cor, lado: terreo === 'loja' ? T.loja : T.parede, seed: sd, cima: T.calcada, corCima: '#9b978e' });
     if (terreo === 'loja') { vitrine(D / 2, W); o.caixa(0, b - 0.95, 0, W + 0.5, 0.95, D + 0.5, { cor: '#d8d2c6', r: 0.8 }); o.caixa(0, b - 1.02, D / 2 + 0.95, W * 0.98, 0.12, 1.5, { cor: '#cfc9bc' }); const n = Math.max(1, Math.floor(W / 6.5)); for (let i = 0; i < n; i++) { o.letreiro(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 0.82, D / 2 + 0.262, Math.min(5.2, (W / n) * 0.86), 0.66, nome && !i ? nome : Math.floor(R() * 16), 0.22); if (R2() < 0.55) toldo(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 1.04, D / 2 + 0.03, (W / n) * 0.8); } }
-    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.loja, seed: sd, corCima: '#cfc9bc' }); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
+    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.vidro, seed: sd, corCima: '#cfc9bc' }); porta2(0, D / 2 + 2.8); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
     const recuo = 1.35, var0 = W * 0.36; // varandas nos dois lados da fachada, faixa colorida no meio
     o.caixa(0, b, 0, W, H, D, { cor, lado: T.predio, frente: T.varanda, seed: sd, cima: T.calcada, corCima: '#a19c92' });
     o.caixa(0, b, D / 2 + 0.2, W * 0.14, H + 1.7, 0.5, { cor: acento, lado: T.parede, seed: sd }); o.caixa(0, b, -D / 2 - 0.1, W * 0.2, H + 1, 0.3, { cor: acento, lado: T.parede, seed: sd });
@@ -179,6 +183,7 @@ export function construir(w) {
     o.caixa(cx + W * 0.08, 3.2, cz + 1.5, W * 0.98, 0.3, D + 3.4, { cor, fundo: true }); o.caixa(cx + W * 0.08, 6.5, cz + 1.2, W * 0.94, 0.34, D + 2.6, { cor, fundo: true, cima: T.calcada, corCima: '#a9a396' }); o.caixa(cx + W * 0.08, 3.5, f + 2.95, W * 0.94, 0.95, 0.04, { cor: '#53726f', r: 0.07, m: 0.35 });
     for (const s of [-1, 1]) o.caixa(cx + W * 0.08 + s * W * 0.47, 0.05, f + 2.8, 0.35, 3.2, 0.35, { cor });
     o.caixa(cx - W * 0.42, 0.05, cz, W * 0.12, 7.6, D * 0.5, { cor: '#6d6760', lado: T.tijolo });
+    pivo(cx, f, '#8f5a32');
     // Piscina e deque
     const px = cx - L * 0.08, pz = f + 6.2; o.caixa(px, 0.05, pz, 12.5, 0.12, 6.6, { cor: '#9a6b42', lado: T.madeira, cima: T.madeira }); o.caixa(px, 0.1, pz, 9.6, 0.1, 3.9, { cor: '#1c9fb4', r: 0.04, m: 0.1 }); o.caixa(px, 0.09, pz, 10.1, 0.1, 4.4, { cor: '#ece6da', faces: 'fbde' });
     for (const s of [-3, -1, 1, 3]) { o.caixa(px + s, 0.17, pz - 2.75, 0.62, 0.28, 1.8, { cor: '#f1ece2' }); o.caixa(px + s, 0.42, pz - 3.5, 0.62, 0.1, 0.7, { cor: '#f1ece2' }); }
@@ -223,7 +228,7 @@ export function construir(w) {
     if (id === '4,0' || id === '2,1') { galpao(cx, cz, W - 8, ze - q.z0 - 10, id === '2,1' ? 'MERCADINHO MARÉ' : 'AUTO CENTER'); continue; }
     if (j === 5) { // de frente para o mar
       const alt = 8 + Math.floor(R() * 9), D = Math.min(18, ze - q.z0 - 26);
-      if (id === '6,5') { const y = predio(cx, orlaZ(cx) - 8.6 - 14, 0, 26, 17, 17, { terreo: 'hall', guarda: 'vidro', cor: '#f1efe9', acento: '#2f6f6a' }); rampaGuia(cx - 8, orlaZ(cx) - 8.6, 0, 8); L.casas.cobertura = { porta: { x: cx, z: orlaZ(cx) - 8.6 - 2.4 }, vaga: { x: cx - 8.3, z: orlaZ(cx) - 8.6 - 2.9, h: Math.PI / 2 }, rua: { x: cx - 8, z: orlaZ(cx) - 4, h: Math.PI / 2 }, y }; for (const s of [-1, 0, 1]) predio(cx + s * 27, q.z0 + 12, Math.PI, 23, 14, 5 + s); patio(q, q.z0 + 21, orlaZ(cx) - 34); for (const s of [-1, 1]) loja(cx + s * 27, orlaZ(cx + s * 27) - 8.6 - 11, 0, 24, 16, 2); continue; }
+      if (id === '6,5') { const y = predio(cx, orlaZ(cx) - 8.6 - 14, 0, 26, 17, 17, { terreo: 'hall', guarda: 'vidro', cor: '#f1efe9', acento: '#2f6f6a' }); rampaGuia(cx - 8, orlaZ(cx) - 8.6, 0, 8); L.casas.cobertura = { porta: { x: cx, z: orlaZ(cx) - 8.6 - 1.4 }, vaga: { x: cx - 8.3, z: orlaZ(cx) - 8.6 - 2.9, h: Math.PI / 2 }, rua: { x: cx - 8, z: orlaZ(cx) - 4, h: Math.PI / 2 }, y }; for (const s of [-1, 0, 1]) predio(cx + s * 27, q.z0 + 12, Math.PI, 23, 14, 5 + s); patio(q, q.z0 + 21, orlaZ(cx) - 34); for (const s of [-1, 1]) loja(cx + s * 27, orlaZ(cx + s * 27) - 8.6 - 11, 0, 24, 16, 2); continue; }
       patio(q, q.z0 + 19, orlaZ(cx) - 8.6 - D - 7);
       for (const s of [-1, 1]) { const x = cx + s * W * 0.255, zf = orlaZ(x) - 8.6; predio(x, zf - D / 2 - 5, 0, W * 0.4, D, alt + Math.floor((R() - 0.5) * 6), { terreo: R() < 0.6 ? 'loja' : 'hall', nome: R() < 0.3 ? 'POUSADA FAROL' : undefined }); if (zf - D - 10 - q.z0 > 14) predio(x, q.z0 + 9.5, Math.PI, W * 0.38, 12, 3 + Math.floor(R() * 4)); }
       continue;
@@ -232,7 +237,7 @@ export function construir(w) {
     const lado = avE ? 1 : avD ? -1 : 0; // comércio de frente para a avenida
     if (lado) { const n = 5, l = (ze - q.z0 - 6) / n; for (let k = 0; k < n; k++) loja(lado > 0 ? q.x1 - 9.6 : q.x0 + 9.6, q.z0 + 3 + l * (k + 0.5), lado > 0 ? Math.PI / 2 : -Math.PI / 2, l - 0.3, 13); }
     const q2 = id === '5,1' ? { ...q, x1: q.x0 } : lado ? { ...q, x0: lado < 0 ? q.x0 + 17 : q.x0, x1: lado > 0 ? q.x1 - 17 : q.x1 } : q; let n = 0; const alvo = venda[id];
-    lotes(q2, (x, z, ry, l, P) => { const k = n++; if (alvo && k === 5 - (alvo[0] === 'kitnet' ? 2 : 0)) { if (alvo[0] === 'kitnet') { const y = predio(x, z + 2, ry, Math.min(l - 1, 15), 13, 4, { terreo: 'loja', guarda: 'grade', cor: '#e8ddc7', acento: '#d9713f' }), s = Math.sin(ry), c = Math.cos(ry); rampaGuia(x, s0k(q, x, ry), ry, 9); L.casas.kitnet = { porta: { x: x + s * (P / 2 + 0.6), z: z + c * (P / 2 + 0.6) }, vaga: { x: x - 4, z: z + c * (P / 2 + 5.4), h: Math.PI / 2 }, rua: { x, z: z + c * (P / 2 + 7), h: Math.PI / 2 }, y }; } else L.casas[alvo[0]] = casa(x, z, ry, l, P, { andares: alvo[0] === 'sobrado' ? 2 : 1, aberta: true, cor: alvo[0] === 'sobrado' ? '#e9b98f' : '#b9d3c4', muroH: 1.1 }); return; } const u = R(); if (u < 0.07 && j > 1) predio(x, z, ry, Math.min(l - 1.5, 16), P * 0.5, 3 + Math.floor(R() * 2)); else casa(x, z, ry, l, P, { aberta: R() < 0.22 }); });
+    lotes(q2, (x, z, ry, l, P) => { const k = n++; if (alvo && k === 5 - (alvo[0] === 'kitnet' ? 2 : 0)) { if (alvo[0] === 'kitnet') { const y = predio(x, z + 2, ry, Math.min(l - 1, 15), 13, 4, { terreo: 'loja', guarda: 'grade', cor: '#e8ddc7', acento: '#d9713f' }), c = Math.cos(ry), W = Math.min(l - 1, 15), X = W / 6; o.caixa(X, 0, 6.53, 2, 3.05, 0.14, { cor: '#d9713f', lado: T.parede }); o.caixa(X, 0.05, 6.62, 1.1, 2.3, 0.08, { cor: '#4a2f20', lado: T.madeira }); o.caixa(X + 0.38, 1, 6.68, 0.05, 0.22, 0.06, { cor: '#d5d8d8', m: 0.8, r: 0.25 }); o.caixa(X, 2.5, 6.62, 1.1, 0.35, 0.05, { cor: '#22343b', r: 0.1, m: 0.3 }); const pt = o.mundo(X, 7.9), fr = o.mundo(0, 6.4)[1], ru = z + (c * P) / 2; rampaGuia(x, s0k(q, x, ry), ry, 9); chao(x - W / 2, x + W / 2, Math.min(fr, ru), Math.max(fr, ru), 0.17, T.calcada, '#b3ada1', 1.2); L.casas.kitnet = { porta: { x: pt[0], z: pt[1] }, vaga: { x: x - 4, z: z + c * (P / 2 + 5.4), h: Math.PI / 2 }, rua: { x, z: z + c * (P / 2 + 7), h: Math.PI / 2 }, y }; } else L.casas[alvo[0]] = casa(x, z, ry, l, P, { andares: alvo[0] === 'sobrado' ? 2 : 1, aberta: true, cor: alvo[0] === 'sobrado' ? '#e9b98f' : '#b9d3c4', muroH: 1.1 }); return; } const u = R(); if (u < 0.07 && j > 1) predio(x, z, ry, Math.min(l - 1.5, 16), P * 0.5, 3 + Math.floor(R() * 2)); else casa(x, z, ry, l, P, { aberta: R() < 0.22 }); });
   }
 
   // Pátio de condomínio: piscina, vagas cobertas, jardim e muros entre os prédios

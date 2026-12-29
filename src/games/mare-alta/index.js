@@ -365,8 +365,8 @@ export async function start(root, exit) {
       camera.lookAt(look); camera.fov = damp(camera.fov, 40, 4, dt); camera.updateProjectionMatrix(); snapCam = true; snapOf = false;
       return;
     }
-    snapOf = false;
     if (mode === 'estilo') return camEstilo(dt);
+    snapOf = false;
     if (aPe) { ape.camera(camera, dt); snapCam = true; return; }
     if (mode === 'menu') {
       if (orbDrag === null) menuAngle += dt * 0.16;
@@ -457,7 +457,7 @@ export async function start(root, exit) {
 
   // ── A pé, casas, celular ──
   const controle = () => [...(navigator.getGamepads?.() || [])].find(Boolean);
-  let mapaT = 1, acao = null, lento = 1, voltou = true, relogio = 0, abaEstilo = 'corpo', quadros = 0;
+  let mapaT = 1, acao = null, lento = 1, voltou = true, relogio = 0, abaEstilo = 'corpo', qRota = 0, qVaga = 0, qFoto = 0;
   const visor = () => { ui.hud.classList.toggle('ape', aPe); };
   function descer() {
     if (race || Math.abs(body.speed) > 3) { if (!race) big(`Pare ${V() === 'moto' ? 'a moto' : 'o carro'} para descer`, 1, 'small'); return; }
@@ -491,12 +491,15 @@ export async function start(root, exit) {
   }
   // Editor do personagem: ele aparece de frente para a câmera
   function showEstilo(volta) {
-    const eraAPe = aPe; if (!aPe) { const h = body.heading; ape.poe(body.pos.x + Math.cos(h) * 1.9, body.pos.z - Math.sin(h) * 1.9, h + 0.9); ape.aparece(true); } mode = 'estilo'; orb = 0; snapOf = true; ui.hud.hidden = true; input.unlock(); ape.vel.set(0, 0, 0);
+    const eraAPe = aPe; if (!aPe) { const h = body.heading; ape.poe(body.pos.x + Math.cos(h) * 1.9, body.pos.z - Math.sin(h) * 1.9, h + 0.9); ape.aparece(true); } 
+    // Vira para onde a câmera cabe sem parede no meio e, podendo escolher, com o sol no rosto
+    { const p = ape.pos, sol = Math.atan2(SUN.x, SUN.z); let m = -9; const h0 = ape.h; for (let i = 0; i < 12; i++) { const h = h0 + (i * Math.PI) / 6, a = h + 0.35, n = Math.min(...[-0.25, 0, 0.25].map((q) => visada(world, p.x, p.z, Math.sin(a + q), Math.cos(a + q), camera.aspect < 0.9 ? 7.2 : 4.4, () => p.y + 1.1))) + 0.7 * Math.cos(h - 0.3 - sol); if (n > m) { m = n; ape.h = ape.camH = h; } } }
+    mode = 'estilo'; orb = 0; snapOf = true; ui.hud.hidden = true; input.unlock(); ape.vel.set(0, 0, 0);
     let refaz = false; editor({ el: ui.menu, on, look: save.look, foco: (k) => { abaEstilo = k; }, mudou: (l) => { ape.vestir(l); ape.b.root.visible = true; refaz = true; save.look = structuredClone(l); guardar(); }, som: () => { audio.start(); audio.tone({ freq: 520, to: 700, dur: 0.07, gain: 0.1 }); }, sair: () => { if (refaz) { piloto?.dispose(); piloto = null; vestirPiloto(); } if (!eraAPe) ape.aparece(false); ui.menu.hidden = true; snapCam = true; ape.corta = true; volta(); } });
   }
   function camEstilo(dt) {
-    ape.update(dt, { x: 0, z: 0, dx: 0, dy: 0 }); ape.b.root.visible = true; const [a0, r0, h0] = ENQUADRA[abaEstilo], portrait = camera.aspect < 0.9, r = r0 * (portrait ? 1.35 : 1), a = ape.h + a0 + orb, k = snapOf ? 1 : 1 - Math.exp(-5 * dt), alt = ape.b.look.altura || 1; snapOf = false;
-    tmp.set(ape.pos.x + Math.sin(a) * r, ape.pos.y + h0 * alt + r * 0.05, ape.pos.z + Math.cos(a) * r); camera.position.lerp(tmp, k); const o = portrait ? 0 : -r * 0.27; tmp.set(ape.pos.x + Math.cos(a) * o, ape.pos.y + h0 * alt - (portrait ? r * 0.2 : 0), ape.pos.z - Math.sin(a) * o); look.lerp(tmp, k); camera.lookAt(look); camera.fov = damp(camera.fov, 36, 8, dt); camera.updateProjectionMatrix(); snapCam = true;
+    ape.update(dt, { x: 0, z: 0, dx: 0, dy: 0 }); ape.b.root.visible = true; const [a0, r0, h0] = ENQUADRA[abaEstilo], portrait = camera.aspect < 0.9, r = r0 * (portrait ? (r0 > 2 ? 2.1 : 1.6) : 1), a = ape.h + a0 + orb, k = snapOf ? 1 : 1 - Math.exp(-5 * dt), alt = ape.b.look.altura || 1; snapOf = false;
+    tmp.set(ape.pos.x + Math.sin(a) * r, ape.pos.y + h0 * alt + r * 0.05, ape.pos.z + Math.cos(a) * r); camera.position.lerp(tmp, k); const o = portrait ? 0 : -r * 0.27; tmp.set(ape.pos.x + Math.cos(a) * o, ape.pos.y + h0 * alt - (portrait ? r * 0.18 : 0), ape.pos.z - Math.sin(a) * o); look.lerp(tmp, k); camera.lookAt(look); camera.fov = damp(camera.fov, 36, 8, dt); camera.updateProjectionMatrix(); snapCam = true;
   }
   // GPS: acompanha a rota e só recalcula quando a pessoa sai dela
   const lugares = () => {
@@ -507,12 +510,12 @@ export async function start(root, exit) {
   function tracar(l) { const p = onde(), q = world.rota(p.x, p.z, l.x, l.z); gps = { id: l.id, nome: l.nome, x: l.x, z: l.z, pts: q.pts, espera: 1.5 }; }
   function seguirRota(dt) {
     ui.gps.hidden = !gps || !!race; if (!gps || race) return; const p = onde(), D = (q) => Math.hypot(q.x - p.x, q.z - p.z), falta = D(gps); gps.espera -= dt; if (falta < (aPe ? 7 : 14)) { big('Você chegou', 1.4, 'small'); audio.tone({ freq: 660, to: 990, dur: 0.2, gain: 0.18 }); gps = null; ui.gps.hidden = true; return; }
-    if (quadros++ % 8) return; let m = 0, d = 1e9; for (let i = 0; i < Math.min(14, gps.pts.length); i++) { const e = D(gps.pts[i]); if (e < d) { d = e; m = i; } } if (m) gps.pts.splice(0, m); if (gps.pts.length > 1 && D(gps.pts[1]) < Math.hypot(gps.pts[0].x - gps.pts[1].x, gps.pts[0].z - gps.pts[1].z)) gps.pts.shift(); if (d > 45 && gps.espera < 0 && gps.pts.length > 3) return tracar(gps);
+    if (qRota++ % 8) return; let m = 0, d = 1e9; for (let i = 0; i < Math.min(14, gps.pts.length); i++) { const e = D(gps.pts[i]); if (e < d) { d = e; m = i; } } if (m) gps.pts.splice(0, m); if (gps.pts.length > 1 && D(gps.pts[1]) < Math.hypot(gps.pts[0].x - gps.pts[1].x, gps.pts[0].z - gps.pts[1].z)) gps.pts.shift(); if (d > 45 && gps.espera < 0 && gps.pts.length > 3) return tracar(gps);
     let c = D(gps.pts[0]); for (let i = 1; i < gps.pts.length; i++) c += Math.hypot(gps.pts[i].x - gps.pts[i - 1].x, gps.pts[i].z - gps.pts[i - 1].z); const tx = `${gps.nome}, ${c < 950 ? Math.round(c / 10) * 10 + ' m' : (c / 1000).toFixed(1).replace('.', ',') + ' km'}`; if (ui.gps.textContent !== tx) ui.gps.textContent = tx;
   }
   // Fotos dos anúncios: o próprio jogo fotografa a casa ou o carro na primeira vez
   const fotos = new Map(), filaFotos = [], cf = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
-  const ANG = { kitnet: [Math.PI, 23, 0.35, 5], cobertura: [0, 40, 0.5, 13], vila: [0, 24, -0.35, 4], sobrado: [0, 25, -0.4, 4.6], praia: [0, 26, 0.55, 4.6], morro: [2.33, 17, 0.5, 3.4], mansao: [-2, 30, -0.6, 6] };
+  const ANG = { kitnet: [Math.PI, 19, 0.3, 4], cobertura: [0, 40, 0.5, 13], vila: [0, 24, -0.35, 4], sobrado: [0, 22, 0.35, 4], praia: [0, 20, -0.2, 3.4], morro: [2.33, 17, 0.5, 3.4], mansao: [-2, 23, 0.3, 4] };
   function foto(id, cb) {
     let k = id; if (id.startsWith('carro:') && !id.split(':')[2]) { const c = CARS.find((q) => q.id === id.slice(6)); k = `${id}:${save.frota.some((f) => f.id === c.id) ? JSON.stringify(modsDe(c).visual) : c.color}`; }
     if (fotos.has(k)) return cb(fotos.get(k)); const ja = filaFotos.find((f) => f.k === k); if (ja) ja.cb.push(cb); else filaFotos.push({ k, id, cb: [cb] });
@@ -520,14 +523,16 @@ export async function start(root, exit) {
   function revelar(t) {
     const f = filaFotos.shift(); if (!f) return; const [tipo, id, cor] = f.id.split(':'); let W = 480, H = 270, limpa = null; const olho = new THREE.Vector3(), alvo = new THREE.Vector3(); cf.aspect = camera.aspect; cf.fov = 40;
     if (tipo === 'casa') { const q = world.lugares.casas[id], [a, d, giro, alto] = ANG[id], x = (q.porta.x * 2 + q.vaga.x) / 3, z = (q.porta.z * 2 + q.vaga.z) / 3, b = a + giro; olho.set(x + Math.sin(b) * d, 0, z + Math.cos(b) * d); olho.y = Math.max(world.ground(olho.x, olho.z) + 1.7, world.ground(x, z) + alto); alvo.set(x, world.ground(x, z) + alto * 0.62, z); cf.fov = 46; }
-    else if (tipo === 'carro') { const c = CARS.find((q) => q.id === id), P = world.coast[(world.lugares.largada.i + 60) % world.coast.length], m = buildCar(c, cor ? { ...modsDe(c).visual, cor } : modsDe(c).visual, { px: 284 }), b = corpoDe(c, m, world); scene.add(m.group); b.place(P.x, P.z + 13, 2.2); alvo.copy(b.pos); alvo.y += 0.62; const D = c.moto ? 4.3 : 7.2; olho.set(b.pos.x + Math.sin(2.2 - 0.62) * D, b.pos.y + (c.moto ? 1 : 1.25), b.pos.z + Math.cos(2.2 - 0.62) * D); cf.fov = 32; limpa = () => { scene.remove(m.group); m.dispose(); }; }
+    else if (tipo === 'carro') { const c = CARS.find((q) => q.id === id), P = world.coast[(world.lugares.largada.i + 60) % world.coast.length], m = buildCar(c, cor ? { ...modsDe(c).visual, cor } : modsDe(c).visual, { px: 284 }), b = corpoDe(c, m, world); scene.add(m.group); b.place(P.x, P.z + 13, 2.2); alvo.copy(b.pos); alvo.y += 0.62; const D = c.moto ? 4.8 : 8; olho.set(b.pos.x + Math.sin(2.2 - 0.62) * D, b.pos.y + (c.moto ? 1 : 1.25), b.pos.z + Math.cos(2.2 - 0.62) * D); cf.fov = 32; limpa = () => { scene.remove(m.group); m.dispose(); }; }
     else { W = 340; H = 700; const x = -330; alvo.set(x - 60, 14, 1100); olho.set(x, world.ground(x, 640) + 3.2, 640); cf.fov = 62; }
-    const some = markers.map((m) => { const v = m.visible; m.visible = false; return v; }); cf.position.copy(olho); cf.lookAt(alvo); cf.updateProjectionMatrix(); cf.updateMatrixWorld(); world.update(t, alvo); if (tipo === 'casa') world.sun.updateMatrixWorld();
+    const some = markers.map((m) => { const v = m.visible; m.visible = false; return v; }); if (cf.aspect < W / H) cf.fov = Math.atan((Math.tan((cf.fov * Math.PI) / 360) * W) / H / cf.aspect) * (360 / Math.PI); // tela em pé: abre o ângulo, para a foto não sair cortada
+    cf.position.copy(olho); cf.lookAt(alvo); cf.updateProjectionMatrix(); cf.updateMatrixWorld(); world.update(t, alvo); if (tipo === 'casa') world.sun.updateMatrixWorld();
     post.cutBlur(); post.render(scene, cf, 1, t); post.cutBlur(); const c = document.createElement('canvas'), o = renderer.domElement, esc = Math.max(W / o.width, H / o.height); c.width = W; c.height = H; c.getContext('2d').drawImage(o, (o.width - W / esc) / 2, (o.height - H / esc) / 2, W / esc, H / esc, 0, 0, W, H);
     markers.forEach((m, i) => (m.visible = some[i])); limpa?.(); const u = c.toDataURL('image/webp', 0.84); fotos.set(f.k, u); f.cb.forEach((g) => g(u));
   }
   const cel = new Celular(hud, on, {
     audio, foto, lugares, mapa: { img: mapImg, HALF, SIZE }, numeros: (c) => numeros(c, modsDe(c)), gps: () => gps, posicao: () => ({ x: onde().x, z: onde().z, h: aPe ? ape.h : body.heading }), perto: () => lugares().find((l) => l.id !== 'carro' && l.d > 12),
+    soltaFotos: () => { filaFotos.length = 0; }, // foto pedida por uma tela que já saiu não segura a da tela atual
     toque: () => { audio.start(); audio.tone({ freq: 900, to: 1100, dur: 0.035, gain: 0.05 }); }, compra: () => [659, 880, 1175].forEach((f, i) => audio.tone({ freq: f, dur: 0.18, delay: i * 0.07, gain: 0.14 })), abriu: () => { input.unlock(); audio.start(); }, fechou: () => { if (mode === 'drive') input.lock(); if (mode === 'menu') showMenu(); },
     corridas: () => races.map((r) => ({ id: r.id, nome: r.name, nota: r.note, tempo: best(r.id) })), irPara: (id) => { const l = lugares().find((q) => q.id === id); if (l) tracar(l); if (mode === 'menu') drive(); }, semRota: () => { gps = null; }, pintou: (c, cor) => { const m = modsDe(c); m.visual.cor = cor; guardarMods(c, m); },
     estilo: () => showEstilo(mode === 'menu' ? showMenu : drive), largar: (id) => beginRace(races.find((r) => r.id === id)), recarregar: () => { mode = 'menu'; dispatchEvent(new CustomEvent('ggames:reabrir')); },
@@ -537,7 +542,7 @@ export async function start(root, exit) {
   // Um dos veículos guardados fica à vista na garagem da casa
   let nagar = null;
   function cuidarGaragem() {
-    if (quadros++ % 30) return; const p = onde(), id = save.casas.filter((c) => Math.hypot(world.lugares.casas[c].vaga.x - p.x, world.lugares.casas[c].vaga.z - p.z) < 130)[0], f = id && guardados(id).find((v) => v.id !== save.ativo), k = f ? id + f.id : null; if ((nagar?.k ?? null) === k) return;
+    if (qVaga++ % 30) return; const p = onde(), id = save.casas.filter((c) => Math.hypot(world.lugares.casas[c].vaga.x - p.x, world.lugares.casas[c].vaga.z - p.z) < 130)[0], f = id && guardados(id).find((v) => v.id !== save.ativo), k = f ? id + f.id : null; if ((nagar?.k ?? null) === k) return;
     if (nagar) { scene.remove(nagar.m.group); nagar.m.dispose(); world.soltos.splice(world.soltos.indexOf(nagar.box), 1); nagar = null; } if (!k || race) return;
     const c = CARS.find((q) => q.id === f.id), v = world.lugares.casas[id].vaga, m = buildCar(c, modsDe(c).visual), b = corpoDe(c, m, world); scene.add(m.group); b.place(v.x, v.z, v.h); nagar = { k, m, box: caixaDe({}, b) }; world.soltos.push(nagar.box);
   }
@@ -546,7 +551,8 @@ export async function start(root, exit) {
     const q = world.lugares.casas[c.id], a = ANG[c.id][0], s = Math.sin(a), k = Math.cos(a), g = new THREE.Group(), cv = document.createElement('canvas'); cv.width = 512; cv.height = 320; const x = cv.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 320); x.fillStyle = '#0a55c9'; x.fillRect(0, 0, 512, 176); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = "850 84px 'Archivo Variable'"; x.fillText('VENDE-SE', 256, 116); x.fillStyle = '#14202b'; x.font = "800 66px 'Archivo Variable'"; x.fillText(reais(c.preco), 256, 250); x.font = "600 30px 'Archivo Variable'"; x.fillText('Maré Imóveis', 256, 296);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const mad = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.9 }), lisa = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.55 }), peca = (geo, m, X, Y, Z) => { const o = new THREE.Mesh(geo, m); o.position.set(X, Y, Z); o.castShadow = o.receiveShadow = true; g.add(o); };
     peca(new THREE.BoxGeometry(0.07, 1.9, 0.07), mad, -0.68, 0.95, 0); peca(new THREE.BoxGeometry(0.07, 1.9, 0.07), mad, 0.68, 0.95, 0); peca(new THREE.BoxGeometry(1.5, 0.95, 0.05), [mad, mad, mad, mad, lisa, lisa], 0, 1.42, 0.03);
-    const X = q.rua.x - s * 5.4 + k * 3.3, Z = q.rua.z - k * 5.4 - s * 3.3; g.position.set(X, world.ground(X, Z), Z); g.rotation.y = a; scene.add(g); return [c.id, g];
+    const [L, P] = ['kitnet', 'cobertura'].includes(c.id) ? [3.3, 5.4] : [-5, 2.2], X = q.rua.x - s * P + k * L, Z = q.rua.z - k * P - s * L; // casa com muro: na calçada, do lado do portão
+    g.position.set(X, world.ground(X, Z), Z); g.rotation.y = a; scene.add(g); return [c.id, g];
   });
   const vende = () => { for (const [id, g] of placas) g.visible = !save.casas.includes(id); ui.grana.textContent = reais(save.grana); };
   aoMudar(vende); vende(); let salva = 0;
@@ -559,12 +565,12 @@ export async function start(root, exit) {
     if (quer && lento > 0.98) audio.tone({ freq: 420, to: 90, dur: 0.7, type: 'sine', gain: 0.16 }); if (!quer && lento < 0.4 && !voltou) { voltou = true; audio.tone({ freq: 90, to: 380, dur: 0.45, type: 'sine', gain: 0.12 }); } if (quer) voltou = false;
     lento = damp(lento, quer ? 0.24 : 1, quer ? 6 : 4, real); if (!quer && lento > 0.995) lento = 1;
     const dt = real * lento, t = (relogio += dt); post.look.vignette = 0.32 + (1 - lento) * 0.42;
-    let throttle = 0; if (filaFotos.length && cel.aberto && ++quadros % 2) revelar(t); if (mode === 'drive' && (salva += dt) > 20) { salva = 0; lembrar(); }
+    let throttle = 0; if (filaFotos.length && cel.aberto && ++qFoto % 2) revelar(t); if (mode === 'drive' && (salva += dt) > 20) { salva = 0; lembrar(); }
     if (input.pressed('KeyT') && (mode === 'drive' || cel.aberto)) cel.aberto ? cel.fecha() : cel.abre();
     if (input.pressed('Escape') && cel.aberto) cel.volta();
     else if (mode === 'drive' && input.pressed('Escape', 'KeyP')) showPause();
     if (mode === 'drive' && input.pressed('KeyF') && !cel.aberto) trocaPe();
-    if (mode === 'drive' && !cel.aberto && (input.pressed('KeyC') || toque.camera)) trocaCam(); toque.camera = false; ape.primeira(aPe && cam === 2 && mode !== 'estilo');
+    if (mode === 'drive' && !cel.aberto && input.pressed('KeyC')) trocaCam(); ape.primeira(aPe && cam === 2 && mode !== 'estilo');
     if (mode === 'drive' && aPe) {
       const usa = !cel.aberto, eixo = (a, b) => (usa ? (input.down(...a) ? 1 : 0) - (input.down(...b) ? 1 : 0) : 0), gp = controle();
       let x = eixo(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']) + toque.x, z = eixo(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) + toque.z, dx = input.locked || input.freeLook || olha ? input.dx : 0, dy = dx || input.locked || input.freeLook || olha ? input.dy : 0;

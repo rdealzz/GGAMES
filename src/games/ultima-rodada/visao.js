@@ -48,7 +48,10 @@ export class Visao {
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
-  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F); this.render(r); F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
+  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
+    const fora = []; this.scene.traverse((o) => { if (o.isMesh && (o.frustumCulled || !o.visible)) { fora.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); // lente e relógio ficam fora do quadro e só subiam no meio da partida
+    this.render(r); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
+    F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
   vesteMaos() { const m = maos(); if (this.maos === m) return; if (this.maos) this.scene.remove(this.maos.d.g, this.maos.e.g); this.maos = m; this.scene.add(m.d.g, m.e.g); }
   get olhando() { return this.look < OLHA[this.info?.hold]?.fim - 0.9; }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }

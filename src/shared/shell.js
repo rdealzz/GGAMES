@@ -123,7 +123,7 @@ export class Shell {
     cena.traverse((o) => { if (o.isLOD && o.autoUpdate) { o.autoUpdate = false; lods.push(o); } o.userData.versao?.(1); if (o === cena || o.isLight || // sem isto só a versão de longe subia, e a de perto engasgava ao chegar
       (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     alvo.viewport.set(0, 0, 16, 16); alvo.scissor.set(0, 0, 16, 16); alvo.scissorTest = true; r.setRenderTarget(alvo);
-    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); if (lods.length) r.render(cena, cam); for (const p of passes) p(r); } finally {
+    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); r.render(cena, cam); /* a segunda vez já com as luzes contadas: é quando sai o programa certo das sombras */ for (const p of passes) p(r); } finally {
       alvo.viewport.set(0, 0, alvo.width, alvo.height); alvo.scissor.set(0, 0, alvo.width, alvo.height); alvo.scissorTest = false; r.setRenderTarget(null); this.post.cutBlur();
       for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; } for (const o of lods) { o.autoUpdate = true; o.userData.versao?.(); }
     }
