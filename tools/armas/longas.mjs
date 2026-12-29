@@ -74,7 +74,7 @@ export function tranco() {
   const cano = S(torno([[-600, 11.4], [-598, 12.6], [-300, 13], [-158, 15.4]], B), 0.5, cil([0, B, -612], [0, B, -520], 9.6, 0.4));
   const tuboC = U(0, cil([0, T, -548], [0, T, -150], 13.4, 0.8), S(torno([[-566, 6], [-566, 12.6], [-563, 14.8], [-540, 14.8], [-539, 13]], T), 0.4, roda(cil([15.6, T, -560], [15.6, T, -544], 1.6, 0.4), 18, T)), S(U(2, frente(mais2(circ(0, B, 16.4), circ(0, T, 17), ret2(0, 49, 20, 20)), -532, -518, 1.6)), 0.3, bloco([0, 49, -525], [60, 1.4, 30], 0.2)));
   // Miras: anel traseiro e lâmina na frente, sobre uma régua
-  const alca = U(1, S(bloco([0, 98, 8], [24, 22, 15], 2.4), 0.5, cil([0, 101, -10], [0, 101, 30], 4.6, 0.8), bloco([0, 113, 8], [40, 8, 30], 0.6, [0.18, 0, 0])), bloco([0, 87.6, -4], [20, 7, 46], 1.6), dois(cil([10, 92, 8], [15.4, 92, 8], 4, 0.8)));
+  const alca = U(1, S(bloco([0, 99.5, 8], [25, 25, 13], 3.4), 0.5, cil([0, 101, -10], [0, 101, 30], 7.2, 0.8)), bloco([0, 87.6, -4], [20, 7, 46], 1.6), dois(cil([10, 92, 8], [15.4, 92, 8], 4, 0.8)));
   const massa = U(1.4, torno([[-592, 15], [-566, 15]], B), lado(pol([[-592, 74], [-586, 101.6, 1], [-577, 101.6, 1], [-560, 78], [-560, 74]]), 5.4, 1), dois(lado(pol([[-590, 74], [-587, 97, 4], [-574, 97, 5], [-562, 76]]), 2.6, 0.8, 8)));
   const metal = U(0, caixa, camisa, cano, tuboC, trilho(-140, -30, 81), alca, massa, guarda([[-92, 16], [-91, -16, 7], [-82, -26, 7], [-32, -27, 8], [-18, -12, 6], [-16, 12]], [[-86, 18], [-86, -14, 5], [-79, -21.4, 5], [-35, -22, 6], [-23, -9, 5], [-22, 14]], 14, 1.8), gatilhoDe(1), pinos([[-146, 46, 3.4, 18.8, 'sextavado'], [-24, 24, 2.8, 18.8, ''], [10, 24, 2.8, 18.8, ''], [84, 40, 4, 18.8, 'fenda']]), U(0.8, cil([-13, 14, -4], [-20, 14, -4], 4.6, 0.8)));
   // Coronha com punho numa peça só de madeira e soleira de borracha
@@ -86,7 +86,7 @@ export function tranco() {
   const guardaMao = S(relevo(U(3, lado(pol([[-398, 18, 10], [-398, 47, 8], [-246, 47, 8], [-240, 34, 8], [-246, 18, 10]]), 47, 15), lado(pol([[-392, 14, 9], [-392, 30], [-252, 30], [-252, 14, 9]]), 38, 12)), (x, y, z) => (z > -386 && z < -256 ? -1.5 * Math.max(0, Math.cos((z * 6.2832) / 13)) : 0)), 0.8, cil([0, T, -420], [0, T, -220], 14.6, 0.3), frente(ret2(0, 58, 43, 26, 2), -420, -220, 0.4));
   const cart = (x, y0, z, v) => [v ? cil([x, y0 - 14, z], [x, y0 + 34, z], 8.5, 1) : cil([x, y0, z - 34], [x, y0, z + 14], 8.6, 1), v ? U(0.4, cil([x, y0 - 24, z], [x, y0 - 12, z], 8.8, 0.6), cil([x, y0 - 25, z], [x, y0 - 22, z], 9.6, 0.5)) : U(0.4, cil([x, y0, z + 13], [x, y0, z + 25], 8.9, 0.6), cil([x, y0, z + 23], [x, y0, z + 26], 9.7, 0.5))];
   const presos = Array.from({ length: 5 }, (_, i) => cart(-30, 48, -108 + i * 17, 1)), solto = cart(0, 36, -84, 0);
-  return { cel: 1.1, base: { metal, wood: madeira, poly: U(0, borracha, porta), casco: U(0, ...presos.map((c) => c[0])), brass: U(0, ...presos.map((c) => c[1])) }, mag: { casco: solto[0], brass: solto[1] }, bolt: { wood: guardaMao, steel: U(0, hastes, S(lado(ret2(-82, 65, 80, 21, 3), 10, 1.6, 11.4), 0.4, bloco([17, 65, -104], [3, 15, 2], 0.4))) } };
+  return { cel: 1.1, solto: 1, base: { metal, wood: madeira, poly: U(0, borracha, porta), casco: U(0, ...presos.map((c) => c[0])), brass: U(0, ...presos.map((c) => c[1])) }, mag: { casco: solto[0], brass: solto[1] }, bolt: { wood: guardaMao, steel: U(0, hastes, S(lado(ret2(-82, 65, 80, 21, 3), 10, 1.6, 11.4), 0.4, bloco([17, 65, -104], [3, 15, 2], 0.4))) } };
 }
 
 export function muralha() {
