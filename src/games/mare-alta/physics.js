@@ -6,9 +6,17 @@ import { MEDIDAS } from './motos.js';
 const G = 21; // gravidade um pouco mais forte que a real: pulos ficam mais gostosos
 const SURFACES = {
   road: { grip: 1, drag: 0, top: 1 },
-  sand: { grip: 0.62, drag: 2.6, top: 0.74 },
-  grass: { grip: 0.7, drag: 2.2, top: 0.78 },
+  sand: { grip: 0.62, drag: 1.7, top: 0.74 },
+  grass: { grip: 0.7, drag: 1.7, top: 0.78 },
 };
+// Quanto o pneu segura, em m/s²: `lado` vale para grip 1 e `freio` para freio 1. Os rivais fazem as contas deles com os mesmos números
+export const PNEU = { lado: 11, freio: 15.5 };
+// Fôlego do motor: todo na saída, cada vez menos perto da máxima
+const folego = (r) => Math.max(0, 1 - r * r * r) / (1 + 1.5 * r);
+// Câmbio de seis marchas: até que parte da velocidade máxima vai cada uma
+const MARCHAS = [0, 0.16, 0.3, 0.45, 0.61, 0.78, 1], ENTRA = [0, 0, 0.12, 0.24, 0.38, 0.53, 0.69];
+/** Marcha e giro do motor (0 a 1) numa velocidade */
+export function cambio(v, top) { const r = v / top; let g = 1; while (g < 6 && r > MARCHAS[g]) g++; return { g, giro: g === 1 ? 0.12 + (r / MARCHAS[1]) * 0.85 : 0.35 + ((r - ENTRA[g]) / (MARCHAS[g] - ENTRA[g])) * 0.6 }; }
 const up = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), mat = new THREE.Matrix4(), quat = new THREE.Quaternion();
 
 // Meia largura e meio comprimento de um carro, em metros, do para-choque da frente ao de trás
@@ -64,6 +72,7 @@ export class CarBody {
     this.base = (spec.moto ? MEDIDAS : FORMAS)[spec.id].wb;
     this.raio = 0.98; this.vira = 0.56; this.reage = 14; this.meiaW = MEIO.w; this.meiaL = MEIO.l; this.solto = 1; // tamanho, agilidade e o quanto uma batida o empurra
     if (spec.picape) Object.assign(this, { raio: 1.07, vira: 0.54, reage: 11, meiaW: 1.09, meiaL: this.base / 2 + 1.14, solto: 0.72 }); // mais pesada: responde mais devagar
+    this.batente = this.vira; // ângulo das rodas com o volante todo virado, na velocidade de agora
     this.heave = this.heaveV = 0; // molas da suspensão
     this.boost = 1; // ajuste dos rivais
     this.impact = this.tranco = 0; // tranco: giro que sobrou de uma batida
@@ -72,7 +81,7 @@ export class CarBody {
     this.pos.set(x, this.world.ground(x, z), z);
     this.vel.set(0, 0, 0);
     this.heading = heading;
-    this.steer = this.speed = this.slip = this.tranco = this.yawRate = 0;
+    this.steer = this.speed = this.slip = this.tranco = this.yawRate = this.volante = this.gas = this.freada = 0;
     this.guia = this.world.guia(x, z); this.ar = 0;
     this.normal.set(0, 1, 0);
     this.updateModel(1);
@@ -88,28 +97,35 @@ export class CarBody {
     let vf = v.x * sin + v.z * cos, vl = v.x * cos - v.z * sin;
     const abs = Math.abs(vf);
 
-    // Volante mais lento e mais curto em alta velocidade
+    // Pedais: o pé leva um instante para afundar, então um toque na tecla é meio acelerador
+    this.gas = ctl.throttle > this.gas ? Math.min(ctl.throttle, this.gas + 4.5 * dt) : Math.max(ctl.throttle, this.gas - 10 * dt);
+    this.freada = ctl.brake > this.freada ? Math.min(ctl.brake, this.freada + 7 * dt) : Math.max(ctl.brake, this.freada - 12 * dt);
+    const gas = this.gas, freada = this.freada;
+    // Volante: -1 a 1, mais calmo em alta velocidade; soltar ou virar para o outro lado responde logo
     this.braking = ctl.brake > 0 && vf > 0.5;
-    const target = ctl.steer * (this.vira / (1 + abs * 0.028));
-    this.steer = damp(this.steer, target, ctl.steer ? 7 : 11, dt);
+    this.volante = damp(this.volante, ctl.steer, !ctl.steer || ctl.steer * this.volante < 0 ? 10 : 8 - 3 * clamp(abs / 45, 0, 1), dt);
+    this.steer = this.volante * (this.vira / (1 + abs * 0.028)); // o que se vê nas rodas
 
     if (this.onGround) {
-      if (ctl.throttle > 0) vf += ctl.throttle * stats.accel * this.boost * grip * Math.max(0, 1 - Math.max(vf, 0) / top) * dt * (vf < 0 ? 1.8 : 1);
-      if (ctl.brake > 0) {
-        if (vf > 0.6) vf = Math.max(0, vf - ctl.brake * 27 * stats.freio * grip * dt);
-        else vf = Math.max(-11, vf - ctl.brake * 9 * dt);
+      if (gas > 0) vf += gas * stats.accel * this.boost * grip * folego(Math.max(vf, 0) / top) * dt * (vf < 0 ? 1.8 : 1);
+      if (freada > 0) {
+        if (vf > 0.6) vf = Math.max(0, vf - freada * PNEU.freio * stats.freio * grip * dt);
+        else if (ctl.brake > 0) vf = Math.max(-9, vf - freada * 6 * dt);
       }
       if (ctl.hand) vf -= Math.sign(vf) * Math.min(abs, 7 * dt);
-      const roll = (0.7 + S.drag * (1 - off * 0.7) + (ctl.throttle || ctl.brake ? 0 : 1.6)) * dt;
+      // Chão solto segura; sem acelerar, o motor e o ar também
+      const roll = (0.3 + S.drag * (1 - off * 0.7) + (1 - gas) * (ctl.brake ? 0.4 : 1.7 + vf * vf * 0.0011)) * dt;
       vf -= Math.sign(vf) * Math.min(Math.abs(vf), roll);
       if (vf > top) vf = damp(vf, top, 0.8, dt);
       // Ladeira puxa o carro
       vf += (this.normal.x * sin + this.normal.z * cos) * G * 0.45 * dt;
       if (!ctl.throttle && !ctl.brake && Math.abs(vf) < 0.9) vf = 0; // parado, fica parado mesmo na ladeira
 
-      const maxYaw = (stats.grip * grip * 17) / Math.max(abs, 4);
-      const wanted = (vf / this.base) * Math.tan(this.steer);
-      let yaw = clamp(wanted, -maxYaw, maxYaw);
+      // O volante todo virado pede só um pouco mais do que o pneu aguenta: dá para dosar a curva em qualquer velocidade
+      const segura = stats.grip * grip * PNEU.lado, maxYaw = (segura * (1 - 0.25 * (vf > 3 ? freada : 0))) / Math.max(abs, 4); // freando forte, sobra menos pneu para a curva
+      this.batente = Math.min(this.vira / (1 + abs * 0.028), Math.atan((this.base * segura * 1.12) / Math.max(vf * vf, 1)));
+      let yaw = clamp((vf / this.base) * Math.tan(this.volante * this.batente), -maxYaw, maxYaw);
+      vf -= Math.sign(vf) * Math.min(Math.abs(vf), Math.abs(yaw * vf) * 0.07 * dt); // curva come velocidade
       if (ctl.hand && abs > 6) yaw *= 1.55;
       yaw = this.yawRate = damp(this.yawRate || 0, yaw, this.reage, dt); // massa: o carro não muda de rumo num estalo
       this.heading = wrapAngle(this.heading + yaw * dt);
@@ -118,9 +134,9 @@ export class CarBody {
       const vx = sin * vf + cos * vl, vz = cos * vf - sin * vl;
       vf = vx * s2 + vz * c2;
       vl = vx * c2 - vz * s2;
-      const hold = (ctl.hand ? 1.5 : 7.5 * stats.grip * (1 - 0.35 * stats.drift)) * grip * (Math.abs(vl) > 6 ? 0.55 : 1);
+      const hold = (ctl.hand ? 1.5 : 6.5 * stats.grip * (1 - 0.35 * stats.drift)) * grip * (Math.abs(vl) > 6 ? 0.55 : 1);
       const kept = vl * Math.exp(-hold * dt);
-      vf += Math.sign(vf) * Math.abs(vl - kept) * 0.22; // sair do drift devolve velocidade
+      vf += Math.sign(vf) * Math.abs(vl - kept) * 0.16; // sair do drift devolve velocidade
       vl = kept;
       v.x = s2 * vf + c2 * vl;
       v.z = c2 * vf - s2 * vl;
@@ -220,8 +236,8 @@ export class CarBody {
     g.position.y += 0.075 - gu + this.guia;
     this.model.blob.visible = this.onGround;
     // Inclinação da carroceria: visual, dá sensação de peso
-    this.roll = damp(this.roll, clamp((this.yawRate || 0) * this.speed * 0.0042, -0.09, 0.09), 7, dt);
-    this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0022, -0.05, 0.06), 6, dt);
+    this.roll = damp(this.roll, clamp((this.yawRate || 0) * this.speed * 0.006, -0.09, 0.09), 7, dt);
+    this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0038, -0.05, 0.06), 6, dt);
     // Mola: afunda ao cair e treme um pouco no terreno solto
     const bump = this.onGround && this.surface !== 'road' ? Math.sin(p.x * 1.7 + p.z * 1.3) * Math.min(1, Math.abs(this.speed) / 20) * 0.6 : 0, h = Math.min(dt, 0.033);
     this.heaveV += (-190 * this.heave - 13 * this.heaveV + bump * 8) * h;
@@ -248,8 +264,8 @@ export class MotoBody extends CarBody {
   step(dt, ctl) {
     super.step(dt, ctl); this.acel = ctl.throttle || 0; const v = this.speed, b = this.base;
     // Empinar: Shift segura a roda no ar; arrancada forte só alivia a frente
-    const quer = ctl.empina && ctl.throttle > 0 && v > 3 && this.onGround ? 0.62 : clamp((this.accel || 0) * 0.0042 * (v < 26 ? 1 : 0), 0, 0.075); this.empina = damp(this.empina, quer, quer > this.empina ? 3.6 : 5.5, dt); void b;
-    this.mergulho = damp(this.mergulho, this.braking && v > 9 ? clamp(-(this.accel || 0) * 0.0016, 0, 0.05) : 0, 7, dt);
+    const quer = ctl.empina && ctl.throttle > 0 && v > 3 && this.onGround ? 0.62 : clamp((this.accel || 0) * 0.007 * (v < 26 ? 1 : 0), 0, 0.075); this.empina = damp(this.empina, quer, quer > this.empina ? 3.6 : 5.5, dt); void b;
+    this.mergulho = damp(this.mergulho, this.braking && v > 9 ? clamp(-(this.accel || 0) * 0.0028, 0, 0.05) : 0, 7, dt);
   }
   updateModel(dt) {
     const w = this.world, p = this.pos, sin = Math.sin(this.heading), cos = Math.cos(this.heading), m = this.model, b = this.base / 2, D = m.medidas, tem = !!m.piloto?.b.root.visible;
@@ -260,15 +276,15 @@ export class MotoBody extends CarBody {
     const g = m.group; g.quaternion.copy(quat.setFromRotationMatrix(mat)); g.position.copy(p);
     const gu = this.onGround ? w.guia(p.x, p.z) : 0; this.guia = damp(this.guia || 0, gu, 12, dt); g.position.y += 0.075 - gu + this.guia; m.blob.visible = this.onGround;
     // Inclinação: a força da curva deita a moto; parada, ela descansa no pé ou no cavalete
-    const v = Math.abs(this.speed), a = (this.yawRate || 0) * this.speed, para = clamp(1 - v / 1.6, 0, 1), alvo = 1.04 * Math.tanh(a / 19) + para * (tem ? 0.055 : 0.13);
+    const v = Math.abs(this.speed), a = (this.yawRate || 0) * this.speed, para = clamp(1 - v / 1.6, 0, 1), alvo = 1.04 * Math.tanh(a / 12.5) + para * (tem ? 0.055 : 0.13);
     this.deita = damp(this.deita, alvo, 9, dt); const c = D.twt / 2, q = this.deita, I = m.inclina, e = this.empina - this.mergulho;
     I.rotation.set(-e, 0, -q); I.position.set(-Math.sin(q) * c, c * (1 - Math.cos(q)) * 0.9 + b * Math.abs(Math.sin(e)) * (e ? 1 : 0), (e > 0 ? -1 : 1) * b * (1 - Math.cos(e)));
     // Suspensão
     const bump = this.onGround && this.surface !== 'road' ? Math.sin(p.x * 1.7 + p.z * 1.3) * Math.min(1, v / 20) * 0.7 : 0, h = Math.min(dt, 0.033); this.heaveV += (-170 * this.heave - 12 * this.heaveV + bump * 9) * h; this.heave = clamp(this.heave + this.heaveV * h, -0.075, 0.05);
-    this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0016, -0.03, 0.045), 7, dt); m.shell.position.y = this.heave; m.shell.rotation.x = this.pitch;
+    this.pitch = damp(this.pitch, clamp(-(this.accel || 0) * 0.0028, -0.03, 0.045), 7, dt); m.shell.position.y = this.heave; m.shell.rotation.x = this.pitch;
     m.direcao.rotation.y = this.steer * (1.05 - 0.5 * clamp(v / 14, 0, 1)); m.brake(this.braking ? 1 : 0); m.blurWheels(this.speed); this.spin += (this.speed / D.Rt) * dt;
     for (const wh of m.wheels) { wh.spin.rotation.x = this.spin; if (this.detalhe === false) continue; const z = wh.front ? b : -b, k = this.onGround ? clamp(w.guia(p.x + z * sin, p.z + z * cos) - this.guia, -0.1, 0.1) : -0.05; wh.pivot.position.y = damp(wh.pivot.position.y, wh.y0 + k - (wh.front ? this.heave : 0), 26, dt); }
-    this.tuck = damp(this.tuck, clamp((v - 28) / 30, 0, 1) * (this.acel ?? 0.6), 2.5, dt);
+    this.tuck = damp(this.tuck, clamp((v - 22) / 24, 0, 1) * (this.acel ?? 0.6), 2.5, dt);
     if (tem && this.detalhe !== false) m.piloto.update(dt, { moto: D, pende: clamp(q, -1, 1), dir: this.steer, parado: v < 1.4, chao: 0, abaixa: this.tuck * 0.2 * (D.inc > 0.3 ? 1 : 0.4) + this.mergulho * 2 - Math.max(0, this.empina) * 0.4, olhar: this.olhar || 0 });
   }
 }
