@@ -43,3 +43,5 @@ C.fog_fragment = /* glsl */ `
 export const RELEVO = /* glsl */ `
 vec3 relevo( vec3 n, vec3 g ) { vec3 q = ( viewMatrix * vec4( g, 0. ) ).xyz; return normalize( n - ( q - dot( q, n ) * n ) ); }
 `;
+// Ponto cuja conta deu inválida sai escuro. Solto, um só deles se espalha pelo reflexo e pelo clarão e estoura a lataria inteira de branco
+THREE.ShaderChunk.opaque_fragment += '\nif(any(isnan(gl_FragColor.rgb))||any(isinf(gl_FragColor.rgb)))gl_FragColor.rgb=vec3(0.);\n';
