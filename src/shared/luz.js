@@ -3,9 +3,9 @@ import * as THREE from 'three';
 // Luz que o motor não faz sozinho, calculada sobre a imagem pronta: oclusão nos cantos, sombra de contato,
 // raios de sol no ar e fundo desfocado. Tudo em meia resolução, e a composição respeita a borda dos objetos.
 const FULL = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const passe = (uniforms, fs) => new THREE.ShaderMaterial({ uniforms, vertexShader: FULL, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false });
+export const passe = (uniforms, fs) => new THREE.ShaderMaterial({ uniforms, vertexShader: FULL, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false });
 const NADA = 0.0201; // a arma em primeira pessoa usa os primeiros 2% da profundidade
-const LINEAR = `
+export const LINEAR = `
 uniform sampler2D d;uniform vec4 lente,lenteA;uniform vec2 px;
 // lente: tangente x e y, near, far. lenteA é a da arma
 float bruto(vec2 p){return texture2D(d,p).r;}
@@ -90,10 +90,15 @@ export class Luz {
   }
   livra() { for (const k of ['a', 'b', 'f', 'g', 'comp']) this[k]?.dispose(); }
   get liga() { return this.amostras > 0; }
+  /** Diz às contas de tela onde está a profundidade e qual lente fez a imagem */
+  le(cam, main) {
+    const B = this.base, L4 = (v, c) => v.set(c.projectionMatrixInverse.elements[0], c.projectionMatrixInverse.elements[5], c.near, c.far);
+    B.d.value = main.depthTexture; L4(B.lente.value, cam); this.arma ? L4(B.lenteA.value, this.arma) : B.lenteA.value.set(0, 0, 0, 0);
+  }
+  get passes() { return [this.oclui, this.borra, this.junta, this.lenteDesce, this.lenteAbre]; }
   /** Recebe a imagem pronta e devolve o alvo com a luz somada */
   aplica(cam, main) {
-    const P = this.p, B = this.base, o = this.oclui.uniforms, j = this.junta.uniforms, L4 = (v, c) => v.set(c.projectionMatrixInverse.elements[0], c.projectionMatrixInverse.elements[5], c.near, c.far);
-    B.d.value = main.depthTexture; L4(B.lente.value, cam); this.arma ? L4(B.lenteA.value, this.arma) : B.lenteA.value.set(0, 0, 0, 0);
+    const P = this.p, o = this.oclui.uniforms, j = this.junta.uniforms; this.le(cam, main);
     const mapa = this.sol?.isSunLight && this.sol.shadow.map?.depthTexture, S = this.som, n = this.amostras > 0;
     o.temSol.value = mapa ? 1 : 0; o.sombra.value = mapa || null; o.na.value = this.amostras; o.np.value = this.passos; o.raio.value = S.raio; o.quer.value.set(n ? S.ao : 0, S.contato, n && mapa ? S.ar : 0); j.quer.value.copy(o.quer.value); if (!mapa) j.quer.value.y = 0;
     if (mapa) {

@@ -2,9 +2,7 @@ import * as THREE from 'three';
 import '../../shared/inter.css';
 import './style.css';
 import { Shell } from '../../shared/shell.js';
-import { tapaSombra } from '../../shared/post.js';
 import { store } from '../../shared/store.js';
-import { canvasTexture } from '../../shared/textures.js';
 import { clamp, damp, lerp } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
 import { TEAM_COLOR } from './fighter.js';
@@ -28,6 +26,8 @@ import { displaySettings, bindDisplay, opt } from '../../shared/opcoes.js';
 import { GEAR, WEAPONS } from './weapons.js';
 import { MAO } from './models.js';
 import { Sonda } from '../../shared/reflexo.js';
+import { Efeitos } from './efeitos.js';
+import { Fumaca } from './fumaca.js';
 
 const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
@@ -57,7 +57,7 @@ export async function start(root, exit) {
     if (map?.id === id) return;
     if (map) { map.dispose(); clearFx(); }
     map = new GameMap(id, renderer, shell.level < 2 || input.toque ? 512 : 1024);
-    scene = map.scene;
+    scene = map.scene; ef.usa(map);
     scene.add(muzzle);
     vm.use(map);
     radarImg = map.radar(8);
@@ -70,44 +70,18 @@ export async function start(root, exit) {
   function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); luz.som.raio = sol.isSunLight ? 0.7 : 0.16; shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
 
   // ── Efeitos ──
-  const fx = [];
-  function clearFx() { for (const f of fx) f.obj.removeFromParent(); fx.length = 0; for (const h of holes) h.removeFromParent(); holes.length = 0; for (const m of nadeMeshes.values()) m.removeFromParent(); nadeMeshes.clear(); }
+  const fx = [], ef = new Efeitos(vm.flashMat, brass()), fumo = (shell.post.volume = new Fumaca(luz)), eixoN = new THREE.Vector3(), CHAO = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' };
+  function clearFx() { for (const f of fx) f.obj.removeFromParent(); fx.length = 0; ef.limpa(); fumo.limpa(); for (const m of nadeMeshes.values()) m.removeFromParent(); nadeMeshes.clear(); }
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
-  const puffTex = canvasTexture(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, false);
-  function puff(p, color, size, life, rise = 0.6, op = 0.7) {
-    const s = new THREE.Sprite(tapaSombra(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: op })));
-    s.position.copy(p);
-    const vx = (Math.random() - 0.5) * rise, vz = (Math.random() - 0.5) * rise;
-    addFx(s, life, (k, dt) => { s.scale.setScalar(size * (0.35 + (1 - k) * 1.1)); s.material.opacity = k * op; s.position.x += vx * dt; s.position.y += rise * dt; s.position.z += vz * dt; });
-  }
-  const tracerGeo = new THREE.CylinderGeometry(0.008, 0.008, 1, 5).rotateX(Math.PI / 2);
-  function tracer(a, b) {
-    const l = a.distanceTo(b);
-    if (l < 3) return;
-    const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.6, 1.8), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const len = Math.min(5, l * 0.5), dir = b.clone().sub(a).normalize();
-    m.scale.z = len; m.lookAt(dir);
-    addFx(m, 0.09, (k) => m.position.copy(a).addScaledVector(dir, len / 2 + (l - len) * (1 - k)));
-  }
-  const holes = [], holeGeo = new THREE.CircleGeometry(0.035, 10), holeMat = new THREE.MeshBasicMaterial({ color: 0x1c1815, polygonOffset: true, polygonOffsetFactor: -4, transparent: true, opacity: 0.8 });
-  function hole(p, n) {
-    const m = holes.length < 120 ? new THREE.Mesh(holeGeo, holeMat) : holes.shift(), v = new THREE.Vector3().setComponent(n[0], n[1]);
-    holes.push(m); scene.add(m);
-    m.position.copy(p).addScaledVector(v, 0.006);
-    m.lookAt(p.clone().add(v));
-  }
+  const puff = (...a) => ef.puff(...a), feitoDe = (f) => (f === 'chao' ? CHAO[map.id] : f);
+  const bate = (p, n, feito, forte) => ef.impacto(p, eixoN.set(0, 0, 0).setComponent(n[0], n[1]), feitoDe(feito), forte);
   const nadeMeshes = new Map(), nadeGeo = new THREE.SphereGeometry(0.06, 12, 8), nadeMat = { granada: new THREE.MeshStandardMaterial({ color: 0x55663c }), fumaca: new THREE.MeshStandardMaterial({ color: 0x9aa7ad }) };
 
-  // Cápsula ejetada: gira, cai e quica
-  const caseGeo = new THREE.CylinderGeometry(0.0045, 0.005, 0.026, 8), caseMat = brass();
+  // Cápsula ejetada: gira, cai, quica e fica um tempo no chão
+  const tine = () => audio.tone({ freq: 4200 + Math.random() * 900, to: 3600, dur: 0.05, gain: 0.03, type: 'triangle' });
   function shell1(id) {
-    const e = GUN_INFO[id].eject, m = new THREE.Mesh(caseGeo, caseMat), v = new THREE.Vector3(1.5 + Math.random() * 0.7, 1.4 + Math.random() * 0.6, 0.25 + Math.random() * 0.3).applyQuaternion(camera.quaternion).add(viewed().vel);
-    m.position.set(0.12, -0.09, -0.36 + e[2]).applyQuaternion(camera.quaternion).add(camera.position);
-    let hits = 0;
-    addFx(m, 1.4, (k, dt) => {
-      v.y -= 9.8 * dt; m.position.addScaledVector(v, dt); m.rotation.x += 21 * dt * (hits ? 0.3 : 1); m.rotation.z += 13 * dt * (hits ? 0.3 : 1);
-      if (m.position.y < 0.006 && v.y < 0) { m.position.y = 0.006; v.y *= -0.35; v.x *= 0.5; v.z *= 0.5; if (!hits++) audio.tone({ freq: 4200 + Math.random() * 900, to: 3600, dur: 0.05, gain: 0.03, type: 'triangle' }); }
-    });
+    const e = GUN_INFO[id].eject, v = new THREE.Vector3(1.5 + Math.random() * 0.7, 1.4 + Math.random() * 0.6, 0.25 + Math.random() * 0.3).applyQuaternion(camera.quaternion).add(viewed().vel);
+    ef.capsula(new THREE.Vector3(0.12, -0.09, -0.36 + e[2]).applyQuaternion(camera.quaternion).add(camera.position), v, tine);
   }
 
   // ── Som no espaço ──
@@ -163,7 +137,7 @@ export async function start(root, exit) {
   function emit(type, ...a) {
     const p = game?.player;
     if (type === 'shot') {
-      const [f, end, normal] = a, w = f.weapon, own = f === viewed();
+      const [f, end, normal, feito] = a, w = f.weapon, own = f === viewed();
       gunSound(f);
       if (own) { vm.fire(w, f.heavy); if (!w.melee && !w.orbe) shell1(f.gun.id); }
       if (!w.melee) {
@@ -171,9 +145,9 @@ export async function start(root, exit) {
         tmp.set(Math.cos(f.yaw) * 0.12 - Math.sin(f.yaw) * 0.7, -0.14, -Math.sin(f.yaw) * 0.12 - Math.cos(f.yaw) * 0.7);
         from.add(tmp);
         if (own || camera.position.distanceTo(from) < 25) { muzzle.position.copy(from); muzzle.intensity = 26; }
-        if (!w.orbe) tracer(from, end);
-        if (!own) { const s = new THREE.Sprite(vm.flashMat); s.position.copy(from); s.scale.setScalar(0.5); addFx(s, 0.05, () => {}); }
-        if (normal && w.chumbos) { hole(end, normal); puff(end, 0xb8a88c, 0.5, 0.5, 0.3, 0.4); } else if (normal) { hole(end, normal); puff(end, 0xd9c7a8, 0.35, 0.4); puff(end, 0xb8a88c, 0.7, 0.9, 0.25, 0.3); if (Math.random() < 0.3) audio.burst({ freq: 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
+        if (!w.orbe) { ef.risco(from, end); fumo.tiro(from, end); }
+        if (!own) ef.clarao(from);
+        if (normal) { bate(end, normal, feito, w.chumbos ? 0.6 : clamp(w.dmg / 40, 0.7, 1.6)); if (Math.random() < 0.3) audio.burst({ freq: feito === 'metal' ? 5200 : 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
       }
     }
     if (type === 'hurt') {
@@ -208,20 +182,20 @@ export async function start(root, exit) {
     if (type === 'boom') {
       const s = at(a[0], 110);
       audio.burst({ freq: 900, gain: 1.2 * s.gain, dur: 0.8, pan: s.pan }); audio.tone({ freq: 110, to: 26, dur: 0.6, gain: 1.1 * s.gain });
-      for (let i = 0; i < 16; i++) puff(tmp.copy(a[0]).add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.6, (Math.random() - 0.5) * 2)), i < 5 ? 0xffb057 : 0x6f675e, 2.4, 0.5 + Math.random() * 0.9, 1.6);
+      for (let i = 0; i < 22; i++) puff(tmp.copy(a[0]).add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.6, (Math.random() - 0.5) * 2)), i < 6 ? 0xffb057 : i < 14 ? 0x6f675e : 0x9a9184, i < 6 ? 1.8 : 2.6, i < 6 ? 0.22 + Math.random() * 0.2 : 0.9 + Math.random() * 1.4, 1.6);
+      const baixo = map.ray(tmp.copy(a[0]), new THREE.Vector3(0, -1, 0), 3); if (baixo.normal) ef.marca(tmp.setY(a[0].y - baixo.dist), eixoN.set(0, 1, 0), feitoDe(baixo.feito), 3.4, 4);
+      ef.lasca(tmp.copy(a[0]), eixoN.set(0, 1, 0), 'concreto', 5, 2.2); for (let i = 0; i < 26; i++) ef.faisca(tmp, eixoN, 1.5);
+      ef.clarao(a[0], 3.2); if (camera.position.distanceTo(a[0]) < 30) { muzzle.position.copy(a[0]).setY(a[0].y + 0.6); muzzle.intensity = 90; }
     }
     if (type === 'smoke') {
       const sm = a[0], s = at(sm.pos, 45);
       audio.burst({ freq: 2400, gain: 0.5 * s.gain, dur: 1.8, pan: s.pan });
-      for (let i = 0; i < 34; i++) {
-        const sp = new THREE.Sprite(tapaSombra(new THREE.SpriteMaterial({ map: puffTex, color: i % 2 ? 0xd9dcdb : 0xc4c9c9, transparent: true, depthWrite: false })));
-        const A = Math.random() * 6.283, R = Math.sqrt(Math.random()) * 2.5, y = Math.random() * 2.6 - 1, r0 = Math.random() * 6;
-        addFx(sp, 16, (k, dt, age) => { const g = 1 - Math.exp(-age * 2.2); sp.position.set(sm.pos.x + Math.cos(A + age * 0.03) * R * g, sm.pos.y + y * g, sm.pos.z + Math.sin(A + age * 0.03) * R * g); sp.scale.setScalar(0.6 + 3.4 * g); sp.material.rotation = r0 + age * 0.05; sp.material.opacity = 0.96 * clamp((16 - age) / 2.5, 0, 1); });
-      }
+      const m = (y, k) => { const l = new THREE.Vector3(...map.rebate.media(tmp.copy(sm.pos).setY(sm.pos.y + y), [0, 0, 0])), g = l.x * 0.3 + l.y * 0.6 + l.z * 0.1; return l.lerp(new THREE.Vector3(g, g, g), 0.65).multiplyScalar(k / Math.PI); };
+      let ao = 0; for (const [x, z] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (map.ray(tmp.set(sm.pos.x + x, sm.pos.y + 1.4, sm.pos.z + z), ef.solDir, 60).dist >= 60) ao += 0.2; // quanto da nuvem está no sol
+      fumo.nova(sm.pos, { de: sm, amb: m(1.6, 1.25), chao: m(-0.6, 0.8), sol: new THREE.Vector3(ef.solCor.r, ef.solCor.g, ef.solCor.b).multiplyScalar(ao) }); fumo.U.sol.value.copy(ef.solDir);
     }
     if (type === 'round') {
-      for (const h of holes) scene.remove(h);
-      holes.length = 0; spect = 0; vm.equip();
+      ef.limpaFuros(); spect = 0; vm.equip();
       for (const f of [...fx]) if (f.max > 10) f.life = 0;
       if (game.horda) { say(map.def.name, 'Eles chegam pelas janelas'); return; }
       if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. ${input.toque ? 'Toque em Armas para trocar' : 'B troca de arma'}`); return; }
@@ -244,7 +218,7 @@ export async function start(root, exit) {
     if (type === 'z-golpe') { const s = at(a[0].pos, 26); audio.gemido({ gain: 0.42 * s.gain, pan: s.pan, freq: a[0].voz * 1.25, dur: 0.55, raiva: 1 }); audio.burst({ freq: 700, type: 'bandpass', gain: 0.25 * s.gain, dur: 0.14, pan: s.pan, delay: 0.3 }); }
     if (type === 'z-pontos') painel.pontos(a[0]);
     if (type === 'z-pega') painel.pegou(a[0]);
-    if (type === 'z-chumbo') { const [f, end, normal] = a, de = f.eye(new THREE.Vector3()); de.y -= 0.14; if (Math.random() < 0.5) tracer(de, end); if (normal) hole(end, normal); }
+    if (type === 'z-chumbo') { const [f, end, normal, feito] = a, de = f.eye(new THREE.Vector3()); de.y -= 0.14; if (Math.random() < 0.5) ef.risco(de, end); if (normal) bate(end, normal, feito, 0.4); }
     if (type === 'z-facada') { vm.set('faca', vm.faca); vm.draw = 0.12; vm.since = 1; }
     if (type === 'z-guarda') vm.equip();
     if (type === 'z-porta') radarImg = map.radar(8);
@@ -312,8 +286,8 @@ export async function start(root, exit) {
   function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
   // Uma peça de cada efeito: vai para a placa de vídeo ao abrir a partida, não no primeiro tiro
   function efeitos() {
-    const g = new THREE.Group(), traco = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })), new THREE.Sprite(vm.flashMat), new THREE.Mesh(tracerGeo, traco), new THREE.Mesh(holeGeo, holeMat), new THREE.Mesh(caseGeo, caseMat), ...Object.values(nadeMat).map((m) => new THREE.Mesh(nadeGeo, m)));
+    const g = new THREE.Group(); ef.amostra(map.def.horda ? map.janelas[0].dentro : new THREE.Vector3(map.sites.A.x, 1, map.sites.A.z)); ef.passo(0.001, camera); shell.post.aquece();
+    g.add(...Object.values(nadeMat).map((m) => new THREE.Mesh(nadeGeo, m)));
     return g;
   }
   function newGame() {
@@ -330,7 +304,7 @@ export async function start(root, exit) {
     game.begin();
     const tudo = efeitos(); // e as armas de todo mundo
     for (const f of game.fighters) if (!f.isPlayer) for (const id of Object.keys(GUN_INFO)) tudo.add(buildGun(id, true, { ...f.skins(id), longe: true }));
-    scene.add(tudo); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); tudo.removeFromParent();
+    scene.add(tudo); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); tudo.removeFromParent(); ef.limpa();
     resume();
   }
   function novaHorda() {
@@ -341,7 +315,7 @@ export async function start(root, exit) {
     game.begin(); palco.update(0.016, game);
     // Um de cada visual entra só para a placa de vídeo receber tudo agora, e não no meio da horda
     const amostra = visuais().map(([t, i]) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene, i)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
-    const fx0 = efeitos(); scene.add(fx0); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); fx0.removeFromParent();
+    const fx0 = efeitos(); scene.add(fx0); shell.enviar(scene, camera, [(r) => vm.aquece(r)]); fx0.removeFromParent(); ef.limpa();
     for (const c of amostra) c.dispose(); for (const i of itens) i.fim = true;
     resume();
   }
@@ -554,15 +528,16 @@ export async function start(root, exit) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= fdt;
-      if (f.life <= 0) { scene.remove(f.obj); if (f.obj.material !== vm.flashMat && f.obj.material !== caseMat) f.obj.material.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
+      if (f.life <= 0) { scene.remove(f.obj); f.obj.material.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
     }
+    if (game && mode !== 'menu') { ef.passo(fdt, camera); fumo.passo(fdt, game.smokes, shell.level); }
     if (game) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
-    if (mode === 'menu') { luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
+    if (mode === 'menu') { fumo.U.n.value = 0; luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     religa();
-    const arms = game && mode !== 'menu' && vm.root.visible;
+    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(shell.level < 1);
     capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
@@ -570,7 +545,7 @@ export async function start(root, exit) {
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
-  const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
+  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
+  const fim = () => { drop(); map.dispose(); lobby.dispose(); sonda.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

@@ -63,7 +63,7 @@ export class GameMap {
     return out;
   }
   // `vaza`: barra gente, mas tiro e visão passam (janela)
-  solid(x0, y0, z0, x1, y1, z1, vaza = false) { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza }; this.solids.push(s); return s; }
+  solid(x0, y0, z0, x1, y1, z1, vaza = false, feito = 'metal') { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza, feito }; this.solids.push(s); return s; }
 
   // ── Zumbis: acha janelas, portas e máquinas na planta ──
   leHorda() {
@@ -88,7 +88,7 @@ export class GameMap {
   }
   montaHorda() { // só colisão; o que se vê sai de cenario.js e palco.js
     for (const { c, n } of this.janelas) {
-      const S = (y0, y1, p0, p1, vaza) => { const a = c.x + n.x * p0 - Math.abs(n.z), b = c.x + n.x * p1 + Math.abs(n.z), e = c.z + n.z * p0 - Math.abs(n.x), f = c.z + n.z * p1 + Math.abs(n.x); return this.solid(Math.min(a, b), y0, Math.min(e, f), Math.max(a, b), y1, Math.max(e, f), vaza); };
+      const S = (y0, y1, p0, p1, vaza) => { const a = c.x + n.x * p0 - Math.abs(n.z), b = c.x + n.x * p1 + Math.abs(n.z), e = c.z + n.z * p0 - Math.abs(n.x), f = c.z + n.z * p1 + Math.abs(n.x); return this.solid(Math.min(a, b), y0, Math.min(e, f), Math.max(a, b), y1, Math.max(e, f), vaza, 'tijolo'); };
       S(0, 0.95, 0.55, 1); S(2.5, 14, -1, 1); S(0.95, 2.5, 0.6, 1, true);
     }
     for (const P of Object.values(this.portas)) { const b = P.caixa; P.solidos.push(this.solid(b.min.x, 0, b.min.z, b.max.x, 14, b.max.z)); }
@@ -112,11 +112,12 @@ export class GameMap {
   // ── Colisão: só caixas simples. O que se vê sai de cenario.js ──
   build(renderer, lado) {
     const sc = this.scene, T = this.theme, { w2, d2 } = this, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
-    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1);
-    for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1);
-    for (const r of this.rects('c')) for (let x = r.x0 + 1; x < r.x1; x += CELL) for (let z = r.z0 + 1; z < r.z1; z += CELL) this.solid(x - 0.72, 0, z - 0.72, x + 0.72, HEIGHT.c, z + 0.72);
-    for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1);
-    if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32); }
+    const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', ALTO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
+    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE);
+    for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1, false, ALTO);
+    for (const r of this.rects('c')) for (let x = r.x0 + 1; x < r.x1; x += CELL) for (let z = r.z0 + 1; z < r.z1; z += CELL) this.solid(x - 0.72, 0, z - 0.72, x + 0.72, HEIGHT.c, z + 0.72, false, BAIXO);
+    for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
+    if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65, false, 'concreto'); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45, false, 'concreto'); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32, false, T.wall === 'tijolo' ? 'metal' : 'concreto'); }
     abreSuperficies(renderer, lado);
     const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
     sc.add(...c.malhas, ...c.longe); this.miudos = c.malhas.filter((m) => m.userData.perto);
@@ -209,16 +210,16 @@ export class GameMap {
   // Devolve a distância até a primeira parede (ou `max`), com a normal da face.
   ray(o, d, max = 200) {
     // Conta tudo com números soltos: isto roda centenas de vezes por quadro e não pode deixar lixo na memória
-    const ox = o.x, oy = o.y, oz = o.z, ix = Math.abs(d.x) < 1e-9 ? 0 : 1 / d.x, iy = Math.abs(d.y) < 1e-9 ? 0 : 1 / d.y, iz = Math.abs(d.z) < 1e-9 ? 0 : 1 / d.z, S = this.solids; let best = max, eixo = -1;
+    const ox = o.x, oy = o.y, oz = o.z, ix = Math.abs(d.x) < 1e-9 ? 0 : 1 / d.x, iy = Math.abs(d.y) < 1e-9 ? 0 : 1 / d.y, iz = Math.abs(d.z) < 1e-9 ? 0 : 1 / d.z, S = this.solids; let best = max, eixo = -1, qual = null;
     for (let n = 0; n < S.length; n++) {
       const s = S[n], A = s.min, B = s.max; if (s.vaza) continue; let t0 = 0, t1 = best, ax = -1, a, b;
       if (ix) { a = (A.x - ox) * ix; b = (B.x - ox) * ix; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 0; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (ox < A.x || ox > B.x) continue;
       if (iy) { a = (A.y - oy) * iy; b = (B.y - oy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 1; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oy < A.y || oy > B.y) continue;
       if (iz) { a = (A.z - oz) * iz; b = (B.z - oz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 2; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oz < A.z || oz > B.z) continue;
-      if (ax >= 0 && t0 < best) { best = t0; eixo = ax; }
+      if (ax >= 0 && t0 < best) { best = t0; eixo = ax; qual = s; }
     }
-    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1] };
-    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))] };
+    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1], feito: 'chao' };
+    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual?.feito };
   }
   clear(a, b) {
     const d = new THREE.Vector3().subVectors(b, a), l = d.length();

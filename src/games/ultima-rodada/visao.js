@@ -199,6 +199,8 @@ export class Visao {
     if (turn) { g.rotation.x = turn; g.position.set(0, py, pz).sub(TMP.set(0, py, pz).applyAxisAngle(AX, turn)); }
     const giro = turn + phi + psi, vel = Math.abs(giro - (this.giro ?? giro)) / Math.max(dt, 1e-3); this.giro = giro; this.abre = damp(this.abre, clamp(vel / 9, 0, 1), 14, dt);
   }
+  /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
+  leve(sim) { const s = this.sun.shadow; if (s.autoUpdate !== sim) return; s.autoUpdate = !sim; s.intensity = sim ? 0 : 1; }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
     r.render(this.scene, this.cam);

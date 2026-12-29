@@ -114,7 +114,7 @@ export class Shell {
   }
   /** Compila os materiais e manda tudo para a placa de vídeo antes de começar. Sem isso, cada peça nova que aparece dá um engasgo */
   async aquecer(cena, cam, passes) {
-    this.renderer.setRenderTarget(this.post.main);
+    this.renderer.setRenderTarget(this.post.main); this.post.aquece();
     try { await Promise.race([this.renderer.compileAsync(cena, cam), new Promise((ok) => setTimeout(ok, 12000))]); } catch { /* sem compilação paralela: compila no primeiro quadro */ }
     if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
   }
