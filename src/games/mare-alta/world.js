@@ -5,7 +5,7 @@ import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
 import { RELEVO } from '../../shared/atmosfera.js';
 import { matagal, plantar } from './natureza.js';
-import { GRAMADO, PISO, inclinacao, materialObra, ruido } from './obra.js';
+import { GRAMADO, MACICOS, PISO, inclinacao, materialObra, ruido } from './obra.js';
 import { Relva } from './relva.js';
 import { AGORA, CEU, CORES_CEU, SUN, assarPostes } from './hora.js';
 import { construir } from './cidade.js';
@@ -82,7 +82,7 @@ export class World extends Mapa {
       if (ma < -9) continue;
       const x = (ci + 0.5) * Q * STEP - HALF, z = (cj + 0.5) * Q * STEP - HALF, at3 = [['position', new THREE.BufferAttribute(pos, 3)], ['normal', new THREE.BufferAttribute(nn, 4, true)], ['solo', new THREE.BufferAttribute(so, 4, true)], ['mata', new THREE.BufferAttribute(mm, 4, true)]];
       const gs = idx.map((ix) => { const g = new THREE.BufferGeometry(); for (const [k, a] of at3) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (mi + ma) / 2, z), Math.hypot(Q * STEP * 0.71, (ma - mi) / 2 + 5)); return g; }), m = new THREE.Mesh(gs[2], mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 5; this.fixo.add(m);
-      this.chunks.push({ x, z, m, gs, bloco: (ci >> 2) * 99 + (cj >> 2) });
+      this.chunks.push({ x, z, m, gs, meio: (Q * STEP) / 2, topo: ma, bloco: (ci >> 2) * 99 + (cj >> 2) });
     }
     // Longe, cada 16 pedaços viram uma malha só: bem menos ordens para a placa de vídeo
     this.blocos = [...new Set(this.chunks.map((c) => c.bloco))].map((b) => {
@@ -186,6 +186,21 @@ export class World extends Mapa {
     for (const pass of [0, 1]) for (const r of this.ruas) { x.beginPath(); r.pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p.x, p.z)); x.lineWidth = r.half * 2 + (pass ? 0 : 5); x.strokeStyle = pass ? (r.tipo === 15 ? '#f2b63c' : '#ffffff') : '#6f675a'; x.stroke(); }
     return c;
   }
+
+  // Quem tapa a vista (prédios, casas, muros) e o que some atrás deles
+  tapa(T) {
+    const feitos = [];
+    for (const o of MACICOS) {
+      let chao = -1e9; for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const u = a * o.hw, v = b * o.hd; chao = Math.max(chao, this.height(o.x + u * o.c + v * o.s, o.z - u * o.s + v * o.c)); }
+      let { hw, hd } = o; if (o.y0 > chao + 0.4) { const p = feitos.findLast((q) => Math.abs(q.x - o.x) < 0.6 && Math.abs(q.z - o.z) < 0.6 && Math.abs(q.c - o.c) < 1e-3 && Math.abs(q.s - o.s) < 1e-3 && q.y1 > o.y0 - 0.2); if (!p) continue; hw = Math.min(hw, p.hw) - 0.6; hd = Math.min(hd, p.hd) - 0.6; if (hw < 1 || hd < 1) continue; } // andar de cima só vale se houver parede até o chão
+      feitos.push({ ...o, hw, hd }); T.muro(o.x, o.z, hw, hd, o.s, o.c, o.y1);
+    }
+    MACICOS.length = 0; const cx = new THREE.Box3(), soltas = new Set(this.bosque.matas.flatMap((m) => m.fatias.flat())), terra = new Set([...this.chunks.map((c) => c.m), ...this.blocos.map((b) => b.m)]);
+    for (const m of this.fixo.children) { if (!m.isMesh || !m.frustumCulled || soltas.has(m) || terra.has(m)) continue; if (m.isInstancedMesh) this.justa(m, cx); else { m.geometry.boundingBox || m.geometry.computeBoundingBox(); cx.copy(m.geometry.boundingBox); } T.peca(m, cx); }
+    for (const c of this.chunks) { cx.min.set(c.x - c.meio, 0, c.z - c.meio); cx.max.set(c.x + c.meio, c.topo, c.z + c.meio); T.peca(c.m, cx); }
+  }
+  // Caixa das cópias: a esfera de um pedaço de mata seria alta demais
+  justa(m, cx) { const A = m.instanceMatrix.array, s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere), v = new THREE.Vector3(), M = new THREE.Matrix4(); cx.makeEmpty(); for (let i = 0; i < m.count; i++) { M.fromArray(A, i * 16); v.copy(s.center).applyMatrix4(M); const r = s.radius * M.getMaxScaleOnAxis(); cx.min.min(v.clone().subScalar(r)); cx.max.max(v.clone().addScalar(r)); } }
 
   update(t, focus, dt = 0) {
     this.seaTime.value = t; this.vento.value = t;

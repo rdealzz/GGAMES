@@ -5,7 +5,9 @@ import { LUZ_FOLHA, ruido } from './obra.js';
 
 // Capim em volta da câmera. É um canteiro só, que se repete e anda junto com quem joga: cada moita
 // lê do mapa a altura do chão e se ali nasce capim. Longe, encolhe até sumir no gramado pintado.
-const Q = 8, TOTAL = 34000, LAMINAS = 7, M = N + 1;
+const TOTAL = 34000, LAMINAS = 7, M = N + 1;
+// Três anéis (até que fração do raio cada um vai). Cada anel é cortado em K x K pedaços, e só vai para a placa o pedaço que a câmera vê
+const ANEIS = [0.3, 0.58, 1], K = 9, Q = 2, L = N / Q, vista = new THREE.Frustum(), mvp = new THREE.Matrix4(), bola = new THREE.Sphere();
 
 // Posição e cor da lâmina
 const LAMINA = /* glsl */ `        vec2 gq=gp+gd2*(.03+.13*g2+gh*gh*(.35+.5*g2)*alto)+gs*position.x*(.010+.006*g1+gz*.00045)*step(.001,gt)+gv*gh*gh*(alto*2.4);
@@ -25,16 +27,19 @@ function moita() { // punhado de lâminas; x = de que lado da lâmina, y = altur
 
 export class Relva {
   constructor(world) {
-    const r = rng(63), lugar = new Float32Array(TOTAL * 4), [p, idx] = moita(), g = (this.g = new THREE.InstancedBufferGeometry());
-    for (let i = 0; i < TOTAL * 4; i++) lugar[i] = r();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('lugar', new THREE.InstancedBufferAttribute(lugar, 4)); g.setIndex(idx);
+    const r = rng(63), solta = [], [p, idx] = moita(), g = (this.g = new THREE.InstancedBufferGeometry()); this.world = world;
+    for (let i = 0; i < TOTAL; i++) { const a = [r(), r(), r(), r()]; solta.push({ a, k: ((a[2] < 0.34 ? 0 : a[2] < 0.67 ? 1 : 2) * K + Math.floor(a[1] * K)) * K + Math.floor(a[0] * K) }); }
+    solta.sort((a, b) => a.k - b.k); this.todas = new Uint16Array(TOTAL * 4); this.pedacos = []; this.antes = new Uint8Array(3 * K * K);
+    solta.forEach(({ a, k }, i) => { a.forEach((v, j) => (this.todas[i * 4 + j] = Math.min(65534, v * 65535))); (this.pedacos[k] ??= { raio: ANEIS[Math.floor(k / K / K)], x: ((k % K) + 0.5) / K, z: ((Math.floor(k / K) % K) + 0.5) / K, de: i, n: 0 }).n++; });
+    const lugar = (this.lugar = new THREE.InstancedBufferAttribute(new Uint16Array(TOTAL * 4), 4, true).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('lugar', lugar); g.setIndex(idx);
     // Onde nasce: só no mato, longe de rua, calçada, quadra e lote. Vizinho sem capim também corta, para não vazar pela borda
     const veta = new Uint8Array(M * M), masc = new Uint8Array(M * M * 4);
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF; if (world.H[k] < 1 || world.quadraEm(x, z) || world.calcadao(x, z) || (world.D[k] > 0.4 && world.piso(x, z) !== null) || world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3])) veta[k] = 1; }
     // Na beira da rua quem corta é a distância exata até o asfalto (canal G), então o capim chega até ela
     for (let j = 1; j < N; j++) for (let i = 1; i < N; i++) { const k = j * M + i, D = world.D[k]; if (veta[k]) continue; const cheio = D > 9 || !(veta[k - 1] || veta[k + 1] || veta[k - M] || veta[k + M]); masc[k * 4] = !cheio ? 0 : D < 4 ? Math.max(130, world.solo[k * 4 + 1]) : world.solo[k * 4 + 1]; masc[k * 4 + 1] = Math.min(255, Math.max(0, D + 4) * 18); masc[k * 4 + 3] = 255; }
-    // Quadros de 32 m com algum capim: longe deles o canteiro nem é desenhado
-    this.tem = new Uint8Array((N / Q) ** 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (masc[(j * M + i) * 4] > 60) this.tem[Math.floor(j / Q) * (N / Q) + Math.floor(i / Q)] = 1;
+    // Quadros de 8 m com algum capim: fora deles nenhum pedaço é desenhado. O mapa mistura vizinhos, então a marca vale para os dois lados
+    this.tem = new Uint8Array(L * L); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) if (masc[(j * M + i) * 4] > 40) for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const u = Math.floor((i + a) / Q), v = Math.floor((j + b) / Q); if (u >= 0 && v >= 0 && u < L && v < L) this.tem[v * L + u] = 1; }
     const tM = (this.tM = new THREE.DataTexture(masc, M, M)); tM.magFilter = tM.minFilter = THREE.LinearFilter; tM.needsUpdate = true;
     const tH = (this.tH = new THREE.DataTexture(world.H, M, M, THREE.RedFormat, THREE.FloatType)); tH.needsUpdate = true;
     const u = (this.u = { uH: { value: tH }, uM: { value: tM }, ruido: { value: ruido() }, vento: world.vento, uC: { value: new THREE.Vector3() }, uR: { value: 40 } });
@@ -72,11 +77,26 @@ export class Relva {
     this.malha = new THREE.Mesh(g, mat); this.malha.frustumCulled = false; this.malha.receiveShadow = true; this.malha.matrixAutoUpdate = false; this.malha.visible = false; world.fixo.add(this.malha);
   }
   /** `k` de 0 (sem capim) a 1 */
-  nivel(k) { this.k = k; this.u.uR.value = 22 + 26 * k; this.g.instanceCount = Math.round(TOTAL * k); }
-  update(cam) {
-    let v = false; const R = this.u.uR.value, L = N / Q, c = (a) => Math.min(L - 1, Math.max(0, Math.floor((a + HALF) / (STEP * Q)))), i1 = c(cam.x + R), j1 = c(cam.z + R);
-    if (this.k > 0) for (let j = c(cam.z - R); j <= j1 && !v; j++) for (let i = c(cam.x - R); i <= i1; i++) if (this.tem[j * L + i]) { v = true; break; }
-    this.malha.visible = v; if (v) this.u.uC.value.copy(cam);
+  nivel(k) { this.k = k; this.u.uR.value = 22 + 26 * k; this.muda = true; }
+  capim(x0, x1, z0, z1) { const c = (a) => Math.min(L - 1, Math.max(0, Math.floor((a + HALF) / (STEP * Q)))), i1 = c(x1), j1 = c(z1); for (let j = c(z0); j <= j1; j++) for (let i = c(x0); i <= i1; i++) if (this.tem[j * L + i]) return true; return false; }
+  aparece(x, z, m, R, cam, tudo) { // pedaço de lado 2m com centro em x,z
+    const a = Math.max(0, Math.abs(x - cam.x) - m), b = Math.max(0, Math.abs(z - cam.z) - m); if (a * a + b * b > R * R || !this.capim(x - m, x + m, z - m, z + m)) return false; if (tudo) return true;
+    let y0 = 1e9, y1 = -1e9; for (const [i, j] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) { const y = this.world.height(x + i, z + j); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    bola.center.set(x, (y0 + y1) / 2 + 0.3, z); bola.radius = Math.hypot(m * 1.42, (y1 - y0) / 2 + 1); return vista.intersectsSphere(bola);
+  }
+  /** `tudo` = não corta pelo que a câmera vê (há espelho olhando para trás) */
+  update(camera, tudo = false) {
+    const cam = camera.position, R0 = this.u.uR.value; if (!(this.k > 0) || !this.capim(cam.x - R0, cam.x + R0, cam.z - R0, cam.z + R0)) { this.malha.visible = false; return; }
+    camera.updateMatrixWorld(); vista.setFromProjectionMatrix(mvp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let mudou = this.muda, n = 0; const V = this.antes;
+    this.pedacos.forEach((p, i) => {
+      const R = R0 * p.raio, g = R * 2, m = R / K, dobra = (c, q) => c + Math.floor((q - c) / g + 0.5) * g, x = dobra(p.x * g, cam.x), z = dobra(p.z * g, cam.z), xs = [x], zs = [z]; // na emenda, metade do pedaço está do outro lado
+      if (Math.abs(x - cam.x) + m > R) xs.push(x - Math.sign(x - cam.x) * g); if (Math.abs(z - cam.z) + m > R) zs.push(z - Math.sign(z - cam.z) * g);
+      const v = +xs.some((a) => zs.some((b) => this.aparece(a, b, m, R, cam, tudo))); if (v !== V[i]) { V[i] = v; mudou = true; } if (v) n += Math.round(p.n * this.k);
+    });
+    this.malha.visible = n > 0; if (n) this.u.uC.value.copy(cam); if (!mudou) return; this.muda = false; if (!n) return;
+    let k = 0; const A = this.lugar.array; this.pedacos.forEach((p, i) => { if (!V[i]) return; const q = Math.round(p.n * this.k) * 4; A.set(this.todas.subarray(p.de * 4, p.de * 4 + q), k); k += q; });
+    this.g.instanceCount = n; this.lugar.clearUpdateRanges(); this.lugar.addUpdateRange(0, k); this.lugar.needsUpdate = true;
   }
   soltar() { this.tH.dispose(); this.tM.dispose(); }
 }

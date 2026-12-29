@@ -30,6 +30,7 @@ import { Vida } from './vida.js';
 import { Espelho } from '../../shared/espelho.js';
 import { Sonda } from '../../shared/reflexo.js';
 import { RUA } from './carModel.js';
+import { Tapado } from '../../shared/tapado.js';
 
 const PASSO = 1 / 120, tomNuvem = new THREE.Vector3();
 const CAMS = ['perseguição', 'longe', 'primeira pessoa'];
@@ -42,7 +43,7 @@ export async function start(root, exit) {
   Object.assign(post.luz.som, { ao: 1, contato: 0.9, ar: 0.32, raio: 0.9, longe: 80, nevoa: 0.012 });
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
-  ligar(); const world = new World(scene), hora = new Hora(world, post), espelho = (post.volume = new Espelho(post.luz));
+  ligar(); const world = new World(scene); world.bosque.fotografa(renderer); const tapado = new Tapado(renderer); world.tapa(tapado); const hora = new Hora(world, post), espelho = (post.volume = new Espelho(post.luz));
   assarRua(renderer, shell.level > 2 ? 1024 : 512);
   shell.setSun(world.sun);
   const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
@@ -59,6 +60,7 @@ export async function start(root, exit) {
   const ligaHora = () => on(ui.menu.querySelector('[name=hora]'), 'change', (e) => { save.hora = e.target.value; guardar(); mudaHora(); });
   const ape = new APe(world, scene, save.look || undefined), transito = new Transito(world, scene), gente = new Gente(world, scene);
   while (transito.preparar() | gente.preparar());
+  for (const { b } of [...transito.carros, ...transito.parados]) tapado.movel(b.model.group, b.pos, 2.8, 2); for (const p of gente.todos) tapado.movel(p.b.root, p.pos, 0.9, 2.3);
   const vazio = {}; // o carro do jogador, quando está parado e vazio, também é obstáculo
 
   let mode = 'menu'; // menu | oficina | drive | pause | result
@@ -667,12 +669,12 @@ export async function start(root, exit) {
     for (const e of [body.model.espelhos, cabine?.esp]) if (e) { e.liga = dentro; e.base = body.model.group.matrixWorld; }
     if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : body.spec.picape ? 1.65 : 1.15, [body.model.group, ...markers]); }
     hora.passo(t, camera, [aPe ? null : body, ...(race?.rivals.map((r) => r.body) || []), ...(race ? [] : transito.carros.filter((c) => c.vivo).map((c) => c.b))], shell.level);
-    world.relva.update(camera.position); post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
+    world.relva.update(camera, dentro); tapado.passo(camera); tapado.ligado = true; post.render(scene, camera, real * (0.45 + 0.55 * lento), t); tapado.ligado = false;
   });
 
   // Usado nos testes automáticos
   const api = { hora, vida, espelho, mudaHora, AGORA, ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
-  if (import.meta.env.DEV) window.__game = api;
-  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); sonda.dispose(); world.relva.soltar(); espelho.dispose(); world.ceuPronto?.dispose(); shell.dispose(scene); desligar(); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  if (import.meta.env.DEV) window.__game = Object.assign(api, { tapado });
+  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); sonda.dispose(); world.relva.soltar(); world.bosque.soltar(); tapado.dispose(); espelho.dispose(); world.ceuPronto?.dispose(); shell.dispose(scene); desligar(); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }

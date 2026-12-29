@@ -237,6 +237,8 @@ function porTamanho(a) {
   for (let k = 0; k < a.i.length; k += 3) { const [x, y, z] = [a.i[k], a.i[k + 1], a.i[k + 2]], A = q(x, y), B = q(y, z), C = q(z, x), s = (A + B + C) / 2, fina = (2 * Math.sqrt(Math.max(0, s * (s - A) * (s - B) * (s - C)))) / Math.max(A, B, C, 1e-6); G[fina > 0.4 ? 0 : fina > 0.13 ? 1 : 2].push(x, y, z); }
   return { i: G[0].concat(G[1], G[2]), n: [G[0].length, G[0].length + G[1].length, a.i.length] };
 }
+// Caixas grandes e maciças, para saber o que fica escondido atrás delas (ver shared/tapado.js): centro, meias medidas, giro, base e topo
+export const MACICOS = [];
 export class Obra {
   constructor(celula = 170) { this.celula = celula; this.partes = new Map(); this.base(0, 0, 0, 0); }
   base(x, y, z, ry = 0) { this.ry = ry; this.b = [x, y, z, Math.sin(ry), Math.cos(ry)]; const k = Math.floor(x / this.celula) * 1000 + Math.floor(z / this.celula); let p = this.partes.get(k); if (!p) this.partes.set(k, (p = { p: [], n: [], c: [], m: [], u: [], i: [] })); this.a = p; return this; }
@@ -251,6 +253,7 @@ export class Obra {
   }
   // Caixa apoiada em y. `lado` = tipo das laterais, `cima` = tipo do topo
   caixa(x, y, z, w, h, d, { cor: c = '#fff', lado = T.liso, cima = T.liso, corCima = c, r = 0.8, m = 0, e = 0, seed = 1, fundo = false, frente, faces = 'fbedt', ry = 0, piso = 1 } = {}) {
+    if (Math.max(w, d) >= 6 && h >= 2.2 && 'fbed'.split('').every((f) => faces.includes(f))) { const [mx, mz] = this.mundo(x, z), g = this.ry + ry; MACICOS.push({ x: mx, z: mz, hw: w / 2, hd: d / 2, s: Math.sin(g), c: Math.cos(g), y0: this.b[1] + y, y1: this.b[1] + y + h }); }
     const X = w / 2, Z = d / 2, s = Math.sin(ry), co = Math.cos(ry), P = (a, b, g) => [x + a * co + g * s, y + b, z - a * s + g * co];
     const par = (t, a, b) => (t === T.liso ? [0, r, m, e] : t === T.calcada ? [t, seed, piso, 0] : t === T.portao ? [t, seed, 0, 0] : [t, seed, a, b]);
     const L = (k, a, b, g, i, la) => { if (!faces.includes(k)) return; const t = k === 'f' && frente !== undefined ? frente : lado; this.face([a, b, g, i], [[0, 0], [la, 0], [la, h], [0, h]], c, par(t, la, h)); };
