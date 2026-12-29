@@ -39,6 +39,11 @@ export const RECEITA = {
   madeira: [1.2, `float n=8.,x=u.x*n,i=floor(x),f=fract(x);vec3 q=h3(vec2(i,0.),vec2(n,1.),3.);vec2 v=vec2(u.x,u.y+q.x);float w=fb(v,vec2(8.,3.),5.,3),no=cel(v*vec2(8.,3.),vec2(8.,3.),21.,1.).y;no=sm(.16,.02,no)*step(.55,q.z);
     float vf=fb(vec2(v.x+(w-.5)*.03+no*.02,v.y),vec2(220.,4.),9.,3),an=.5+.5*sin((v.x*60.+w*10.+no*9.)*6.2831853);an=mix(an,.5,.35);float d=min(f,1.-f)*.15,e=sm(.0018,.0050,d);
     h=e*.006+(vf-.5)*.0022*e+(q.y-.5)*.0016-no*.001;c=mix(vec3(.30,.215,.145),vec3(.52,.40,.285),vf*.6+an*.25)*(.72+.5*q.y);c=mix(c,vec3(.10,.055,.03),no*.8);c*=mix(.16,1.,e);r=.82+.14*(vf-.5);`],
+  // Gramado visto de cima: nove camadas de lâminas tortas sobre terra escura; ganha a que estiver mais alta
+  grama: [2., `float g=fb(u,70.,3.,3);h=(g-.5)*.004;c=vec3(.060,.052,.026)*(.6+.8*g);r=.97;
+    for(int l=0;l<9;l++){vec2 n=vec2(20.+float(l%3)*4.),p=u*n,i=floor(p);float s=float(l)*11.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 q=i+vec2(x,y);vec3 a=h3(q,n,50.+s),b=h3(q,n,55.+s);
+      float an=a.z*6.2832;vec2 e=vec2(cos(an),sin(an)),d=p-q-a.xy;float L=.55+.6*b.x,t=dot(d,e)/L+.5;if(t<0.||t>1.)continue;float v=dot(d,vec2(-e.y,e.x))+(b.y-.5)*.8*(t*t-.25),w=.036*(1.-t*t*t)*(.65+.7*b.z),k=abs(v)/w;if(k>1.)continue;
+      float z=.004+.012*b.z+.014*t*(1.3-t)+.003*(1.-k);if(z>h){h=z;c=mix(vec3(.050,.105,.018),vec3(.150,.235,.045),a.x)*(.42+.85*t)*(.82+.3*(1.-k));c=mix(c,vec3(.27,.235,.10)*(.6+.5*t),step(.88,b.y));r=.78;}}}`],
   metal: [1., `float a=fb(u,4.,1.,4),g=fb(u,150.,3.,2);h=(a-.5)*.0014+(g-.5)*.00035;c=vec3(.80)*(.88+.18*a);r=.46+.22*(a-.5)+.16*(g-.5);`],
   telha: [2.64, `vec2 n=vec2(12.,7.),p=u*n;vec2 id=floor(p),f=fract(p);vec3 q=h3(id,n,3.);float x=f.x-.5,ar=sqrt(max(0.,1.-pow(x/.5,2.)));float a=fb(u,30.,5.,4),g=fb(u,200.,8.,2),lb=sm(.0,.05,f.y);
     h=ar*.012+(1.-f.y)*.020*lb+(a-.5)*.004+(g-.5)*.0012;vec3 t=mix(vec3(.33,.125,.065),vec3(.52,.24,.13),q.x);t=mix(t,vec3(.20,.10,.07),sm(.75,.95,q.y));t*=.7+.6*a;t=mix(t,vec3(.16,.155,.11),sm(.56,.74,fb(u,9.,31.,4))*.75);c=t*mix(.25,1.,lb)*(.55+.45*ar);r=.90;`],

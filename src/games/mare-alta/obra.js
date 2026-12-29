@@ -26,13 +26,14 @@ export function inclinacao() {
 }
 
 // Piso da rua: grão do asfalto, com relevo e brilho, e as marcas do tempo (piche nas trincas, rede de rachaduras, poças, poeira)
-const PISO = { asA: { value: null }, asB: { value: null }, asM: { value: null } }; let pisos = null;
+export const PISO = { asA: { value: null }, asB: { value: null }, asM: { value: null }, grA: { value: null }, grB: { value: null } }; let pisos = null;
 export function assarRua(renderer, lado = 1024) {
   pisos?.forEach((r) => r.dispose()); const a = assaReceita(renderer, lado, 'asfalto'), m = assa(renderer, lado, RUIDO + `layout(location=0) out vec4 o;void main(){
     vec2 w=(vec2(fb(u,9.,3.,5),fb(u,9.,9.,5))-.5)*1.5;vec4 g=cel(u*4.+w,vec2(4.),8.,1.),r=cel(u*34.+w*2.6,vec2(34.),21.,1.);float on=sm(.50,.56,fb(u,3.,5.,3)),t=1./${lado}.;
     float pi=sm(.011,.007,g.x*(.8+.5*fb(u,40.,2.,2)))*on,tr=sm(.075,.02,r.x)*sm(.60,.70,fb(u,4.,33.,4));
     o=vec4(pi,tr,fb(u,5.,41.,5),fb(u,vec2(9.),51.,5));o.zw=clamp((o.zw-.5)*1.7+.5,0.,1.);}`);
-  pisos = [a, m]; PISO.asA.value = a.textures[0]; PISO.asB.value = a.textures[1]; PISO.asM.value = m.texture;
+  const v = assaReceita(renderer, lado, 'grama'); PISO.grA.value = v.textures[0]; PISO.grB.value = v.textures[1];
+  pisos = [a, m, v]; PISO.asA.value = a.textures[0]; PISO.asB.value = a.textures[1]; PISO.asM.value = m.texture;
 }
 
 const PLACAS = ['PADARIA PÃO QUENTE', 'FARMÁCIA DA ORLA', 'AÇAÍ DO PORTO', 'MERCADINHO MARÉ', 'BOTECO DO SIRI', 'SURF SHOP', 'PASTEL & CALDO', 'BARBEARIA', 'LOTÉRICA', 'SORVETERIA', 'POUSADA FAROL', 'CHAVEIRO', 'PEIXARIA', 'BIKE & CIA', 'PET SHOP', 'PAPELARIA', 'OFICINA MARÉ ALTA', 'POSTO MARÉ', 'LARGADA', 'CHEGADA', 'QUIOSQUE 1', 'QUIOSQUE 2', 'QUIOSQUE 3', 'VENDE-SE', 'BR-101  NORTE', 'PRAIA  2 km', 'SERRA  MIRANTE', 'CENTRO', 'IMOBILIÁRIA', 'AUTO CENTER', 'CORRIDA HOJE', 'GGAMES RACING',
@@ -47,12 +48,27 @@ function placas() { // atlas dos letreiros: 2 colunas x 32 linhas
   letras = new THREE.CanvasTexture(c); letras.colorSpace = THREE.SRGBColorSpace; letras.anisotropy = 16;
   return letras;
 }
+// Lâminas do gramado assado: `cor` multiplica a cor de cada lugar (média 1, de longe some) e `inc` é a inclinação. Duas cópias, uma girada, para a repetição não aparecer
+export const GRAMADO = /* glsl */ `
+uniform sampler2D grA,grB;
+void gramado(vec2 w,float mancha,out vec3 cor,out vec2 inc){
+  vec2 u=w*.5,v=vec2(.8*w.x-.6*w.y,.6*w.x+.8*w.y)*.43+.37;float k=smoothstep(.42,.58,mancha);vec4 A=mix(texture2D(grA,u),texture2D(grA,v),k);vec3 m=textureLod(grA,vec2(.5),12.).rgb;
+  cor=A.rgb*A.rgb/(m*m)*.92;vec2 a=texture2D(grB,u).xy*2.-1.,b=texture2D(grB,v).xy*2.-1.;inc=mix(a,vec2(.8*b.x+.6*b.y,-.6*b.x+.8*b.y),k);}
+`;
+// Folha e capim: o sol atravessa. Já vem com a sombra descontada, então o miolo da copa não acende
+export const LUZ_FOLHA = /* glsl */ `
+#include <lights_physical_pars_fragment>
+void RE_Direct_Folha(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial m,inout ReflectedLight r){
+  RE_Direct_Physical(l,p,n,v,c,m,r);r.directDiffuse+=l.color*m.diffuseColor*vec3(.42,.43,.16)*(.10+.55*max(-dot(n,l.direction),0.)+1.5*pow(max(dot(-v,l.direction),0.),5.));}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Folha
+`;
 export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.indexOf(n); return [(i % 2) * 0.5 + 0.004, 1 - Math.floor(i / 2) / 32 - 1 / 32 + 0.001, 0.492, 1 / 32 - 0.002]; };
 
 export function soltarObra() { ruidoTex?.dispose(); inclTex?.dispose(); letras?.dispose(); ruidoTex = inclTex = letras = null; pisos?.forEach((r) => r.dispose()); pisos = null; }
 
 const FRAG = /* glsl */ `
-varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,incl,letras,asA,asB,asM;uniform vec3 olho;vec2 gT;float gVar;${RELEVO}
+varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,incl,letras,asA,asB,asM;uniform vec3 olho;vec2 gT;float gVar,F9;${RELEVO}${GRAMADO}
 float rd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float cx(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return max(d.x,d.y);}
 float ch(float d,float w){return 1.-smoothstep(-w,w,d);}
@@ -67,7 +83,7 @@ vec3 quarto(vec2 p,vec2 s,vec3 d,float k){
   return c*exp(-q.z*.55)*.34;}
 `;
 const CORPO = /* glsl */ `
-gT=vec2(0.);gVar=0.;float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
+gT=vec2(0.);gVar=0.;F9=1.;float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
 vec3 C=diffuseColor.rgb;float R=.85,ME=0.,AL=0.;vec3 EM=vec3(0.);vec2 GR=vec2(0.);
 vec3 n1=rz(oP.xz*.031+oP.y*.05),n2=rz((abs(oN.y)>.5?oP.xz:vec2(oP.x+oP.z,oP.y))*.33);
 float longe=smoothstep(.12,.7,px);
@@ -114,15 +130,15 @@ else if(tp<6.5){ // telha de barro
   vec2 q=vec2(U.x/.23,U.y/.36);vec2 id=floor(q);vec2 f=fract(q);float on=abs(sin(q.x*3.14159)),k=rd(id),nit=1.-smoothstep(.03,.10,px);k=mix(.5,k,nit);
   C*=mix(.56+.24*k,.68,smoothstep(.03,.12,px));C=mix(C,vec3(.10,.085,.06),smoothstep(.45,.8,n1.r+n2.r*.35)*.75);C*=mix(1.,.45+.62*on*(.55+.45*smoothstep(0.,.3,f.y)),nit*(1.-longe));AL=(on*.05+f.y*.02)*nit*(1.-longe);R=.8;}
 else if(tp<7.5){vec2 q=vec2(U.x/.4,U.y/.2);q.x+=step(1.,mod(floor(q.y),2.))*.5;vec2 f=abs(fract(q)-.5),id=floor(q);float m=max(smoothstep(.455,.485,f.x),smoothstep(.41,.47,f.y));C*=mix(.52+.4*rd(id),.72,longe);C*=1.-.18*step(.5,fract(U.y/.04))*(1.-smoothstep(.004,.02,px));C=mix(C,vec3(.27,.245,.21)*(.7+.5*n2.g),m*(1.-longe*.6));C*=.75+.4*n2.r;C=mix(C,vec3(.24,.21,.18),smoothstep(.55,.75,n1.r+n2.g*.2)*.5);AL=-m*.008*(1.-longe);R=.92;}
-else if(tp<8.5){float t=U.y/.16,f=abs(fract(t)-.5);float k=rd(vec2(floor(t),oM.y));C*=.7+.45*k;C*=.8+.35*rz(vec2(U.x*.05,U.y*.7+k)).g;C*=1.-.75*smoothstep(.43,.49,f)*(1.-longe);AL=-smoothstep(.42,.49,f)*.01;R=.72;}
+else if(tp<8.5){float t=U.y/.16,f=abs(fract(t)-.5);float k=rd(vec2(floor(t),floor(oM.y*4.+.5)));C*=.7+.45*k;C*=.8+.35*rz(vec2(U.x*.05,U.y*.7+k)).g;C*=1.-.75*smoothstep(.43,.49,f)*(1.-longe);AL=-smoothstep(.42,.49,f)*.01;R=.72;}
 else if(tp<9.5){vec2 q=U/oM.z;vec2 f=abs(fract(q)-.5);float j=smoothstep(.5-px/oM.z-.012,.5-.004,max(f.x,f.y))*(1.-longe);C*=.5+.3*n1.r+.2*n2.r+.1*(rd(floor(q))-.5);C*=1.-.4*j;C*=1.-.18*smoothstep(.62,.8,n2.g);AL=-j*.01;GR=(texture2D(incl,oP.xz*.9).zw*2.-1.)*.12;R=.9;}
 else if(tp<10.5){ // calçadão de ondas em pedra portuguesa
   float o=sin(U.x*.62+sin(U.y*1.05)*1.15);vec2 pd=U/.075;pd+=(rz(U*.4).rg-.5)*1.3;vec2 f=abs(fract(pd)-.5);float j=smoothstep(.36,.5,max(f.x,f.y))*(1.-smoothstep(.02,.08,px));
-  float cl=smoothstep(-px*.9,px*.9,o*.8);C=mix(vec3(.045,.045,.05),vec3(.66,.63,.57),cl)*(.8+.3*rd(floor(pd))*(1.-longe)+.1*n1.r);C*=1.-.45*j;C*=.85+.25*n1.g;AL=-j*.006;R=.7;}
+  float cl=smoothstep(-px*.9,px*.9,o*.8);C=mix(vec3(.05,.05,.054),vec3(.43,.405,.36),cl)*(.72+.42*rd(floor(pd))*(1.-longe)+.21*longe+.16*n1.r);C*=1.-.22*smoothstep(.45,.75,n1.g*.6+n2.r*.4);C*=1.-.45*j;C*=.85+.25*n1.g;AL=-j*.006;R=.72;F9=.5;}
 else if(tp<11.5){C=texture2D(letras,U).rgb;R=.42;EM=C*oM.y;}
 else if(tp<12.5){float v=oM.y>.5?U.x/.12:U.y/.22;float f=abs(fract(v)-.5),nit=1.-smoothstep(.1,.3,fwidth(oM.y>.5?U.x/.12:U.y/.22));C*=1.-.55*smoothstep(.38,.5,f)*(1.-longe)*nit-.08*(1.-nit);AL=-smoothstep(.36,.5,f)*.02*nit;R=.5;ME=.35;C*=.88+.2*n2.r;}
 else if(tp<19.5){ // ── Asfalto e pintura ──
-  vec2 w=oP.xz;float h=oM.w,a=abs(U.x);vec3 g1=rz(w*.8),g2=rz(w*.0115),g3=rz(w*.07);
+  vec2 w=oP.xz;float h=oM.w,hk=floor(h*4.+.5)*.25,a=abs(U.x);/* hk: largura arredondada para os sorteios; a interpolada treme na última casa e viraria uma trama de pontos */vec3 g1=rz(w*.8),g2=rz(w*.0115),g3=rz(w*.07);
   // Duas cópias do grão, uma girada, trocadas por mancha: a repetição não aparece
   float tq=smoothstep(.44,.56,rz(w*.027+.6).g);vec2 w2=vec2(.8*w.x-.6*w.y,.6*w.x+.8*w.y)*.56+.31;vec4 A=mix(texture2D(asA,w*.62),texture2D(asA,w2),tq),B1=texture2D(asB,w*.62),B2=texture2D(asB,w2);
   vec2 t1=B1.xy*2.-1.,t2=B2.xy*2.-1.;t2=vec2(.8*t2.x+.6*t2.y,-.6*t2.x+.8*t2.y);gT=mix(t1,t2,tq);gVar=max(mix(B1.a,B2.a,tq)-dot(gT,gT),0.);R=mix(B1.b,B2.b,tq);
@@ -130,7 +146,7 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
   C=A.rgb*A.rgb*mix(vec3(1.02,1.,.97),vec3(.93,.98,1.06),g2.g);C*=.76+.66*g2.r+.42*(g3.r-.5)+.24*(g1.r-.5);
   C*=.88+.26*rz(vec2(U.x*.21,U.y*.009)).r; // riscos no sentido da rua
   // Remendo retangular da concessionária: asfalto mais novo, com borda de piche
-  float ir=floor(U.y/19.),kr=rd(vec2(ir,h*7.)),br=0.;if(tp<16.5&&kr>.52){vec2 s=vec2(.55+kr*.7,1.2+4.5*rd(vec2(ir,3.)));float d=cx(vec2(U.x,U.y-ir*19.),vec2((rd(vec2(ir,9.))-.5)*h*1.1,9.5),s)+(g1.g-.5)*.05;float n=ch(d,px);C=mix(C,C*.55,n);R=mix(R,R-.05,n);br=ch(abs(d)-.035,px)*.9;AL+=n*.004*(1.-longe);}
+  float ir=floor(U.y/19.),kr=rd(vec2(ir,hk*7.)),br=0.;if(tp<16.5&&kr>.52){vec2 s=vec2(.55+kr*.7,1.2+4.5*rd(vec2(ir,3.)));float d=cx(vec2(U.x,U.y-ir*19.),vec2((rd(vec2(ir,9.))-.5)*h*1.1,9.5),s)+(g1.g-.5)*.05;float n=ch(d,px);C=mix(C,C*.55,n);R=mix(R,R-.05,n);br=ch(abs(d)-.035,px)*.9;AL+=n*.004*(1.-longe);}
   // Trinca selada com piche e rede de rachaduras
   float pi=max(M.x*step(.5,fract(g2.b+g2.g*3.)+.35),br);C=mix(C,vec3(.013,.013,.014),pi*.88);R=mix(R,.52,pi*.8);gT*=1.-.75*pi;gVar*=1.-.8*pi;AL+=pi*.003*(1.-longe);
   float rac=M.y*smoothstep(.45,.62,g3.g);C*=1.-.62*rac;AL-=rac*.004*(1.-longe);
@@ -151,9 +167,9 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
   if(tp<16.5){float bo=h-a; // da borda para dentro
     if(tp<14.5&&h<50.){ // sarjeta de cimento, tampa de ferro e boca de lobo
       float sa=ch(bo-.36,px);vec3 cs=vec3(.27,.255,.23)*(.62+.5*g3.r+.3*(g1.r-.5));cs*=1.-.55*smoothstep(.016+px,.004,abs(fract(U.y/1.2)-.5)*1.2)*(1.-longe);C=mix(C,cs,sa);R=mix(R,.86,sa);AL-=smoothstep(.36,.12,bo)*.012*(1.-longe);
-      float ib=floor(U.y/37.);vec2 q=vec2(bo-.19,U.y-ib*37.-18.);float gr=ch(cx(q,vec2(0.),vec2(.16,.48)),px)*step(.35,rd(vec2(ib,h+sign(U.x))));C=mix(C,mix(vec3(.004),vec3(.085,.07,.06),step(.42,fract(q.y/.075))),gr);ME=mix(ME,.4,gr);R=mix(R,.6,gr);
-      float it=floor(U.y/43.);vec2 z=vec2(U.x-(rd(vec2(it,2.))-.5)*h*.9,U.y-it*43.-21.);float rt=length(z),fe=ch(rt-.31,px)*step(.3,rd(vec2(it,h)));vec2 o=abs(fract(z/.055)-.5);float xa=smoothstep(.2,.3,max(o.x,o.y))*(1.-longe);
-      C=mix(C,C*.5,ch(rt-.42,.02)*step(.3,rd(vec2(it,h)))*(1.-fe));C=mix(C,mix(vec3(.12,.105,.095),vec3(.05,.042,.036),xa)*(.7+.6*g1.g),fe);C=mix(C,vec3(.01),fe*ch(abs(rt-.285)-.006,px));ME=mix(ME,.75,fe);R=mix(R,.40+.2*xa,fe);gT*=1.-fe;gVar*=1.-fe;AL=mix(AL,-xa*.004,fe);}
+      float ib=floor(U.y/37.);vec2 q=vec2(bo-.19,U.y-ib*37.-18.);float gr=ch(cx(q,vec2(0.),vec2(.16,.48)),px)*step(.35,rd(vec2(ib,hk+sign(U.x))));C=mix(C,mix(vec3(.004),vec3(.085,.07,.06),step(.42,fract(q.y/.075))),gr);ME=mix(ME,.4,gr);R=mix(R,.6,gr);
+      float it=floor(U.y/43.);vec2 z=vec2(U.x-(rd(vec2(it,2.))-.5)*h*.9,U.y-it*43.-21.);float rt=length(z),fe=ch(rt-.31,px)*step(.3,rd(vec2(it,hk)));vec2 o=abs(fract(z/.055)-.5);float xa=smoothstep(.2,.3,max(o.x,o.y))*(1.-longe);
+      C=mix(C,C*.5,ch(rt-.42,.02)*step(.3,rd(vec2(it,hk)))*(1.-fe));C=mix(C,mix(vec3(.12,.105,.095),vec3(.05,.042,.036),xa)*(.7+.6*g1.g),fe);C=mix(C,vec3(.01),fe*ch(abs(rt-.285)-.006,px));ME=mix(ME,.75,fe);R=mix(R,.40+.2*xa,fe);gT*=1.-fe;gVar*=1.-fe;AL=mix(AL,-xa*.004,fe);}
     // Areia e poeira que o vento junta na beira
     float mo=smoothstep(1.5+g3.g*2.2,.0,bo)*smoothstep(.40,.72,M.w*.55+g1.r*.3+alto*-.25+.22+g3.r*.12);vec3 ar=tp>13.5&&tp<14.5?vec3(.42,.35,.25):vec3(.27,.225,.165);C=mix(C,ar*(.7+.5*g1.b),mo*.72);R=mix(R,.97,mo);gT*=1.-.4*mo;
   }
@@ -164,7 +180,7 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
   R=clamp(sqrt(R*R+min(gVar*.7,.16)),.04,1.);
 }
 else if(tp<20.5){float f=rz(vec2(U.x*1.9,U.y*.10)).b*.6+rz(vec2(U.x*.7,U.y*.06)).g*.6;C*=.45+.95*f;C*=.62+.38*fract(U.y/.55);AL=f*.03;R=.95;}
-else if(tp<22.5){float g=rz(oP.xz*2.1).b,h=rz(oP.xz*.5).g;C*=.42+.45*n1.r+(.45*g+.3*h)*(1.-longe)+.12*n2.g;C=mix(C,vec3(.23,.15,.08)*(.7+.5*h),smoothstep(.56,.7,n1.r*.7+n2.r*.35)*.75);R=1.;GR=(texture2D(incl,oP.xz*2.1).xy*2.-1.)*.55;}
+else if(tp<22.5){float g=rz(oP.xz*2.1).b,h=rz(oP.xz*.5).g;C*=.42+.45*n1.r+(.45*g+.3*h)*(1.-longe)+.12*n2.g;C=mix(C,vec3(.23,.15,.08)*(.7+.5*h),smoothstep(.56,.7,n1.r*.7+n2.r*.35)*.75);R=.9;F9=.25;vec3 gc;vec2 gi;gramado(oP.xz,n1.g*.5+n2.g*.5,gc,gi);C*=gc*1.15;GR=gi*.75;}
 else{float nit=1.-smoothstep(.012,.045,px),f=sin(U.x*42.);C*=.8+.2*f*nit;C*=.86+.24*n2.g;C=mix(C,vec3(.20,.10,.055),smoothstep(.70,.98,n1.r+n2.r*.4)*.55);AL=f*.012*nit;R=.64;ME=.2;} // zinco: a onda some antes de cintilar
 diffuseColor.rgb=C;
 `;
@@ -180,6 +196,7 @@ export function materialObra(extra = {}) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CORPO)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=ME;')
       .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize((abs(de)+1e-7)*normal-gr*clamp(1.2-longe,0.,1.));normal=normalize(normal+(viewMatrix*vec4(gT.x,0.,gT.y,0.)).xyz);normal=relevo(normal,vec3(GR.x,0.,GR.y));}`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=F9;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=EM;');
   };
   m.customProgramCacheKey = () => 'obra';

@@ -5,7 +5,7 @@ import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
 import { RELEVO } from '../../shared/atmosfera.js';
 import { matagal, plantar } from './natureza.js';
-import { inclinacao, materialObra, ruido } from './obra.js';
+import { GRAMADO, PISO, inclinacao, materialObra, ruido } from './obra.js';
 import { Relva } from './relva.js';
 import { construir } from './cidade.js';
 
@@ -43,9 +43,9 @@ export class World extends Mapa {
     const M = N + 1, H = this.H, Q = 32, P = N / Q, W = Q + 1;
     const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.ruido = { value: ruido() }; s.uniforms.incl = { value: inclinacao() };
+      s.uniforms.ruido = { value: ruido() }; s.uniforms.incl = { value: inclinacao() }; s.uniforms.grA = PISO.grA; s.uniforms.grB = PISO.grB;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 solo;attribute vec4 mata;varying float vMa;varying vec4 vSo;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSo=solo;vW=position;vMa=mata.x;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSo;varying vec3 vW;varying float vMa;uniform sampler2D ruido,incl;' + RELEVO)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSo;varying vec3 vW;varying float vMa;uniform sampler2D ruido,incl;' + RELEVO + GRAMADO)
         .replace('#include <color_fragment>', `
           float dz=length(vViewPosition),pt=1.-smoothstep(14.,70.,dz),md=1.-smoothstep(120.,520.,dz);
           vec3 a=texture2D(ruido,vW.xz*.55).rgb,b=texture2D(ruido,vW.xz*.052).rgb,c=texture2D(ruido,vW.xz*.0061).rgb,f=texture2D(ruido,vW.xz*2.6).rgb;
@@ -53,13 +53,15 @@ export class World extends Mapa {
           float on=sin(vW.z*4.2+vW.x*.9+b.r*9.+a.g*1.6);
           vec3 areia=mix(vec3(.60,.43,.24),vec3(.76,.60,.38),b.r*.7+c.r*.45)*(.86+.2*a.g+.16*(f.b-.5)*pt)*(1.+.05*on*pt);
           float mol=smoothstep(.95,.18,vW.y+(b.g-.5)*.25);areia*=mix(vec3(1.),vec3(.50,.47,.45),mol);
-          vec3 mato=mix(vec3(.055,.115,.022),vec3(.20,.235,.055),smoothstep(.25,.72,c.r*.62+b.r*.42))*(.5+.55*a.r+.42*(f.g-.4)*pt+.3*a.g);mato=mix(mato,mato*vec3(.42,.55,.5),vMa);mato=mix(mato,vec3(.21,.17,.07)*(.6+.6*a.g),smoothstep(.6,.78,b.g*.5+c.r*.5)*.5*(1.-vMa));
+          vec3 mato=mix(vec3(.055,.115,.022),vec3(.20,.235,.055),smoothstep(.25,.72,c.r*.62+b.r*.42))*(.55+.45*a.r+.25*a.g);mato=mix(mato,mato*vec3(.42,.55,.5),vMa);mato=mix(mato,vec3(.21,.17,.07)*(.6+.6*a.g),smoothstep(.6,.78,b.g*.5+c.r*.5)*.5*(1.-vMa));
+          vec3 gCor;vec2 gInc;gramado(vW.xz,b.g*.5+a.g*.5,gCor,gInc);mato*=gCor;
           vec3 terra=mix(vec3(.20,.105,.06),vec3(.34,.21,.13),b.r)*(.7+.45*a.g+.2*f.b*pt);
           float esc=texture2D(ruido,vec2((vW.x+vW.z)*.031,vW.y*.0035)).r;
           vec3 rocha=mix(vec3(.12,.105,.095),vec3(.36,.32,.28),smoothstep(.3,.68,esc*.75+a.r*.3))*(.72+.4*a.g+.16*f.b*pt);rocha=mix(rocha,vec3(.10,.14,.04),smoothstep(.62,.75,c.g*.5+b.r*.5)*.6);
           diffuseColor.rgb=areia*w.x+mato*w.y+terra*w.z+rocha*w.w;
-          float AL=(on*.012*w.x*(1.-mol)+a.r*.05*w.y+a.r*.22*w.w)*pt+(b.r*.55*(w.w+w.y*.5))*md;
-          vec4 dF=texture2D(incl,vW.xz*2.6)*2.-1.,dA=texture2D(incl,vW.xz*.55)*2.-1.;vec2 GR=dF.zw*(.20*w.x*(1.-mol)+.35*w.z)+dF.xy*.75*w.y+dA.xy*(.25*w.x*(1.-mol)+.8*w.z+1.1*w.w);float RG=mix(1.,.28,mol*w.x);`)
+          float AL=(on*.012*w.x*(1.-mol)+a.r*.03*w.y+a.r*.22*w.w)*pt+(b.r*.55*(w.w+w.y*.5))*md;
+          vec4 dF=texture2D(incl,vW.xz*2.6)*2.-1.,dA=texture2D(incl,vW.xz*.55)*2.-1.;vec2 GR=dF.zw*(.20*w.x*(1.-mol)+.35*w.z)+gInc*.8*w.y+dA.xy*(.25*w.x*(1.-mol)+.8*w.z+1.1*w.w);float RG=mix(1.,.28,mol*w.x);`)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=mix(.22,1.,mol*w.x);') // grão e folha não têm brilho rasante: sem isto o chão desbota contra o sol
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=RG;')
         .replace('#include <normal_fragment_maps>', '{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);normal=normalize((abs(de)+1e-7)*normal-sign(de)*(dFdx(AL)*r1+dFdy(AL)*r2));normal=relevo(normal,vec3(GR.x,0.,GR.y));}');
     };
