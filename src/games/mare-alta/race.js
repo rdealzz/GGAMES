@@ -56,7 +56,7 @@ export function makeRaces(world) {
     def('serra', 'Subida da Serra', 'Curvas fechadas até o mirante e volta pela BR', juntar([rev(vista).slice(-260), serra, rev(vista).slice(0, -260)], true, 5), true, { rivals: 4, pace: 0.92, local: 'BR-101, antes da serra' }),
     def('areia', 'Rali da Areia', 'Beira do mar, do Costão ao Pontal', sand, false, { width: 11, rivals: 4, pace: 0.95, sand: true, local: 'Areia, ponta oeste da praia' }),
     def('reta', 'Retão da BR', 'Dois quilômetros de reta: quem tem mais motor?', br.slice(40, -40), false, { rivals: 5, pace: 0.96, local: 'BR-101, trevo leste' }),
-    def('descida', 'Descida do Morro', 'Do mirante até a praia, só ladeira abaixo', juntar([serra.slice(topo), rev(morro)], false, 5), false, { rivals: 4, pace: 0.92, local: 'Mirante da serra' }),
+    def('descida', 'Descida do Morro', 'Do mirante até a praia, só ladeira abaixo', juntar([serra.slice(topo), rev(morro)], false, 5), false, { rivals: 4, pace: 0.87, local: 'Mirante da serra' }),
     def('centro', 'Circuito do Centro', 'Esquinas do bairro, duas avenidas e a orla', juntar([orla.slice(Math.round((oO + oE) / 2), oE), rev(leste), br.slice(perto(br, 188, -60), perto(br, -188, -60)), oeste, orla.slice(oO, Math.round((oO + oE) / 2))], true, 8), true, { width: 6, rivals: 4, pace: 0.9, local: 'Avenida da Orla, no centro' }),
   ];
 }
