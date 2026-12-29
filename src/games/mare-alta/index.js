@@ -13,7 +13,7 @@ import { CARS } from './cars.js';
 import { Celular } from './celular.js';
 import { buildCar, loadCars, soltarCarros } from './carModel.js';
 import { FOCO, guardarMods, modsDe, numeros, painelOficina } from './oficina.js';
-import { corpoDe } from './physics.js';
+import { cambio, corpoDe } from './physics.js';
 import { Piloto } from './piloto.js';
 import { Interior, soltarInterior } from './interior.js';
 import { soltarEspelhos, verAtras } from './espelhos.js';
@@ -21,7 +21,7 @@ import { Gente } from './gente.js';
 import { Race, makeMarker, makeRaces } from './race.js';
 import { CASAS, PREMIOS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, rendeu, save, temVeiculo, vagaLivre } from './save.js';
 import { Transito, caixaDe } from './transito.js';
-import { assarRua, soltarObra } from './obra.js';
+import { assarRua, filtroRua, soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
 import { HALF, SIZE, SUN, World } from './world.js';
@@ -97,7 +97,7 @@ export async function start(root, exit) {
   }
   // Carro vazio na rua vira obstáculo
   function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixaDe(vazio, body)); }
-  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); espelho.liga = hora.molhado && shell.level > 2; };
+  shell.onLevel = () => { filtroRua(renderer, shell.level > 3 ? 8 : shell.level > 1 ? 4 : 2); body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); espelho.liga = hora.molhado && shell.level > 2; };
   shell.onLevel();
   setCar(carIdx);
   const spawn = () => { const p = world.coast[(world.lugares.largada.i - 14 + world.coast.length) % world.coast.length], q = world.lugares.largada; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
@@ -200,7 +200,7 @@ export async function start(root, exit) {
   input.onLockChange = (l) => { if (!l && mode === 'drive' && !cel.aberto) showPause(); };
 
   function big(text, secs = 1, cls = '') { ui.big.textContent = text; ui.big.className = 'm-big show ' + cls; toast = secs; }
-  const best = (id) => store.get('mare.tempo.' + id, null);
+  const best = (id) => store.get('mare.tempo2.' + id, null);
 
   function menu(html, handlers) {
     const rol = ui.menu.scrollTop, era = ui.menu.firstElementChild?.className; input.keys.clear(); solta();
@@ -223,7 +223,7 @@ export async function start(root, exit) {
   }
 
   // Barras de atributos: a parte clara mostra o ganho das peças
-  const barras = (n, base = n) => [['Velocidade', 'top', 50, 45], ['Arrancada', 'accel', 12, 17], ['Curva', 'grip', 1, 1], ['Areia', 'offroad', 0, 1], ['Freio', 'freio', 0.4, 1.3]].map(([t, k, a, b]) => { const w = (v) => clamp((v - a) / b, 0.03, 1) * 100, o = w(base[k] ?? 1), q = w(n[k] ?? 1); return `<li><span>${t}</span><i><em style="width:${Math.max(o, q)}%" class="${q >= o ? 'mais' : 'menos'}"></em><em style="width:${Math.min(o, q)}%"></em></i></li>`; }).join('');
+  const barras = (n, base = n) => [['Velocidade', 'top', 36, 40], ['Arrancada', 'accel', 5, 12], ['Curva', 'grip', 1, 1], ['Areia', 'offroad', 0, 1], ['Freio', 'freio', 0.4, 1]].map(([t, k, a, b]) => { const w = (v) => clamp((v - a) / b, 0.03, 1) * 100, o = w(base[k] ?? 1), q = w(n[k] ?? 1); return `<li><span>${t}</span><i><em style="width:${Math.max(o, q)}%" class="${q >= o ? 'mais' : 'menos'}"></em><em style="width:${Math.min(o, q)}%"></em></i></li>`; }).join('');
   function showMenu() {
     mode = 'menu'; if (aPe) entrar(); input.unlock(); lembrar();
     const c = CARS[carIdx], m = modsDe(c);
@@ -282,7 +282,7 @@ export async function start(root, exit) {
   function showResult() {
     mode = 'result'; input.unlock();
     const def = race.def, old = best(def.id), rec = !old || race.finalTime < old;
-    if (rec) store.set('mare.tempo.' + def.id, race.finalTime);
+    if (rec) store.set('mare.tempo2.' + def.id, race.finalTime);
     const linhas = rendeu(def.id, { place: race.place, recorde: rec && !!old, drift: race.drift, batidas: race.batidas }), ganho = linhas.reduce((s, l) => s + l[1], 0); ganhar(ganho, `${race.place}º em ${def.name}`);
     // O que esse dinheiro já compra, ou quanto falta para o próximo
     const lista = [...CARS.filter((c) => !temVeiculo(c.id)).map((c) => ({ nome: c.name, preco: preco(c.preco), app: 'loja', id: c.id })), ...CASAS.filter((c) => !save.casas.includes(c.id)).map((c) => ({ nome: c.nome, preco: preco(c.preco), app: 'imoveis', id: c.id }))].filter((q) => q.app === 'imoveis' || vagaLivre()).sort((a, b) => a.preco - b.preco), alvo = lista.filter((q) => q.preco <= save.grana).at(-1) || lista[0];
@@ -317,12 +317,11 @@ export async function start(root, exit) {
     snd = { g, f, o1, o2, skid: audio.loop(1500, 'bandpass'), sea: audio.loop(480), wind: audio.loop(900, 'bandpass') };
   }
   let rpm = 0;
-  function gear(v) { const ratios = [0, 12, 22, 33, 45, 58]; let g = 1; while (g < 6 && v > ratios[g]) g++; return g; }
+  const gear = (v) => cambio(v, body.stats.top).g;
   function sound(t, throttle) {
     if (!snd) return;
-    const live = mode === 'drive' && !aPe, now = audio.ctx.currentTime, v = Math.abs(body.speed), g = gear(v);
-    const lo = [0, 0, 9, 18, 28, 39, 51][g], hi = [0, 12, 22, 33, 45, 58, 74][g];
-    rpm = lerp(rpm, g === 1 ? 0.12 + (v / 12) * 0.85 : 0.35 + ((v - lo) / (hi - lo)) * 0.6, 0.2);
+    const live = mode === 'drive' && !aPe, now = audio.ctx.currentTime, v = Math.abs(body.speed);
+    rpm = lerp(rpm, cambio(v, body.stats.top).giro, 0.2);
     const fr = (34 + rpm * 118) * (body.spec.som || 1) * (0.45 + 0.55 * lento);
     snd.o1.frequency.setTargetAtTime(fr, now, 0.03);
     snd.o2.frequency.setTargetAtTime(fr * 0.502, now, 0.03);
@@ -331,7 +330,7 @@ export async function start(root, exit) {
     const sl = body.onGround && live ? clamp((Math.abs(body.slip) - 2.5) / 9, 0, 1) : 0;
     snd.skid.gain.setTargetAtTime(sl * (body.surface === 'road' ? 0.28 : 0.12), now, 0.05);
     snd.skid.freq.setTargetAtTime(body.surface === 'road' ? 1500 : 500, now, 0.05);
-    snd.wind.gain.setTargetAtTime(live ? clamp(v / 70, 0, 1) ** 2 * 0.22 : 0, now, 0.1);
+    snd.wind.gain.setTargetAtTime(live ? clamp(v / 58, 0, 1) ** 2 * 0.22 : 0, now, 0.1);
     const shore = clamp(1 - onde().y / 14, 0.15, 1);
     snd.sea.gain.setTargetAtTime(shore * (0.1 + 0.06 * Math.sin(t * 0.7)), now, 0.3);
   }
@@ -348,7 +347,7 @@ export async function start(root, exit) {
   function trocaCam() { cam = aPe ? (cam === 2 ? 0 : 2) : (cam + 1) % 3; save.cam = cam; guardar(); snapCam = true; big('Câmera: ' + (aPe && cam !== 2 ? 'por cima do ombro' : CAMS[cam]), 0.8, 'small'); }
   function primeiraPessoa(G, v, dt) {
     const m = body.model, g = clamp(G, -2.6, 2.6), D = m.medidas; if (!D) { // carro: o corpo balança com a força da curva e da freada
-      if (!cabine) cuidarCabine(); if (snapCam) forca.set(0, 0); const [x, y, z] = cabine.D.olho; forca.x = damp(forca.x, clamp((body.yawRate || 0) * body.speed * -0.0016, -0.045, 0.045), 4, dt); forca.y = damp(forca.y, clamp((body.accel || 0) * -0.0018, -0.05, 0.05), 4, dt); olhaCurva = snapCam ? 0 : damp(olhaCurva, clamp((body.yawRate || 0) * 0.16, -0.2, 0.2), 4, dt);
+      if (!cabine) cuidarCabine(); if (snapCam) forca.set(0, 0); const [x, y, z] = cabine.D.olho; forca.x = damp(forca.x, clamp((body.yawRate || 0) * body.speed * -0.0024, -0.045, 0.045), 4, dt); forca.y = damp(forca.y, clamp((body.accel || 0) * -0.0031, -0.05, 0.05), 4, dt); olhaCurva = snapCam ? 0 : damp(olhaCurva, clamp((body.yawRate || 0) * 0.16, -0.2, 0.2), 4, dt);
       m.shell.updateWorldMatrix(true, false); camera.position.copy(tmp.set(x + forca.x, y, z + forca.y + Math.max(0, Math.abs(g) - 1.2) * 0.06).applyMatrix4(m.shell.matrixWorld)); q1.copy(m.group.quaternion).multiply(q2.setFromEuler(e1.set(m.shell.rotation.x * 0.6, 0, m.shell.rotation.z * 0.6)));
       const a = g + olhaCurva, b = -0.13 - sobe * 0.8; cabine.atras(Math.abs(g) > 1.15); tmp.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).applyQuaternion(q1); camera.up.copy(Q0).applyQuaternion(q1); camera.lookAt(look.copy(camera.position).add(tmp)); camera.up.copy(Q0); return;
     }
@@ -408,7 +407,7 @@ export async function start(root, exit) {
     shake = Math.max(shake * Math.exp(-7 * dt), body.impact * 0.5, body.surface !== 'road' && body.onGround ? v * 0.0009 : 0);
     camera.position.x += Math.sin(t * 61) * shake * 0.18;
     camera.position.y += Math.sin(t * 73) * shake * 0.18;
-    camera.fov = damp(camera.fov, (cam === 2 ? 74 : 60) + Math.min(v, 70)  * (cam === 2 ? 0.2 : 0.32) - (1 - lento) * 9 + clamp(1 - camera.aspect, 0, 0.55) * 26, 5, real); // tela em pé: abre a lente
+    camera.fov = damp(camera.fov, (cam === 2 ? 74 : 60) + Math.min(v, 60) * (cam === 2 ? 0.2 : 0.32) - (1 - lento) * 9 + clamp(1 - camera.aspect, 0, 0.55) * 26, 5, real); // tela em pé: abre a lente
     camera.updateProjectionMatrix();
     snapCam = false;
   }
@@ -589,7 +588,7 @@ export async function start(root, exit) {
       };
       const gp = controle();
       if (gp) {
-        if (Math.abs(gp.axes[0]) > 0.12) ctl.steer = -gp.axes[0];
+        const gx = gp.axes[0], ga = Math.min(1, (Math.abs(gx) - 0.1) / 0.88); if (ga > 0) ctl.steer = -Math.sign(gx) * ga ** 1.5; // perto do meio a alavanca é mais fina
         ctl.throttle = Math.max(ctl.throttle, gp.buttons[7]?.value || 0);
         ctl.brake = Math.max(ctl.brake, gp.buttons[6]?.value || 0);
         ctl.hand ||= gp.buttons[0]?.pressed; ctl.empina ||= gp.buttons[2]?.pressed;

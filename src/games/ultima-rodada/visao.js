@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { canvasTexture } from '../../shared/textures.js';
+import { PROFUNDIDADE } from '../../shared/shell.js';
+import { filtraTudo } from '../../shared/receitas.js';
 import { GUN_INFO, MAO, MIRA, PIVOT, RING, buildView, maos } from './models.js';
 import { BOMBEIA, CICLO, CORTA, OLHA, PUXA, SACA, TROCA, TUBO } from './gestos.js';
 import { NP, junto, mistura } from './maos.js';
@@ -50,10 +52,12 @@ export class Visao {
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
-  aquece(r) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
+  aquece(r) { this.comTudo(() => { this.marca(r); this.render(r); }); }
+  /** Põe todas as armas em cena só enquanto `faz` roda */
+  comTudo(faz) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
     const fora = []; this.scene.traverse((o) => { if (o.isMesh && (o.frustumCulled || !o.visible)) { fora.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); // lente e relógio ficam fora do quadro e só subiam no meio da partida
-    this.render(r); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
-    F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); }
+    const res = faz(); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
+    F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); return res; }
   vesteMaos() { const m = maos(); if (this.maos === m) return; if (this.maos) this.scene.remove(this.maos.d.g, this.maos.e.g); this.maos = m; this.scene.add(m.d.g, m.e.g); }
   get olhando() { return this.look < OLHA[this.info?.hold]?.fim - 0.9; }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
@@ -231,8 +235,21 @@ export class Visao {
     if (turn) { g.rotation.x = turn; g.position.set(0, py, pz).sub(TMP.set(0, py, pz).applyAxisAngle(AX, turn)); }
     const giro = turn + phi + psi, vel = Math.abs(giro - (this.giro ?? giro)) / Math.max(dt, 1e-3); this.giro = giro; this.abre = damp(this.abre, clamp(vel / 9, 0, 1), 14, dt);
   }
+  /** Texturas de lado: mais leituras na placa boa, menos na fraca */
+  filtro(r, nivel) {
+    const a = nivel > 3 ? 4 : nivel > 1 ? 2 : 1, v = this.root.children[0], F = (this.filtrado ??= []); if (F[0] === a && F[1] === v && F[2] === this.maos) return;
+    this.filtrado = [a, v, this.maos]; filtraTudo(r, this.scene, a);
+  }
   /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
   leve(sim) { this.semSombra = sim; this.sun.shadow.intensity = sim ? 0 : 1; }
+  /** Só a profundidade de braços e arma, antes do cenário (ver post.js) */
+  marca(r) {
+    this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
+    const fora = [], sm = r.shadowMap.autoUpdate; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isSprite || o.isPoints || o.isLine) && [o.material].flat().some((m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible)) fora.push(o); });
+    for (const o of fora) o.visible = false; this.scene.overrideMaterial = PROFUNDIDADE; r.shadowMap.autoUpdate = false;
+    r.render(this.scene, this.cam); r.getContext().depthRange(0, 1);
+    this.scene.overrideMaterial = null; r.shadowMap.autoUpdate = sm; for (const o of fora) o.visible = true;
+  }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
     const sh = this.sun.shadow; sh.autoUpdate = !sh.map || (this.capricha && !this.semSombra); if (!sh.autoUpdate && !this.semSombra && (this.vezSombra = !this.vezSombra)) sh.needsUpdate = true; // a sombra da arma nela mesma: quadro sim, quadro não

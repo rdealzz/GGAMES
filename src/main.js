@@ -6,7 +6,7 @@ import { bindDisplay, displaySettings, medirTela } from './shared/opcoes.js';
 import { store } from './shared/store.js';
 import { formatTime } from './shared/util.js';
 
-const recorde = (id, nome) => { const t = store.get('mare.tempo.' + id, null); return t ? [nome, formatTime(t)] : null; };
+const recorde = (id, nome) => { const t = store.get('mare.tempo2.' + id, null); return t ? [nome, formatTime(t)] : null; };
 const PROVAS = [['orla', 'Volta da Orla'], ['serra', 'Subida da Serra'], ['areia', 'Rali da Areia'], ['reta', 'Retão da BR'], ['descida', 'Descida do Morro'], ['centro', 'Circuito do Centro']];
 // Para adicionar um jogo novo: crie a pasta em src/games e registre aqui.
 const GAMES = [

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import { caixaRuido, ruido3 } from '../../shared/ruido.js';
 
 // Superfície das armas: grão do metal fosfatizado, textura do polímero, aço escovado, veio da madeira e verniz das pinturas.
 // Tudo nasce da posição na peça, em metros, então o desgaste tem o mesmo tamanho em qualquer arma.
 const RUIDO = `
 varying vec3 vO;varying float vG,vA;float gH;
-float hq(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float nq(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hq(i),hq(i+vec3(1,0,0)),f.x),mix(hq(i+vec3(0,1,0)),hq(i+vec3(1,1,0)),f.x),f.y),mix(mix(hq(i+vec3(0,0,1)),hq(i+vec3(1,0,1)),f.x),mix(hq(i+vec3(0,1,1)),hq(i+vec3(1,1,1)),f.x),f.y),f.z);}
+${ruido3('nq')}
 float risco(vec3 p,float a){vec2 q=vec2(p.z*cos(a)+p.y*sin(a),p.y*cos(a)-p.z*sin(a));float n=nq(vec3(q.x*26.,q.y*620.,p.x*30.+a));return smoothstep(.86,.95,n)*smoothstep(.45,.7,nq(vec3(q*34.,a*9.)));}
 `;
 // c: cor, r: rugosidade, m: metal, gH: relevo em metros. vG vale 1 nos chanfros, onde a mão e o coldre gastam primeiro
@@ -23,7 +23,7 @@ const TIPO = {
 /** Dá a um material a superfície `tipo`. `cor` é um trecho opcional que troca a cor de base (pinturas) */
 export function acabar(mat, tipo, cor = '', extra = null, chave = '') {
   mat.onBeforeCompile = (s) => {
-    extra?.(s);
+    extra?.(s); s.uniforms.caixaR = caixaRuido;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 gasto;varying vec3 vO;varying float vG,vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vG=gasto.x;vA=gasto.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gR,gM,lasca;' + RUIDO)
       .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `{ float px=length(fwidth(vO)),fino=1.-smoothstep(.0006,.0022,px); vec3 c=diffuseColor.rgb; float r=roughness,m=metalness; gH=0.; lasca=0.; ${cor} ${TIPO[tipo]} float sj=(1.-smoothstep(.3,.85,vA))*(.55+.45*nq(vO*160.)); c=mix(c,c*.35+vec3(.016,.013,.010),sj*.75); r=mix(r,.92,sj*.6); m*=1.-sj*.6; diffuseColor.rgb=c; gR=r; gM=m; }`) // canto fundo junta pó e óleo seco

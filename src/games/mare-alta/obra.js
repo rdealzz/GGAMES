@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RELEVO } from '../../shared/atmosfera.js';
 import { PROFUNDIDADE } from '../../shared/shell.js';
 import { noise, rng } from '../../shared/util.js';
-import { RUIDO, assa, assaReceita } from '../../shared/receitas.js';
+import { RUIDO, assa, assaReceita, filtra } from '../../shared/receitas.js';
 
 // Um material só para o bairro inteiro. Cada face diz o que é (parede, janela, telha, asfalto…)
 // e o desenho é calculado em metros: não borra de perto e gasta uma chamada por pedaço do mapa.
@@ -36,6 +36,8 @@ export function assarRua(renderer, lado = 1024) {
   const p = assaReceita(renderer, lado, 'reboco'); PISO.rbA.value = p.textures[0]; PISO.rbB.value = p.textures[1];
   pisos = [a, m, v, p]; PISO.asA.value = a.textures[0]; PISO.asB.value = a.textures[1]; PISO.asM.value = m.texture;
 }
+/** Leituras por ponto no chão visto de longe: menos na placa fraca */
+export const filtroRua = (renderer, vezes) => pisos?.forEach((r) => r.textures.forEach((t) => filtra(renderer, t, vezes)));
 
 const PLACAS = ['PADARIA PÃO QUENTE', 'FARMÁCIA DA ORLA', 'AÇAÍ DO PORTO', 'MERCADINHO MARÉ', 'BOTECO DO SIRI', 'SURF SHOP', 'PASTEL & CALDO', 'BARBEARIA', 'LOTÉRICA', 'SORVETERIA', 'POUSADA FAROL', 'CHAVEIRO', 'PEIXARIA', 'BIKE & CIA', 'PET SHOP', 'PAPELARIA', 'OFICINA MARÉ ALTA', 'POSTO MARÉ', 'LARGADA', 'CHEGADA', 'QUIOSQUE 1', 'QUIOSQUE 2', 'QUIOSQUE 3', 'VENDE-SE', 'BR-101  NORTE', 'PRAIA  2 km', 'SERRA  MIRANTE', 'CENTRO', 'IMOBILIÁRIA', 'AUTO CENTER', 'CORRIDA HOJE', 'GGAMES RACING',
   'ESCOLA MUNICIPAL', 'HOSPITAL DA ILHA', 'PRONTO-SOCORRO', 'SUPERMERCADO MARÉ', 'GINÁSIO DA ILHA', 'PARQUE DO LAGO', 'BOMBEIROS', 'HOTEL ATLÂNTICO', 'POSTO DA ESTRADA', 'RESTAURANTE', 'TRANSPORTES MARÉ', 'CERÂMICA MARÉ', 'DEPÓSITO', 'FÁBRICA DE GELO', 'FAZENDA SANTA LUZ', 'MADEIREIRA', 'USINA SOLAR'];

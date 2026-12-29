@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import url from '../assets/malhas/gente.bin?url';
 import { Esqueleto, basis, v3 } from './esqueleto.js';
 import { opt } from './opcoes.js';
+import { caixaRuido, ruido3 } from './ruido.js';
 import { clamp, damp, lerBytes, lerp } from './util.js';
 
 // Pessoas: rosto, corpo, cabelo e roupa montados na hora. Os dados vêm do MakeHuman (CC0), preparados por tools/gente.mjs e tools/gente_texturas.py
@@ -51,7 +52,7 @@ const COMUM = /* glsl */ `
 varying vec3 vR;varying vec2 vU;varying vec4 vT,vC1,vC2,vM;
 uniform mediump sampler2DArray tRosto,tCorpo,tPano,tCabelo,tPelo;
 float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+${ruido3('nn')}
 float bl(float a,float b,float v){return smoothstep(a,b,v);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 uniform float uso; // 0 = roupa de loja, 1 = roupa de quem está em campo: poeira, suor e sol
@@ -192,7 +193,7 @@ const LUZ = `#include <lights_physical_pars_fragment>
 
 export function materialGente() {
   if (MAT) return MAT;
-  const un = { tRosto: { value: TX.rosto }, tCorpo: { value: TX.corpo }, tPano: { value: TX.pano }, tCabelo: { value: TX.cabelo }, tPelo: { value: TX.pelo }, uso: USO };
+  const un = { tRosto: { value: TX.rosto }, tCorpo: { value: TX.corpo }, tPano: { value: TX.pano }, tCabelo: { value: TX.cabelo }, tPelo: { value: TX.pelo }, uso: USO, caixaR: caixaRuido };
   const vs = (s, r) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tp,cor1,cor2,msk;varying vec3 vR;varying vec2 vU;varying vec4 vT,vC1,vC2,vM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position;vU=uv;vT=tp;vC1=cor1;vC2=cor2;vM=msk;'); Object.assign(s.uniforms, un); void r; };
   const m = (MAT = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.85, side: THREE.DoubleSide, alphaToCoverage: true }));
   m.onBeforeCompile = (s) => {

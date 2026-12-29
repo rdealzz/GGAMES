@@ -7,11 +7,11 @@ import './sol.js'; // troca o filtro de sombra antes de qualquer material nascer
 import { opt, tela } from './opcoes.js';
 import { store } from './store.js';
 
-// Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer degrau e qualquer janela.
+// Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer janela.
 // O teto de pixels só segura janelas muito compridas e finas.
 const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os três degraus de baixo podem ir até 720 linhas: a tela é pequena e a placa também
-// Degraus de qualidade. O jogo sobe e desce sozinho para segurar o alvo de Ajustes (75 quadros por segundo) ou o que o monitor mostrar, o que for menor. Descer nunca
-// passa do piso de 1080p: o que sai de cena são os efeitos.
+// Degraus de qualidade. O jogo sobe e desce sozinho para segurar o alvo de Ajustes (75 quadros por segundo) ou o que o monitor mostrar, o que for menor. Primeiro saem
+// os efeitos. Só na qualidade automática, e só se a placa não aguentar nem sem eles, a imagem encolhe: ver `linhasDe`.
 // scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
 // perto: até onde carros e pessoas usam o modelo pesado
 // filtro: amostras da sombra do sol; ar: amostras da luz no ar (0 desliga); sonda: lados do reflexo por quadro (0,5 = um a cada dois)
@@ -28,6 +28,24 @@ const LEVELS = [
 export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
   const piso = Math.min(linhas / Math.min(w, h), Math.sqrt(PISO_MAX / (w * h)));
   return Math.max(piso + 1e-4, Math.min(L.scale, densidade, Math.sqrt(L.pixels / (w * h))));
+}
+
+// Abaixo do degrau 0 não há mais efeito para tirar. `aperto` 1 e 2 encolhem a imagem, até 720 linhas
+const APERTO = [1, 0.85, 0.7];
+/** Menor número de linhas num degrau. `nativo`: linhas da tela. Do degrau 1 para baixo não se desenha mais que a tela mostra */
+export const linhasDe = (level, aperto, nativo) => (level > 1 ? LINHAS : Math.max(Math.min(720, nativo), Math.round(Math.min(LINHAS, nativo) * APERTO[aperto])));
+const FRACA = /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i, SEM_PLACA = /SwiftShader|llvmpipe|Basic Render|Software/i;
+
+// Quanto a placa de vídeo leva por quadro. É o que diz se vale a pena baixar a qualidade: com o quadro preso no
+// ritmo do monitor (60, 30, 20...), a conta de quadros por segundo sozinha não mostra a melhora
+class Cronometro {
+  constructor(gl) { this.gl = gl; this.x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.fila = []; this.ms = 0; this.k = 0; }
+  abre() { if (!this.x || this.k++ % 4 || this.fila.length > 5) return; this.q = this.gl.createQuery(); this.gl.beginQuery(this.x.TIME_ELAPSED_EXT, this.q); }
+  fecha() {
+    const { gl, x, fila } = this; if (!x) return; if (this.q) { gl.endQuery(x.TIME_ELAPSED_EXT); fila.push(this.q); this.q = null; }
+    while (fila.length && gl.getQueryParameter(fila[0], gl.QUERY_RESULT_AVAILABLE)) { const q = fila.shift(), v = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); if (!gl.getParameter(x.GPU_DISJOINT_EXT) && v > 0.05 && v < 2000) this.ms = this.ms ? this.ms * 0.85 + v * 0.15 : v; }
+  }
+  zera() { this.ms = 0; for (const q of this.fila) this.gl.deleteQuery(q); this.fila = []; }
 }
 
 let teto = LEVELS.length - 1; // baixa se a placa de vídeo cair
@@ -78,13 +96,15 @@ export class Shell {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
     this.max = Math.min(teto, matchMedia('(pointer: coarse)').matches ? 4 : 9); // celular: nitidez demais esquenta e derruba os quadros
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max); // começa onde a última partida ficou firme
-    this.level = this.pedido ?? this.level; this.feito = opt.quality;
-    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
+    this.placa = placa; this.relogio = new Cronometro(g); this.cpu = 0;
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // perguntar por erro obriga a esperar cada shader ficar pronto, um por um
+    this.poeDegrau(Math.min(store.get('degrau', FRACA.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max)); // começa onde a última partida ficou firme
+    if (this.pedido !== null) this.poeDegrau(this.pedido); this.feito = opt.quality; tela.gargalo = () => this.gargalo;
+    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 2.5, up: 0, firme: 0, antes: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level], toque = matchMedia('(pointer: coarse)').matches;
       // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
-      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1, toque && this.level < 3 && !this.lisa ? CELULAR : LINHAS));
+      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1, toque && this.level < 3 && !this.lisa ? CELULAR : opt.quality === 'auto' && !this.lisa ? this.minimo(w, h) : LINHAS));
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
       this.post.samples = c.width * c.height > 4.2e6 ? Math.min(2, L.samples) : L.samples; // com imagem maior que a tela, 2 já bastam
@@ -114,10 +134,20 @@ export class Shell {
   }
   /** Compila os materiais e manda tudo para a placa de vídeo antes de começar. Sem isso, cada peça nova que aparece dá um engasgo */
   async aquecer(cena, cam, passes) {
-    this.renderer.setRenderTarget(this.post.main); this.post.aquece();
-    try { await Promise.race([this.renderer.compileAsync(cena, cam), new Promise((ok) => setTimeout(ok, 12000))]); } catch { /* sem compilação paralela: compila no primeiro quadro */ }
+    await this.compila((r) => [r.compileAsync(cena, cam)]);
     if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
   }
+  /** Pede todos os shaders de uma vez e espera: a placa faz vários ao mesmo tempo, em vez de um por um. `pede(r)` devolve as promessas de compileAsync; `avisa` recebe de 0 a 1 */
+  async compila(pede, avisa) {
+    const r = this.renderer; r.setRenderTarget(this.post.main); let fim = false;
+    try {
+      this.post.aquece(); const l = pede(r); r.setRenderTarget(null);
+      if (avisa) (async () => { while (!fim) { const p = r.info.programs; avisa(p.filter((x) => x.isReady()).length / Math.max(1, p.length)); await new Promise((ok) => setTimeout(ok, 80)); } })();
+      await Promise.race([Promise.all(l), new Promise((ok) => setTimeout(ok, 25000))]);
+    } catch (e) { console.warn(e); /* sem compilação paralela: compila no primeiro quadro */ } finally { fim = true; r.setRenderTarget(null); }
+  }
+  /** Enquanto a partida carrega, os quadros lentos não contam para a qualidade */
+  set carregando(v) { this.parado = v; const g = this.gov; g.t = g.n = g.late = 0; g.wait = Math.max(g.wait, 2); this.relogio.zera(); }
   enviar(cena, cam, passes = []) {
     const r = this.renderer, alvo = this.post.main, mudou = [], lods = [];
     cena.traverse((o) => { if (o.isLOD && o.autoUpdate) { o.autoUpdate = false; lods.push(o); } o.userData.versao?.(1); if (o === cena || o.isLight || // sem isto só a versão de longe subia, e a de perto engasgava ao chegar
@@ -156,27 +186,43 @@ export class Shell {
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0; g.desde += 0.5;
     if (this.lisa) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(false); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
-    if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
+    if (bad < 0.05 && ++g.firme === 40) store.set('degrau', this.degrau); else if (bad >= 0.05) g.firme = 0;
     this.fix(); if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') return;
-    if (g.antes && fps < A * 0.95 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
-      g.piso = g.antes * 0.85; this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 5; // e não tenta de novo enquanto ficar nesse ritmo
-      this.applyLevel(); return;
-    }
-    // Trocar de nível recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num nível que já não segurou
+    // `folga`: a placa termina bem antes do prazo. Quadro lento com folga = quem segura é o processador, o monitor ou o navegador, e baixar não ajuda
+    const ms = this.relogio.ms, meta = 1000 / A, folga = ms > 0 && ms < meta * 0.75;
+    // Trocar de degrau recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num degrau que já não segurou
     // Acima de 60 vale trocar efeito por fluidez, mas não a imagem inteira: aí ele para no degrau 2
     if (fps < A * 0.95 && bad > 0.12 && (fps < 57 || this.level > 2)) {
       if (g.piso && fps > g.piso) return;
-      if (fps > A * 0.63 && ++g.ruim < 3) return; g.ruim = 0; if (g.desde < 30) g.teto = Math.min(g.teto, this.level - 1);
-      if (!g.antes) { g.antes = fps; g.nivel = this.level; g.inutil = 0; }
-      if (this.level > 0) { this.level = Math.max(0, this.level - (fps < A * 0.63 && this.level !== 3 ? 2 : 1)); this.applyLevel(); }
+      if (fps > A * 0.63 && ++g.ruim < 3) return; g.ruim = 0;
+      if (!g.antes) { g.antes = fps; g.degrau = this.degrau; }
+      if (folga || this.degrau <= this.fundo) { // não é a placa, ou já não há o que tirar
+        g.piso = fps * 0.85; if (ms ? folga : fps < g.antes * 1.06) this.muda(ms ? g.degrau : Math.min(g.degrau, 1)); g.antes = 0; g.wait = 5; return; // devolve a imagem e não tenta de novo enquanto ficar nesse ritmo
+      }
+      if (g.desde < 30) g.teto = Math.min(g.teto, this.degrau - 1);
+      this.muda(Math.max(this.fundo, this.degrau - (ms > meta * 2.2 ? 3 : ms > meta * 1.5 || (!ms && fps < A * 0.63) ? 2 : 1)));
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
-    } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < Math.min(this.max, g.teto)) { this.level++; g.good = g.desde = 0; g.wait = 1.5; this.applyLevel(); }
+    } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > 8 + g.up && this.degrau < Math.min(this.max, g.teto) && !(ms > meta * 0.8)) { this.muda(this.degrau + 1); g.good = g.desde = 0; g.wait = 1.5; }
+  }
+  // Degrau contínuo: de 6 a 0 são os LEVELS; -1 e -2 são o 0 com a imagem menor
+  get degrau() { return this.level - this.aperto; }
+  poeDegrau(d) { this.level = Math.max(0, d); this.aperto = Math.max(0, -d); }
+  muda(d) { if (d === this.degrau) return; this.poeDegrau(d); this.relogio.zera(); this.applyLevel(); }
+  minimo(w, h) { return linhasDe(this.level, this.aperto, Math.min(w, h) * (devicePixelRatio || 1)); }
+  /** Último degrau que ainda muda a imagem nesta tela */
+  get fundo() { const n = Math.min(this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight) * (devicePixelRatio || 1), L = (a) => linhasDe(0, a, n); return matchMedia('(pointer: coarse)').matches || L(1) === L(0) ? 0 : L(2) === L(1) ? -1 : -2; }
+  /** Em palavras, o que segura os quadros: vai para Ajustes */
+  get gargalo() {
+    const f = this.fps, ms = this.relogio.ms; if (!f) return ''; if (SEM_PLACA.test(this.placa)) return 'O navegador está sem aceleração de vídeo. Ligue "Usar aceleração gráfica" nas configurações dele.';
+    const n = `${Math.round(f)} quadros por segundo em ${this.linhas}p${ms ? `; placa de vídeo ${ms.toFixed(0)} ms` : ''}; processador ${this.cpu.toFixed(0)} ms por quadro.`;
+    if (f >= this.alvo * 0.93) return n; if (ms * this.alvo > 750) return `${n} Quem segura é a placa de vídeo${FRACA.test(this.placa) ? ' integrada. Se o computador tiver outra placa, escolha "Alto desempenho" para o navegador nas configurações gráficas do Windows' : ''}.`;
+    if (this.cpu * this.alvo > 750) return `${n} Quem segura é o processador.`; return ms ? `${n} O computador tem folga: quem segura é o navegador ou o monitor. Veja se o carregador está ligado e se a economia de energia do navegador está desligada.` : n;
   }
   /** Quadros por segundo que o jogo tenta segurar: o monitor é o teto, passar dele não muda o que se vê */
-  get alvo() { return Math.min(tela.hz, opt.alvo); }
+  get alvo() { return Math.min(Math.max(60, tela.hz), opt.alvo); } // medida abaixo de 60 costuma ser página pesada, não monitor
   /** Degrau pedido em Ajustes, ou null no automático */
   get pedido() { return opt.quality === 'auto' ? null : Math.min(this.max, { baixa: 1, media: 3, alta: 5 }[opt.quality] ?? this.max); }
-  fix() { const want = this.pedido ?? this.level; if (want === this.level && this.feito === opt.quality) return; this.level = want; this.feito = opt.quality; this.applyLevel(); }
+  fix() { const want = this.pedido ?? this.level; if (want === this.level && this.feito === opt.quality) return; this.level = want; this.aperto = 0; this.feito = opt.quality; this.applyLevel(); }
   run(frame) {
     let last = performance.now(), erros = 0;
     const tick = (now) => {
@@ -184,17 +230,19 @@ export class Shell {
       requestAnimationFrame(tick); // antes do quadro: um erro isolado não congela o jogo
       const raw = Math.max(0.0001, (now - last) / 1000);
       last = now;
-      this.govern(raw);
+      if (!this.parado) this.govern(raw);
+      const t0 = performance.now(), sol = this.sombraAlterna && this.sun?.isSunLight && this.sun.shadow; this.relogio.abre();
+      if (sol) { sol.autoUpdate = this.level > 2; sol.needsUpdate = !sol.map || (this.par = !this.par); } // nos degraus baixos a sombra se refaz a cada dois quadros. O jogo de carro não pede: lá ela descolaria do carro
       try { frame(import.meta.env.DEV && window.__dt || Math.min(raw, 0.05), now / 1000); erros = 0; } catch (e) {
         if (!erros++) console.error(e);
         if (erros === 45) avisarQueda(String(e?.stack || e).slice(0, 400));
       }
-      this.input.endFrame();
+      this.relogio.fecha(); this.cpu += (performance.now() - t0 - this.cpu) * 0.05; this.input.endFrame();
     };
     requestAnimationFrame(tick);
   }
   dispose(...cenas) {
-    this.abort.abort();
+    this.abort.abort(); tela.gargalo = () => '';
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     navigator.keyboard?.unlock?.();
     cenas.forEach(soltar);

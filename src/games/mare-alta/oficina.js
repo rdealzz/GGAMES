@@ -5,11 +5,11 @@ import { RODAS } from './rodas.js';
 
 // Peças de desempenho. Cada nível soma nos números do carro.
 export const PERF = {
-  motor: { nome: 'Motor', niveis: ['Original', 'Remapeado', 'Preparado', 'De corrida'], soma: { top: 2.6, accel: 0.9 } },
-  turbo: { nome: 'Turbo', niveis: ['Sem', 'Simples', 'Biturbo', 'Big turbo'], soma: { top: 1.4, accel: 1.1 } },
-  cambio: { nome: 'Câmbio', niveis: ['Original', 'Curto', 'Sequencial', 'De corrida'], soma: { accel: 0.8, top: 0.4 } },
-  freios: { nome: 'Freios', niveis: ['Originais', 'Esportivos', 'Ventilados', 'Cerâmica'], soma: { freio: 0.14 } },
-  peso: { nome: 'Alívio de peso', niveis: ['Nenhum', 'Leve', 'Médio', 'Extremo'], soma: { accel: 0.5, grip: 0.025, freio: 0.03 } },
+  motor: { nome: 'Motor', niveis: ['Original', 'Remapeado', 'Preparado', 'De corrida'], soma: { top: 1.4, accel: 0.28 } },
+  turbo: { nome: 'Turbo', niveis: ['Sem', 'Simples', 'Biturbo', 'Big turbo'], soma: { top: 0.9, accel: 0.36 } },
+  cambio: { nome: 'Câmbio', niveis: ['Original', 'Curto', 'Sequencial', 'De corrida'], soma: { accel: 0.26, top: 0.3 } },
+  freios: { nome: 'Freios', niveis: ['Originais', 'Esportivos', 'Ventilados', 'Cerâmica'], soma: { freio: 0.08 } },
+  peso: { nome: 'Alívio de peso', niveis: ['Nenhum', 'Leve', 'Médio', 'Extremo'], soma: { accel: 0.2, grip: 0.025, freio: 0.02 } },
 };
 export const PNEUS = {
   rua: { nome: 'Rua', nota: 'Equilibrado' }, esporte: { nome: 'Esportivo', nota: 'Mais curva no asfalto', grip: 0.09, offroad: -0.08 },

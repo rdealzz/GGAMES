@@ -96,7 +96,7 @@ export class Celular {
       ${meu ? '' : `<button class="azul" data-f="comprarcasa" data-v="${id}" ${falta > 0 ? 'disabled' : ''}>${falta > 0 ? `Faltam ${reais(falta)}` : 'Comprar'}</button>`}<button data-f="rota" data-v="casa:${id}">Traçar rota</button><button data-f="carona" data-v="casa:${id}">Ir de carona${save.livre ? '' : ' (R$ 40)'}</button>${meu ? `<button class="perigo" data-f="vendercasa" data-v="${id}">Vender por ${reais(c.preco * 0.8)}</button>` : ''}</div>`;
   }
   // ── Veículos ──
-  barras(s) { return `<ul class="cel-barras">${[['Velocidade', (s.top - 50) / 40], ['Arrancada', (s.accel - 10) / 14], ['Curva', (s.grip - 0.9) / 1], ['Areia', s.offroad]].map(([n, v]) => `<li><span>${n}</span><i><em style="width:${clamp(v, 0.04, 1) * 100}%"></em></i></li>`).join('')}</ul>`; }
+  barras(s) { return `<ul class="cel-barras">${[['Velocidade', (s.top - 36) / 34], ['Arrancada', (s.accel - 5) / 9], ['Curva', (s.grip - 0.9) / 1], ['Areia', s.offroad]].map(([n, v]) => `<li><span>${n}</span><i><em style="width:${clamp(v, 0.04, 1) * 100}%"></em></i></li>`).join('')}</ul>`; }
   tela_loja(id) {
     if (!id) return `${this.topo('Veículos')}<div class="cel-rola">${[...CARS].sort((a, b) => a.preco - b.preco).map((c) => `<button class="cartao" data-f="ver" data-v="${c.id}">${this.foto('carro:' + c.id)}<span><b>${c.name}</b><small>${c.note}</small><em>${temVeiculo(c.id) ? 'Já é seu' : save.livre ? 'Livre' : reais(c.preco)}</em></span></button>`).join('')}</div>`;
     const c = CARS.find((k) => k.id === id), meu = temVeiculo(id), falta = preco(c.preco) - save.grana, cor = (this.cor ??= {})[id] || c.color, sem = !meu && save.frota.length >= Math.max(1, vagas());
