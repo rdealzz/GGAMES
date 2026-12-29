@@ -1,4 +1,4 @@
-// Esculpe os combatentes e as mãos em primeira pessoa: `npm run esculpir`
+// Esculpe os combatentes: `npm run esculpir` (as mãos em primeira pessoa ficam em mao.mjs)
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { box, build, both, cone, cut, ell, fold, mirror, noise, pack, plane, shell } from './sdf.mjs';
@@ -104,40 +104,7 @@ const soldier = build([jacket, pants, pocketL, head, helmet, vest, armband, hand
 const far = (l, c) => ({ ...l, cell: c });
 const soldierFar = build([far(jacket, 0.03), far(pants, 0.03), far(head, 0.022), far(helmet, 0.0165), far(vest, 0.021), far(hands, 0.02), far(boots, 0.023)], bones);
 
-// ── Mãos em primeira pessoa, em volta do punho (origem da arma, cano em -Z) ──
-function finger(pts, r, extra = {}) { const o = []; for (let i = 0; i < pts.length - 1; i++) { const a = r * (1 - i * 0.07); o.push({ f: cone(pts[i], pts[i + 1], a, a * 0.94), k: i ? 0.0035 : 0.01, ...extra }); if (i) o.push({ f: ell(pts[i], [a * 1.06, a * 1.06, a * 1.06]), k: 0.004, ...extra }); } return o; }
-function hand(wrist, elbow, knuckles, thumb, palm) {
-  const p = [];
-  knuckles.forEach((f, i) => { p.push({ f: cone(wrist.map((v, a) => v + (f[0][a] - v) * 0.16), f[0], 0.0165, 0.0128), k: 0.017 }); p.push(...finger(f, [0.0102, 0.0106, 0.0102, 0.0092][i])); });
-  p.push(...finger(thumb, 0.0135)); p.push({ f: ell(palm[0], palm[1]), k: 0.016 });
-  const dir = elbow.map((v, i) => v - wrist[i]), L = Math.hypot(...dir), u = dir.map((v) => v / L), q = (t) => wrist.map((v, i) => v + u[i] * t);
-  p.push({ f: cone(wrist, q(0.05), 0.0265, 0.029), k: 0.014 });
-  const seam = (x, y, z) => -0.0009 * (noise(x * 160, y * 160, z * 160) - 0.5) - 0.0016 * (fold(noise(x * 45, y * 45, z * 45)) ** 3 - 0.2);
-  const lo = [0, 1, 2].map((a) => Math.min(...[wrist, q(0.05), ...knuckles.flat(), ...thumb].map((v) => v[a])) - 0.04), hi = [0, 1, 2].map((a) => Math.max(...[wrist, q(0.05), ...knuckles.flat(), ...thumb].map((v) => v[a])) + 0.04);
-  const layers = [{ mat: M.glove, cell: 0.0031, lo, hi, prims: p, disp: seam, ao: 0.022 }];
-  // Proteção rígida nos nós dos dedos e fita do pulso
-  const hard = knuckles.map((f) => { const mid = f[0].map((v, a) => v + (palm[2][a]) * 0.0065); return { f: ell(mid, [0.0105, 0.0105, 0.0105]), k: 0.005, mat: M.hard }; });
-  knuckles.forEach((f) => { const m = f[0].map((v, a) => v + (f[1][a] - v) * 0.5 + palm[2][a] * 0.0055); hard.push({ f: ell(m, [0.0085, 0.0085, 0.0085]), k: 0.002, mat: M.pouch }); });
-  layers.push({ cell: 0.0031, lo, hi, prims: hard, ao: 0.015 });
-  const tapeF = shell(cone(q(0.012), q(0.034), 0.0305, 0.0315), 0.0024), perp = (x, y, z) => Math.abs((x - wrist[0]) * u[0] + (y - wrist[1]) * u[1] + (z - wrist[2]) * u[2] - 0.023) - 0.011;
-  layers.push({ mat: M.strap, cell: 0.0032, lo, hi, prims: [{ f: both(tapeF, perp, 0.002) }], ao: 0.015 });
-  const s0 = q(0.052), s1 = q(L), slo = [0, 1, 2].map((a) => Math.min(s0[a], s1[a]) - 0.08), shi = [0, 1, 2].map((a) => Math.max(s0[a], s1[a]) + 0.08);
-  layers.push({ mat: M.jacket, cell: 0.0062, k: 0.012, lo: slo, hi: shi, ao: 0.03, prims: [{ f: cone(s0, s1, 0.036, 0.056) }, { f: cone(q(0.052), q(0.066), 0.0385, 0.0385), k: 0.004 }], disp: (x, y, z) => { const t = (x - wrist[0]) * u[0] + (y - wrist[1]) * u[1] + (z - wrist[2]) * u[2]; return -0.0065 * (fold(noise(x * 16 + 5, t * 46 + noise(x * 24, y * 24, z * 24) * 3, y * 16)) ** 2 - 0.3) * Math.min(1, Math.max(0, (t - 0.06) * 14)); } });
-  return build(layers);
-}
-const n3 = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
-const direita = hand([0.014, -0.062, 0.112], [0.1, -0.23, 0.46],
-  [[[0.031, -0.008, 0.022], [0.031, -0.004, -0.024], [0.016, -0.005, -0.046], [-0.002, -0.007, -0.046]], [[0.036, -0.03, 0.018], [0.034, -0.032, -0.022], [0.006, -0.034, -0.037], [-0.02, -0.034, -0.024], [-0.026, -0.034, -0.008]], [[0.036, -0.051, 0.024], [0.034, -0.053, -0.014], [0.006, -0.055, -0.029], [-0.02, -0.055, -0.016], [-0.026, -0.055, 0]], [[0.032, -0.07, 0.033], [0.031, -0.073, 0], [0.006, -0.075, -0.014], [-0.017, -0.075, -0.004], [-0.022, -0.075, 0.01]]],
-  [[0.004, -0.03, 0.082], [-0.018, -0.008, 0.055], [-0.031, 0.004, 0.018], [-0.031, 0.006, -0.008]], [[0.016, -0.045, 0.066], [0.021, 0.034, 0.03], n3([1, 0.25, 0])]);
-const apoio = hand([-0.034, -0.052, 0.092], [-0.2, -0.25, 0.4],
-  [[[0.012, -0.024, -0.036], [0.038, -0.012, -0.043], [0.044, 0.014, -0.042], [0.034, 0.032, -0.04]], [[0.013, -0.027, -0.013], [0.041, -0.014, -0.017], [0.047, 0.015, -0.017], [0.036, 0.035, -0.016]], [[0.011, -0.028, 0.01], [0.04, -0.015, 0.009], [0.046, 0.013, 0.008], [0.036, 0.032, 0.008]], [[0.006, -0.028, 0.032], [0.034, -0.018, 0.034], [0.042, 0.005, 0.033], [0.035, 0.022, 0.032]]],
-  [[-0.028, -0.036, 0.042], [-0.041, -0.012, 0.008], [-0.04, 0.012, -0.022], [-0.034, 0.024, -0.042]], [[-0.012, -0.032, 0.03], [0.03, 0.018, 0.042], n3([0.1, -1, 0])]);
-const pistola = hand([-0.05, -0.085, 0.092], [-0.21, -0.25, 0.42],
-  [[[-0.046, -0.026, 0.004], [-0.03, -0.028, -0.04], [0.004, -0.031, -0.055], [0.032, -0.031, -0.042]], [[-0.049, -0.047, 0.008], [-0.031, -0.05, -0.034], [0.004, -0.052, -0.048], [0.034, -0.052, -0.034]], [[-0.048, -0.067, 0.014], [-0.03, -0.071, -0.025], [0.004, -0.073, -0.038], [0.032, -0.073, -0.024]], [[-0.044, -0.085, 0.024], [-0.028, -0.09, -0.01], [0.002, -0.092, -0.022], [0.026, -0.091, -0.01]]],
-  [[-0.036, -0.045, 0.064], [-0.044, -0.014, 0.034], [-0.041, 0, -0.004], [-0.038, 0.004, -0.032]], [[-0.043, -0.055, 0.045], [0.018, 0.034, 0.03], n3([-1, 0, 0])]);
-
-for (const [n, m] of Object.entries({ soldier, soldierFar, direita, apoio, pistola })) console.log(n, m.pos.length / 3, 'vértices', m.idx.length / 3, 'triângulos');
-const S = pack({ soldier, soldierFar }), H = pack({ direita, apoio, pistola });
+for (const [n, m] of Object.entries({ soldier, soldierFar })) console.log(n, m.pos.length / 3, 'vértices', m.idx.length / 3, 'triângulos');
+const S = pack({ soldier, soldierFar });
 writeFileSync(new URL('../src/assets/malhas/combatente.bin', import.meta.url), gzipSync(S, { level: 9 }));
-writeFileSync(new URL('../src/assets/malhas/maos.bin', import.meta.url), gzipSync(H, { level: 9 }));
-console.log('KB', (S.length / 1024) | 0, (H.length / 1024) | 0);
+console.log('KB', (S.length / 1024) | 0);

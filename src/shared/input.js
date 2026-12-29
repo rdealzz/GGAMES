@@ -12,7 +12,9 @@ export class Input {
     this.jogando = () => false; // o jogo diz quando está em partida
     this.ctrlLivre = false; // em tela cheia o navegador entrega o Ctrl para o jogo
     this.soltei = false;
+    this.toque = matchMedia('(pointer: coarse)').matches; // o que a pessoa está usando agora: dedo ou mouse
     const o = { signal };
+    addEventListener('pointerdown', (e) => { this.toque = e.pointerType === 'touch' || (e.pointerType === 'pen' && this.toque); }, { signal, capture: true });
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, select, textarea')) return;
       const botao = e.target.matches?.('button, a');
@@ -46,6 +48,7 @@ export class Input {
     }, o);
   }
   async lock() {
+    if (this.toque) return; // no toque não há mouse para prender
     if (!this.el.requestPointerLock) { this.freeLook = true; return; }
     try {
       await this.el.requestPointerLock();

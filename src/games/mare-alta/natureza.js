@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, recorte, reliefTexture, speckle } from '../../shared/textures.js';
 import { clamp, fbm, noise, rng } from '../../shared/util.js';
+import { LUZ_FOLHA } from './obra.js';
 import { HALF, costa, inland, orlaZ, pedraEm } from './mapa.js';
 
 // Folhas desenhadas em canvas com fundo transparente
@@ -12,15 +13,21 @@ function folhaCoco() {
     g.strokeStyle = '#a59a55'; g.lineWidth = 5; g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 22); g.stroke();
   });
 }
+// Ramo: galhinhos que saem do meio e se dividem, com folhas aos pares. Sobra vão entre eles, por onde a luz passa
 function ramoFolhas(tom) {
   return recorte(512, 512, (g, w) => {
-    g.clearRect(0, 0, w, w); const r = rng(tom + 3);
-    g.strokeStyle = '#4a3b26'; for (let i = 0; i < 9; i++) { const a = i * 0.7 + r() * 0.4, d = w * (0.26 + r() * 0.14); g.lineWidth = 3 + r() * 2; g.beginPath(); g.moveTo(w / 2, w / 2); g.quadraticCurveTo(w / 2 + Math.cos(a + 0.3) * d * 0.6, w / 2 + Math.sin(a + 0.3) * d * 0.6, w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d); g.stroke(); }
-    for (let i = 0; i < 620; i++) { // folha com nervura e metade mais clara; as de cima, mais iluminadas
-      const a = r() * 6.28, d = r() ** 0.6 * w * 0.46 * (0.74 + 0.26 * Math.sin(a * 5 + tom)), x = w / 2 + Math.cos(a) * d, y = w / 2 + Math.sin(a) * d, L = 13 + r() * 15, k = 0.42 + 0.46 * (i / 620) + r() * 0.2, cor = (m) => `rgb(${Math.min(255, (92 + tom * 14 + r() * 14) * k * m) | 0},${Math.min(255, (126 + tom * 8) * k * m) | 0},${Math.min(255, (46 + tom * 2) * k * m) | 0})`;
-      g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 2.2); g.fillStyle = cor(1); g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.62, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.62, -L, 0); g.fill();
-      g.fillStyle = cor(1.16); g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.62, L, 0); g.fill(); g.strokeStyle = cor(1.35); g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L * 0.8, 0); g.stroke(); g.restore();
-    }
+    g.clearRect(0, 0, w, w); const r = rng(tom + 3), folhas = [];
+    const galho = (x, y, a, d, n) => {
+      const p = [[x, y]]; let q = a; for (let k = 1; k <= 8; k++) { q += (r() - 0.5) * 0.28; x += (Math.cos(q) * d) / 8; y += (Math.sin(q) * d) / 8; p.push([x, y, q]); if (n && (k === 3 || k === 5)) galho(x, y, q + (k === 3 ? 0.75 : -0.8) * (r() < 0.5 ? 1 : -1), d * (0.5 + r() * 0.18), 0); }
+      g.strokeStyle = '#4a3b26'; g.lineWidth = n ? 3.4 : 2; g.beginPath(); p.forEach(([a, b], k) => g[k ? 'lineTo' : 'moveTo'](a, b)); g.stroke();
+      for (let k = 1; k <= 8; k++) for (const s of [-1, 1]) if (k > 1 || !n) folhas.push([p[k][0], p[k][1], p[k][2] + s * (0.75 + r() * 0.5), 9 + r() * 8]); folhas.push([x, y, q, 13 + r() * 6]);
+    };
+    for (let i = 0; i < 11; i++) galho(w / 2 + (r() - 0.5) * 40, w / 2 + (r() - 0.5) * 40, i * 0.571 + r() * 0.35, w * (0.3 + r() * 0.13), 1);
+    folhas.sort(() => r() - 0.5).forEach(([x, y, a, L], i) => { // folha com nervura e metade mais clara; as de cima, mais iluminadas
+      const k = 0.44 + 0.46 * (i / folhas.length) + r() * 0.24, cor = (m) => `rgb(${Math.min(255, (92 + tom * 14 + r() * 18) * k * m) | 0},${Math.min(255, (126 + tom * 8) * k * m) | 0},${Math.min(255, (44 + tom * 2) * k * m) | 0})`;
+      g.save(); g.translate(x + Math.cos(a) * L, y + Math.sin(a) * L); g.rotate(a); g.fillStyle = cor(1); g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.72, L, 0); g.quadraticCurveTo(-L * 0.1, L * 0.72, -L, 0); g.fill();
+      g.fillStyle = cor(1.2); g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(-L * 0.1, -L * 0.72, L, 0); g.fill(); g.strokeStyle = cor(1.4); g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L * 0.8, 0); g.stroke(); g.restore();
+    });
   });
 }
 // Casca de árvore (rachaduras em pé) e de coqueiro (anéis deitados)
@@ -48,7 +55,8 @@ function folhagem(map, forca, ramo = true) {
         #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);')
       // Luz atravessa a folha: contra o sol a copa acende em vez de virar mancha preta
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse+=diffuseColor.rgb*.13;reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.05,1.2,.55)*directionalLights[0].color*(.030+.12*pow(max(dot(-geometryViewDir,directionalLights[0].direction),0.),3.));');
+      .replace('#include <lights_physical_pars_fragment>', LUZ_FOLHA).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=.3;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse+=diffuseColor.rgb*.13;');
   };
   return m;
 }
@@ -116,7 +124,7 @@ export function plantar(world) {
     if (lados > 5) for (const [a, h, c, t] of [[0.4, 2.7, 2.2, 0.72], [2.5, 3.1, 2, 0.62], [4.6, 2.4, 2.3, 0.85], [1.5, 3.5, 1.7, 0.5], [3.6, 3.6, 1.6, 0.55]]) g.push(estica(new THREE.CylinderGeometry(0.03, 0.085, c, 5, 1, true), 0.5, 0.5).translate(0, c / 2, 0).rotateZ(t).rotateY(a).translate(0, h, 0)); g[0].computeVertexNormals(); return mergeGeometries(g);
   };
   const mM = std(casca(false));
-  bosque.add(mata, [{ geo: tr(8, 6), longe: tr(4, 1), mat: mM }, { geo: galhos(150, 1.55, 2.35, 8, 11), longe: galhos(34, 2.35, 2.25, 8, 11), mat: folhagem(ramoFolhas(0), 0.012) }], { perto: 95, longe: 1500 });
+  bosque.add(mata, [{ geo: tr(8, 6), longe: tr(4, 1), mat: mM }, { geo: galhos(230, 1.42, 2.35, 8, 11), longe: galhos(40, 2.3, 2.25, 8, 11), mat: folhagem(ramoFolhas(0), 0.012) }], { perto: 95, longe: 1500 });
 
   // ── Moitas, capim e flores na beira das estradas ──
   const moitas = []; for (let i = 0; i < 5200; i++) { const x = (R() - 0.5) * 2480, z = -1200 + R() * 1900, d = world.roadDist(x, z); if (d < 1.2 || d > 26 || inland(x, z) < 74 || world.quadraEm(x, z) || world.calcadao(x, z) || !livre(x, z, 0.4) || (Math.abs(x) < 570 && z > 60)) continue; const s = 0.35 + R() * 0.75; moitas.push({ x, y: world.height(x, z) - 0.1, z, ry: R() * 6, s: [s * 1.2, s, s * 1.2], c: pick(['#ffffff', '#e8f0b0', '#d5e0a0', '#ffe9a8']) }); }

@@ -16,6 +16,14 @@ export const CASAS = [
 export const casaDe = (id) => CASAS.find((c) => c.id === id);
 export const PREMIOS = { orla: 18000, serra: 22000, areia: 14000, reta: 12000, descida: 16000, centro: 15000 };
 export const premio = (id, lugar) => Math.round((PREMIOS[id] || 10000) * ([1, 0.6, 0.35][lugar - 1] ?? 0.1));
+/** Quanto a corrida rendeu, linha por linha: colocação, recorde, derrapagem e corrida limpa */
+export function rendeu(id, { place, recorde, drift = 0, batidas = 9 }) {
+  const cheio = PREMIOS[id] || 10000, l = [[`${place}º lugar`, premio(id, place)]];
+  if (recorde) l.push(['Recorde da pista', Math.round(cheio * 0.15)]);
+  const d = Math.min(Math.round(drift) * 12, Math.round(cheio * 0.25)); if (d >= 100) l.push([`Derrapagem, ${Math.round(drift)} m`, d]);
+  if (batidas === 0) l.push(['Sem nenhuma batida', Math.round(cheio * 0.15)]);
+  return l;
+}
 export const reais = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 
 const novo = () => ({ v: 1, grana: 60000, casas: [], frota: [], ativo: null, look: null, onde: null, extrato: [], livre: false, bicos: 0, cam: 0 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../../shared/util.js';
 import { HALF, N, STEP } from './mapa.js';
-import { ruido } from './obra.js';
+import { LUZ_FOLHA, ruido } from './obra.js';
 
 // Capim em volta da câmera. É um canteiro só, que se repete e anda junto com quem joga: cada moita
 // lê do mapa a altura do chão e se ali nasce capim. Longe, encolhe até sumir no gramado pintado.
@@ -29,9 +29,10 @@ export class Relva {
     for (let i = 0; i < TOTAL * 4; i++) lugar[i] = r();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('lugar', new THREE.InstancedBufferAttribute(lugar, 4)); g.setIndex(idx);
     // Onde nasce: só no mato, longe de rua, calçada, quadra e lote. Vizinho sem capim também corta, para não vazar pela borda
-    const pode = new Uint8Array(M * M), masc = new Uint8Array(M * M * 4);
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF; if (world.solo[k * 4 + 1] < 70 || world.D[k] < 0.4 || world.H[k] < 1 || world.quadraEm(x, z) || world.calcadao(x, z) || world.piso(x, z) !== null || world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3])) continue; pode[k] = 1; }
-    for (let j = 1; j < N; j++) for (let i = 1; i < N; i++) { const k = j * M + i; if (!pode[k]) continue; const cheio = world.D[k] > 9 || (pode[k - 1] && pode[k + 1] && pode[k - M] && pode[k + M]); masc[k * 4] = cheio ? world.solo[k * 4 + 1] : 0; masc[k * 4 + 1] = Math.min(255, Math.max(0, world.D[k]) * 25); masc[k * 4 + 3] = 255; }
+    const veta = new Uint8Array(M * M), masc = new Uint8Array(M * M * 4);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = j * M + i, x = i * STEP - HALF, z = j * STEP - HALF; if (world.H[k] < 1 || world.quadraEm(x, z) || world.calcadao(x, z) || (world.D[k] > 0.4 && world.piso(x, z) !== null) || world.clareiras.some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3])) veta[k] = 1; }
+    // Na beira da rua quem corta é a distância exata até o asfalto (canal G), então o capim chega até ela
+    for (let j = 1; j < N; j++) for (let i = 1; i < N; i++) { const k = j * M + i, D = world.D[k]; if (veta[k]) continue; const cheio = D > 9 || !(veta[k - 1] || veta[k + 1] || veta[k - M] || veta[k + M]); masc[k * 4] = !cheio ? 0 : D < 4 ? Math.max(130, world.solo[k * 4 + 1]) : world.solo[k * 4 + 1]; masc[k * 4 + 1] = Math.min(255, Math.max(0, D + 4) * 18); masc[k * 4 + 3] = 255; }
     // Quadros de 32 m com algum capim: longe deles o canteiro nem é desenhado
     this.tem = new Uint8Array((N / Q) ** 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (masc[(j * M + i) * 4] > 60) this.tem[Math.floor(j / Q) * (N / Q) + Math.floor(i / Q)] = 1;
     const tM = (this.tM = new THREE.DataTexture(masc, M, M)); tM.magFilter = tM.minFilter = THREE.LinearFilter; tM.needsUpdate = true;
@@ -55,9 +56,10 @@ export class Relva {
         float gy=gu.x+gu.y<1.?ga+(gb-ga)*gu.x+(gc-ga)*gu.y:gd+(gc-gd)*(1.-gu.x)+(gb-gd)*(1.-gu.y);
         vec2 gm=texture2D(uM,(gf+.5)/${M}.).rg;float gz=distance(gp,uC.xz);
         vec3 gr=textureLod(ruido,gp*.052,1.).rgb,gx=textureLod(ruido,gp*.0061,0.).rgb;
-        float gt=smoothstep(.30,.62,gm.r)*(1.-smoothstep(.60,1.,gz/gR))*step(length(gp),${HALF}.*2.);
+        float gb1=gm.g*14.17-4.; // metros até o asfalto
+        float gt=smoothstep(.22,.55,gm.r)*smoothstep(.35,.9,gb1+(lugar.w-.5)*.8)*(1.-smoothstep(.60,1.,gz/gR))*step(length(gp),${HALF}.*2.);
         float gl=position.z,g1=fract(lugar.z*7.31+gl*.618),g2=fract(lugar.w*5.17+gl*.377),ang=(lugar.z*29.+gl/${LAMINAS}.)*6.2832+g1;
-        float alto=(.13+.17*lugar.w+.20*smoothstep(.45,.75,gr.r)*(.4+.6*g2))*(.55+.45*g1)*mix(.55,1.,gm.g)*gt;
+        float alto=(.13+.17*lugar.w+.20*smoothstep(.45,.75,gr.r)*(.4+.6*g2))*(.55+.45*g1)*mix(.42,1.,smoothstep(.5,7.,gb1))*gt;
         vec2 gd2=vec2(cos(ang),sin(ang)),gs=vec2(-gd2.y,gd2.x);float gh=position.y;
         vec2 gv=(sin(vento*1.6+gp.x*.21+gp.y*.17)*.6+sin(vento*3.7+gp.x*.9+g1*6.)*.25)*vec2(.09,.055);
         objectNormal=normalize(vec3(-(gb-ga+gd-gc)*.5/${STEP}.+gd2.x*.28*gh,1.,-(gc-ga+gd-gb)*.5/${STEP}.+gd2.y*.28*gh));
@@ -65,7 +67,7 @@ export class Relva {
         .replace('#include <begin_vertex>', '');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCor;').replace('#include <color_fragment>', 'diffuseColor.rgb=vCor;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);') // luz igual dos dois lados da lâmina
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.1,1.2,.5)*directionalLights[0].color*.10*pow(max(dot(-geometryViewDir,directionalLights[0].direction),0.),4.);');
+        .replace('#include <lights_physical_pars_fragment>', LUZ_FOLHA).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=.25;');
     };
     this.malha = new THREE.Mesh(g, mat); this.malha.frustumCulled = false; this.malha.receiveShadow = true; this.malha.matrixAutoUpdate = false; this.malha.visible = false; world.fixo.add(this.malha);
   }

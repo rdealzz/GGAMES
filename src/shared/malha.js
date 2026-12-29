@@ -40,6 +40,7 @@ function aberta(m, buf, base) {
     for (let i = 0; i < w.length; i += 4) { const t = w[i] + w[i + 1] + w[i + 2] + w[i + 3] || 1; let r = 255; for (let k = 1; k < 4; k++) r -= w[i + k] = Math.round((w[i + k] * 255) / t); w[i] = r; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(V(m.c, 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
   }
+  if (m.e) g.setAttribute('extra', new THREE.BufferAttribute(V(m.e, 4), 4, true));
   g.setIndex(new THREE.BufferAttribute(m.n > 65535 ? ix : new Uint16Array(ix), 1));
   g.userData = { mat, ao };
   return g;
@@ -69,7 +70,8 @@ export function dress(geo, team, over = {}) {
 }
 
 // Tecido tramado e manchado, projetado na pose de montagem para não escorregar quando o corpo dobra.
-export function clothMaterial(scale = 1, still = false) {
+// `still` é a mão em primeira pessoa: ganha relevo de trama, pregas finas e costuras. `lado` -1 = esquerda.
+export function clothMaterial(scale = 1, still = false, lado = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf;varying vec4 vS;varying vec3 vR;varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=surf;vR=position;vRN=normal;');
@@ -89,13 +91,26 @@ export function clothMaterial(scale = 1, still = false) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vS.x+gWv*.12+(nn(vR*90.)-.5)*.16,.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vS.y;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=vS.w*1.7;reflectedLight.indirectSpecular*=vS.w*vS.w;');
-    if (still) maskOut(s);
+    if (still) {
+      s.uniforms.lado = { value: lado };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float lado;float gAlt,gCos;')
+        .replace('smoothstep(.36,.62,cam)),vS.z*.8)', 'smoothstep(.36,.62,cam)),vS.z*mix(.8,.16,step(vR.z,.03)))')
+        .replace('diffuseColor.rgb*=1.+gWv*.3;', `float mao=step(vR.z,.03),x=vR.x*lado; vec2 k=vec2(min(min(abs(x+.0165+(vR.z+.07)*.12),abs(x-.0052)),abs(x-.0255+(vR.z+.07)*.1)),abs(vR.z+.052)-.024);
+        float sul=mao*smoothstep(.2,.6,vRN.y)*smoothstep(.002,-.002,k.y),ponto=smoothstep(.0003,.0001,abs(k.x-.0014))*smoothstep(-.1,.35,sin(vR.z*2300.));
+        gCos=sul*ponto; float cou=1.-smoothstep(.3,.6,vS.z);
+        gAlt=gWv*.00009-sul*exp(-k.x*k.x/4e-7)*.0006+gCos*.00025+(nn(vR*150.)*.6+nn(vR*330.)*.3)*mix(.0007,.0011,cou)*mao+(nn(vR*vec3(60.,60.,110.))+nn(vR*170.)*.4)*.0011*(1.-mao);
+        diffuseColor.rgb*=1.-.45*sul*exp(-k.x*k.x/9e-7); diffuseColor.rgb+=gCos*vec3(.09,.085,.075); diffuseColor.rgb*=1.+gWv*.3;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 q=-vViewPosition,dx=dFdx(q),dy=dFdy(q),r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(gAlt)*r1+dFdy(gAlt)*r2)); }`)
+        .replace('reflectedLight.indirectDiffuse*=vS.w*1.7;', 'reflectedLight.indirectDiffuse*=vS.w*1.8*(1.+1.1*vS.z*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.));');
+      maskOut(s);
+    }
   };
   m.customProgramCacheKey = () => 'pano' + scale + still;
   return m;
 }
-// Alfa zero avisa o desfoque de movimento para deixar esta peça nítida.
-const maskOut = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=0.;'); };
+// Alfa 2 avisa o desfoque de movimento para deixar esta peça nítida.
+const maskOut = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=2.;'); };
 export function noBlur(m) {
   if (m.userData.still) return m;
   m.userData.still = true;

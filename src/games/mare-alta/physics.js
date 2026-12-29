@@ -11,6 +11,45 @@ const SURFACES = {
 };
 const up = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), mat = new THREE.Matrix4(), quat = new THREE.Quaternion();
 
+// Meia largura e meio comprimento de um carro, em metros, do para-choque da frente ao de trás
+export const MEIO = { w: 1.02, l: 2.36 };
+const EIXO = [0, 0, 0, 0, 0, 0, 0, 0];
+/** Dois retângulos girados se tocam? `a` e `b` têm x, z, s, c (seno e cosseno do rumo), w, l. (vx, vz) = velocidade de a em relação a b.
+ *  Devolve null ou { nx, nz: para onde empurrar a; f: quanto; px, pz: ponto da batida } */
+export function encosta(a, b, vx = 0, vz = 0) {
+  const dx = a.x - b.x, dz = a.z - b.z, R = Math.hypot(a.w, a.l) + Math.hypot(b.w, b.l); if (dx * dx + dz * dz > R * R) return null;
+  EIXO[0] = a.s; EIXO[1] = a.c; EIXO[2] = a.c; EIXO[3] = -a.s; EIXO[4] = b.s; EIXO[5] = b.c; EIXO[6] = b.c; EIXO[7] = -b.s;
+  let f = 1e9, nx = 0, nz = 0, tempo = 0.09, ft = 0, tx = 0, tz = 0;
+  for (let i = 0; i < 8; i += 2) {
+    let x = EIXO[i], z = EIXO[i + 1]; const d = dx * x + dz * z, ra = a.l * Math.abs(a.s * x + a.c * z) + a.w * Math.abs(a.c * x - a.s * z), rb = b.l * Math.abs(b.s * x + b.c * z) + b.w * Math.abs(b.c * x - b.s * z), e = ra + rb - Math.abs(d);
+    if (e <= 0) return null; if (d < 0) { x = -x; z = -z; }
+    if (e < f - 1e-4) { f = e; nx = x; nz = z; }
+    const v = -(vx * x + vz * z); if (v > 1.5 && e / v < tempo - 1e-5) { tempo = e / v; ft = e; tx = x; tz = z; } // em batida rápida, vale o lado que encostou por último
+  }
+  if (ft) { f = ft; nx = tx; nz = tz; }
+  let px = 0, pz = 0, n = 0;
+  for (const [p, q] of [[a, b], [b, a]]) for (let i = 0; i < 4; i++) {
+    const w = i & 1 ? p.w : -p.w, l = i & 2 ? p.l : -p.l, x = p.x + p.s * l + p.c * w, z = p.z + p.c * l - p.s * w, ex = x - q.x, ez = z - q.z;
+    if (Math.abs(ex * q.s + ez * q.c) <= q.l + 0.02 && Math.abs(ex * q.c - ez * q.s) <= q.w + 0.02) { px += x; pz += z; n++; }
+  }
+  return { nx, nz, f, px: n ? px / n : (a.x + b.x) / 2, pz: n ? pz / n : (a.z + b.z) / 2 };
+}
+const K2 = 2.3; // raio de giro ao quadrado: quanto o carro resiste a rodar
+const CA = { x: 0, z: 0, s: 0, c: 0, w: MEIO.w, l: MEIO.l }, CB = { ...CA }, CO = { ...CA };
+const ocupa = (b, o) => { o.w = b.meiaW; o.l = b.meiaL; o.x = b.pos.x; o.z = b.pos.z; o.s = Math.sin(b.heading); o.c = Math.cos(b.heading); return o; };
+// Troca de impulso no ponto da batida: empurra e também faz rodar. pa e pb: 1 = solto, 0 = não sai do lugar
+function choque(a, b, t, pa, pb) {
+  pa *= a.solto; if (b) pb *= b.solto; // moto voa mais longe, picape quase não se mexe
+  const { nx, nz, f } = t, soma = pa + pb; if (!soma) return;
+  a.pos.x += (nx * f * pa) / soma; a.pos.z += (nz * f * pa) / soma; if (b) { b.pos.x -= (nx * f * pb) / soma; b.pos.z -= (nz * f * pb) / soma; }
+  const ax = t.px - a.pos.x, az = t.pz - a.pos.z, bx = b ? t.px - b.pos.x : 0, bz = b ? t.pz - b.pos.z : 0, ga = a.tranco, gb = b ? b.tranco : 0;
+  const rx = a.vel.x + ga * az - (b ? b.vel.x + gb * bz : 0), rz = a.vel.z - ga * ax - (b ? b.vel.z - gb * bx : 0), vn = rx * nx + rz * nz; if (vn >= 0) return;
+  const ma = az * nx - ax * nz, mb = bz * nx - bx * nz, j = (-1.18 * vn) / (soma + (pa * ma * ma + pb * mb * mb) / K2), tx = -nz, tz = nx, at = clamp(-(rx * tx + rz * tz) * 0.4 / soma, -0.22 * j, 0.22 * j), jx = nx * j + tx * at, jz = nz * j + tz * at;
+  a.vel.x += jx * pa; a.vel.z += jz * pa; a.tranco = clamp(ga + ((az * jx - ax * jz) / K2) * pa * 0.55, -2.6, 2.6);
+  if (b) { b.vel.x -= jx * pb; b.vel.z -= jz * pb; b.tranco = clamp(gb - ((bz * jx - bx * jz) / K2) * pb * 0.55, -2.6, 2.6); }
+  const hit = Math.min(1, -vn / 13); a.impact = Math.max(a.impact, hit); if (b) b.impact = Math.max(b.impact, hit);
+}
+
 export class CarBody {
   constructor(spec, model, world) {
     Object.assign(this, { spec, model, world });
@@ -23,17 +62,17 @@ export class CarBody {
     this.normal = new THREE.Vector3(0, 1, 0);
     this.stats = { freio: 1, drift: 0, ...spec.stats };
     this.base = (spec.moto ? MEDIDAS : FORMAS)[spec.id].wb;
-    this.raio = 0.98; this.corpo = 1.175; this.vira = 0.56; this.reage = 14; // tamanho e agilidade
-    if (spec.picape) Object.assign(this, { raio: 1.07, vira: 0.54, reage: 11 }); // mais pesada: responde mais devagar
+    this.raio = 0.98; this.vira = 0.56; this.reage = 14; this.meiaW = MEIO.w; this.meiaL = MEIO.l; this.solto = 1; // tamanho, agilidade e o quanto uma batida o empurra
+    if (spec.picape) Object.assign(this, { raio: 1.07, vira: 0.54, reage: 11, meiaW: 1.09, meiaL: this.base / 2 + 1.14, solto: 0.72 }); // mais pesada: responde mais devagar
     this.heave = this.heaveV = 0; // molas da suspensão
     this.boost = 1; // ajuste dos rivais
-    this.impact = 0;
+    this.impact = this.tranco = 0; // tranco: giro que sobrou de uma batida
   }
   place(x, z, heading) {
     this.pos.set(x, this.world.ground(x, z), z);
     this.vel.set(0, 0, 0);
     this.heading = heading;
-    this.steer = this.speed = this.slip = 0;
+    this.steer = this.speed = this.slip = this.tranco = this.yawRate = 0;
     this.guia = this.world.guia(x, z); this.ar = 0;
     this.normal.set(0, 1, 0);
     this.updateModel(1);
@@ -90,6 +129,8 @@ export class CarBody {
     this.speed = vf;
     this.slip = vl;
 
+    if (this.tranco) { this.heading = wrapAngle(this.heading + this.tranco * dt); this.tranco *= Math.exp(-4.5 * dt); if (Math.abs(this.tranco) < 0.01) this.tranco = 0; }
+
     const ox = p.x, oz = p.z;
     p.x += v.x * dt;
     p.z += v.z * dt;
@@ -124,10 +165,12 @@ export class CarBody {
 
   // O carro é um par de círculos (frente e traseira) contra postes redondos e paredes retas
   bater(w) {
+    for (const o of w.soltos) if (Math.abs(o.x - this.pos.x) < 6 && Math.abs(o.z - this.pos.z) < 6) { CO.x = o.x; CO.z = o.z; CO.s = o.s; CO.c = o.c; CO.w = o.hw; CO.l = o.hd; const t = encosta(ocupa(this, CA), CO, this.vel.x, this.vel.z); if (t) choque(this, null, t, 1, 0); } // carro parado
     const L = this.base * 0.47, R = this.raio;
     for (const e of [L, -L]) {
       const sin = Math.sin(this.heading), cos = Math.cos(this.heading), ex = sin * e, ez = cos * e;
       for (const o of w.near(this.pos.x + ex, this.pos.z + ez)) {
+        if (o.carro) continue;
         const cx = this.pos.x + ex, cz = this.pos.z + ez; let nx, nz, f;
         if (o.r !== undefined) { const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz); f = o.r + R - d; if (f <= 0 || d < 1e-4) continue; nx = dx / d; nz = dz / d; }
         else {
@@ -147,21 +190,11 @@ export class CarBody {
     }
   }
 
-  static collide(a, b) {
-    const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dz), R = a.corpo + b.corpo;
-    if (d >= R || d < 1e-4 || Math.abs(a.pos.y - b.pos.y) > 1.5) return;
-    const nx = dx / d, nz = dz / d, push = (R - d) / 2;
-    a.pos.x += nx * push; a.pos.z += nz * push;
-    b.pos.x -= nx * push; b.pos.z -= nz * push;
-    const rel = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz;
-    if (rel < 0) {
-      const j = -rel * 0.65;
-      a.vel.x += nx * j; a.vel.z += nz * j;
-      b.vel.x -= nx * j; b.vel.z -= nz * j;
-      const hit = Math.min(1, -rel / 12);
-      a.impact = Math.max(a.impact, hit);
-      b.impact = Math.max(b.impact, hit);
-    }
+  /** Batida entre dois carros, pela forma inteira de cada um. pa, pb: 0 deixa aquele carro no lugar. Diz se encostou */
+  static collide(a, b, pa = 1, pb = 1) {
+    if (Math.abs(a.pos.y - b.pos.y) > 1.4) return false;
+    const t = encosta(ocupa(a, CA), ocupa(b, CB), a.vel.x - b.vel.x, a.vel.z - b.vel.z); if (!t) return false;
+    choque(a, b, t, pa, pb); return true;
   }
 
   updateModel(dt) {
@@ -211,7 +244,7 @@ export class CarBody {
 //  MOTO: mesma direção do carro, corpo estreito, deita na curva e empina.
 // ─────────────────────────────────────────────────────────────
 export class MotoBody extends CarBody {
-  constructor(spec, model, world) { super(spec, model, world); Object.assign(this, { raio: 0.5, corpo: 0.72, vira: 0.5, reage: 8, deita: 0, empina: 0, mergulho: 0, tuck: 0 }); }
+  constructor(spec, model, world) { super(spec, model, world); Object.assign(this, { raio: 0.5, meiaW: 0.4, meiaL: this.base / 2 + 0.34, solto: 1.9, vira: 0.5, reage: 8, deita: 0, empina: 0, mergulho: 0, tuck: 0 }); }
   step(dt, ctl) {
     super.step(dt, ctl); this.acel = ctl.throttle || 0; const v = this.speed, b = this.base;
     // Empinar: Shift segura a roda no ar; arrancada forte só alivia a frente

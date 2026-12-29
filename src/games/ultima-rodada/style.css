@@ -99,6 +99,46 @@
 .u-card details { background: #fffffff0; border-radius: 18px; padding: 4px 18px; } .u-card summary { font-weight: 500; padding: 11px 0; } .u-card dt { font-weight: 600; } .u-card dd { color: var(--texto2); }
 .u-card b.mare { color: #0d7d76; } .u-card b.brasa { color: #c04a12; } .rodada .u-card tr.me { background: #0071e31f; } .rodada .u-card tr.dead td { color: var(--texto2); } .u-card tbody th { border-radius: 0; }
 
+/* Toque: polegar esquerdo anda, o resto da tela olha, botões ao alcance do polegar direito */
+.dedo { --e: max(14px, env(safe-area-inset-left)); --d: max(14px, env(safe-area-inset-right)); --c: max(10px, env(safe-area-inset-top)); --b: max(10px, env(safe-area-inset-bottom)); }
+.t-tela { display: none; } .dedo .t-tela { display: block; inset: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; text-shadow: none; }
+.t-tela > * { position: absolute; }
+.t-anda { left: 0; bottom: 0; width: 42%; height: 64%; }
+.t-pau { position: absolute; left: calc(var(--e) + 12px); bottom: calc(var(--b) + 18px); width: 124px; height: 124px; border-radius: 50%; background: #1d1a2247; box-shadow: inset 0 0 0 2px #fff4df4d; display: grid; place-items: center; opacity: 0.75; }
+.t-pau::before { content: ''; position: absolute; inset: 19%; border-radius: 50%; border: 1.5px dashed #fff4df3d; } .t-pau i { width: 52px; height: 52px; border-radius: 50%; background: #fff4dfb3; } .t-pau.vivo { opacity: 1; } .t-pau.corre { box-shadow: inset 0 0 0 3px var(--lima); }
+.rodada .t-tela button { min-height: 0; padding: 0; background: #1d1a2285; color: var(--papel); touch-action: none; } .rodada .t-tela .ap { background: #1d1a22e0; }
+.t-b { width: var(--l, 58px); height: var(--l, 58px); border-radius: 50% !important; box-shadow: inset 0 0 0 1.5px #fff4df59; display: grid; place-items: center; } .t-b svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; } .t-b i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rodada .t-tela .t-b.usa { background: var(--papel); color: var(--tinta); }
+.t-lado { right: var(--d); bottom: var(--b); width: 0; height: 0; } .t-lado .t-b { position: absolute; right: var(--x); bottom: var(--y); }
+.t-tiro { --l: 90px; --x: 50px; --y: 76px; } .rodada .t-tela .t-tiro { background: #f0763ab8; color: var(--tinta); box-shadow: inset 0 0 0 2px #fff4df8c; } .rodada .t-tela .t-tiro.ap { background: var(--brasa); scale: 0.95; }
+.t-pular { --l: 64px; --x: 0px; --y: 6px; } .t-baixar { --l: 60px; --x: 80px; --y: 4px; } .t-recarga { --x: 152px; --y: 34px; } .t-mirar { --l: 66px; --x: 0px; --y: 176px; } .t-granada { --l: 54px; --x: 152px; --y: 106px; } .t-fumaca { --l: 54px; --x: 88px; --y: 178px; }
+.t-recarga.pede { animation: t-pede 0.9s infinite alternate; } @keyframes t-pede { to { box-shadow: inset 0 0 0 3px var(--lima); color: var(--lima); } }
+.t-cima { top: var(--c); right: var(--d); display: flex; gap: 8px; align-items: start; } .t-cima .t-b { --l: 46px; }
+.rodada .t-tela .t-loja { position: absolute; right: 116px; height: 46px; padding: 0 18px; border-radius: 99px; background: var(--lima); color: var(--tinta); font-weight: 750; }
+.rodada .t-tela .t-usar { right: calc(var(--d) + 222px); bottom: calc(var(--b) + 92px); height: 62px; min-width: 112px; padding: 0 20px; border-radius: 99px; background: var(--lima); color: var(--tinta); font-size: 18px; font-weight: 800; } .rodada .t-tela .t-usar.ap { background: #fff; }
+.t-armas { bottom: var(--b); left: 50%; translate: calc(-50% - 26px); display: flex; gap: 6px; } .rodada .t-armas button { width: 84px; height: 48px; border-radius: 11px; display: grid; align-content: center; justify-items: center; line-height: 1.15; opacity: 0.8; } .t-armas b { font-size: 14px; font-weight: 700; } .t-armas span { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; } .t-armas span:empty { display: none; }
+.rodada .t-tela .t-armas .usa { background: var(--papel); color: var(--tinta); opacity: 1; }
+.t-tela.caido :is(.t-lado, .t-armas, .t-anda) { display: none; }
+.dedo .u-right { display: none; }
+.dedo .u-radar { width: 108px; height: 108px; left: var(--e); top: var(--c); }
+.dedo .u-top { top: var(--c); grid-template-columns: 74px 78px 74px; } .dedo .u-top > div { padding: 6px 3px 4px; } .dedo .u-top b, .dedo .u-clock { font-size: 21px; } .dedo .u-top span { font-size: 12px; }
+.dedo .u-left { left: 50%; translate: calc(-50% - 26px); bottom: calc(var(--b) + 54px); gap: 16px; white-space: nowrap; } .dedo .u-left b { font-size: 27px; margin-right: 4px; } .dedo .u-left span { font-size: 13px; }
+.dedo .u-money { left: calc(var(--e) + 120px); top: var(--c); bottom: auto; font-size: 18px; } .dedo .u-feed { top: calc(var(--c) + 56px); right: var(--d); font-size: 13px; gap: 4px; } .dedo .u-feed div { padding: 3px 9px; } .dedo .u-feed div:nth-last-child(n + 4) { display: none; }
+.dedo .u-msg { top: 21%; } .dedo .u-msg b { font-size: clamp(24px, 3.6vw, 44px); } .dedo .u-msg span { font-size: 16px; } .dedo .u-hint { bottom: auto; top: 42%; font-size: 15px; white-space: nowrap; } .dedo .u-use { top: 56%; width: 200px; }
+.u-scope { background: linear-gradient(#000, #000) center / 1px 100% no-repeat, linear-gradient(#000, #000) center / 100% 1px no-repeat, radial-gradient(circle at center, transparent 43vmin, #000 43.4vmin); }
+.dedo .u-buy { max-height: calc(100% - 20px); padding: 12px 14px; touch-action: pan-y; overscroll-behavior: contain; } .dedo .u-buyhead h2 { font-size: 23px; } .dedo .u-shop { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } .dedo .u-shop h3 { margin-top: 4px; } .dedo .u-shop button { padding: 10px 12px; min-height: 44px; }
+@media (orientation: portrait) {
+  .dedo .t-lado { bottom: calc(var(--b) + 66px); } .dedo .t-pau { bottom: calc(var(--b) + 84px); } .dedo .t-anda { height: 46%; } .dedo .t-armas { translate: -50%; } .rodada .dedo .t-armas button { width: 104px; }
+  .dedo .u-left { left: calc(var(--e) + 6px); translate: none; bottom: calc(var(--b) + 226px); } .dedo .t-cima { flex-direction: column-reverse; align-items: end; } .rodada .dedo .t-loja { right: 0; top: 108px; } .dedo .u-top { grid-template-columns: 62px 66px 62px; }
+  .dedo .u-radar { top: calc(var(--c) + 56px); width: 96px; height: 96px; } .dedo .u-money { left: var(--e); top: calc(var(--c) + 158px); } .dedo .u-feed { top: calc(var(--c) + 164px); } .rodada .dedo .t-tela .t-usar { bottom: calc(var(--b) + 322px); right: var(--d); }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  .rodada .dedo .t-armas button { width: 60px; } .dedo .t-armas { translate: calc(-50% - 38px); gap: 5px; } .t-armas b { font-size: 12.5px; } .t-armas span { font-size: 12px; }
+  .dedo .u-left { translate: calc(-50% - 38px); gap: 10px; } .dedo .u-left b { font-size: 21px; margin-right: 3px; } .dedo .u-left span { font-size: 12px; } .dedo .u-radar { width: 92px; height: 92px; } .dedo .u-money { left: var(--e); top: calc(var(--c) + 96px); font-size: 16px; }
+  .dedo .u-msg { top: 24%; } .rodada .dedo .t-tela .t-usar { height: 50px; min-width: 100px; bottom: calc(var(--b) + 88px); font-size: 16px; }
+}
+
+
 /* Modo zumbis */
 .horda :is(.u-top, .u-ar, .u-feed, .u-money) { display: none !important; }
 .horda .u-hurt { background: radial-gradient(transparent 38%, #8c1408d9); }
@@ -134,3 +174,12 @@
 .horda .u-msg { inset-block-start: max(23%, 138px); } .horda .u-use { top: 69%; }
 @media (prefers-reduced-motion: reduce) { .z-rodada.vira b, .z-efeitos .fim { animation: none; } .z-clarao.vai { animation-duration: 0.3s; } }
 @media (max-width: 700px) { .z-rodada b { font-size: 48px; } .z-rodada { left: auto; right: 18px; translate: none; top: 34px; } .z-uso { white-space: normal; width: max-content; max-width: 92vw; box-sizing: border-box; top: 56%; } .z-uso kbd { flex: none; } .z-uso em { white-space: nowrap; } } @media (max-width: 560px) { .z-efeitos { left: 24px; bottom: 178px; translate: none; } }
+/* Zumbis no toque: dinheiro sob o radar, ação perto do polegar */
+.t-faca { --l: 54px; --x: 88px; --y: 178px; }
+.dedo .z-rodada { top: var(--c); } .dedo .z-rodada span, .dedo .z-rodada i { font-size: 13px; } .dedo .z-rodada b { font-size: 42px; }
+.dedo .z-dinheiro { left: var(--e); top: calc(var(--c) + 116px); bottom: auto; display: flex; flex-direction: column-reverse; } .dedo .z-dinheiro > b { font-size: 25px; } .dedo .z-bebidas { margin: 8px 0 0; } .dedo .z-bebidas i { width: 28px; height: 28px; font-size: 12px; }
+.dedo .z-uso em { white-space: nowrap; }
+.dedo .z-soma { bottom: auto; top: 22px; } .dedo .z-uso { top: auto; left: auto; translate: none; right: calc(var(--d) + 352px); bottom: calc(var(--b) + 92px); padding: 7px 13px; white-space: normal; width: max-content; max-width: 320px; box-sizing: border-box; } .dedo .z-uso kbd { display: none; } .dedo .z-uso p b { font-size: 15px; } .dedo .z-uso p span { font-size: 13px; } .dedo .z-uso em { font-size: 19px; }
+.dedo .z-efeitos { bottom: auto; top: calc(var(--c) + 6px); left: auto; right: calc(var(--d) + 112px); translate: none; } .dedo .z-efeitos div { min-width: 80px; padding: 5px 9px 8px; } .dedo .z-efeitos b { font-size: 15px; } .dedo .z-efeitos span { font-size: 12px; }
+@media (orientation: portrait) { .dedo .z-rodada { left: 50%; right: auto; translate: -50%; } .dedo .z-dinheiro { top: calc(var(--c) + 160px); } .dedo .z-efeitos { right: var(--d); top: calc(var(--c) + 170px); flex-direction: column; } .dedo .z-uso { right: auto; left: var(--e); bottom: calc(var(--b) + 318px); max-width: calc(100% - 172px); } }
+@media (orientation: landscape) and (max-width: 760px) { .dedo .z-uso { right: calc(var(--d) + 330px); max-width: 240px; } }

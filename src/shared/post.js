@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { opt } from './opcoes.js';
+import { Luz } from './luz.js';
 
-// Imagem final: cena em HDR (16 bits por canal) → sombra de contato e raios de sol → desfoque de
+// Imagem final: cena em HDR (16 bits por canal) → cantos, contato e luz no ar (luz.js) → raios de sol → desfoque de
 // movimento → brilho → adaptação de luz → curva de filme → contraste, cor e nitidez.
+// Alfa 2 no alvo marca peça nítida (arma, carro do jogador): o desfoque de movimento pula
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (uniforms, fs, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
 // Profundidade gravada → metros à frente da câmera. Abaixo de .02 é a arma em primeira pessoa (ver visao.js)
@@ -11,7 +13,7 @@ const RUIDO = 'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711
 
 // Fumaça e poeira não gravam profundidade: sem aviso, a sombra de contato do que está atrás apareceria por cima delas,
 // desenhando até quem se esconde. O alfa da imagem cai de 1 até TAPA conforme a fumaça cobre, e a sombra some junto.
-const TAPA = 0.55;
+export const TAPA = 0.55;
 export const tapaSombra = (m) => Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, blendAlpha: TAPA });
 
 export class Post {
@@ -24,12 +26,11 @@ export class Post {
     this.scene.add(this.quad);
     this.samples = 4;
     this.bloomOn = true;
-    this.aoN = 8; // amostras da sombra de contato (0 desliga)
     this.raiosOn = true;
     this.sol = null; // direção do sol no mundo, para os raios
-    // ao: força da sombra de contato; alcance: raio dela em metros; longe: até onde ela vai; raios: força dos raios de sol
-    this.look = { exposure: 1, contrast: 1.12, saturation: 1.06, bloom: 0.05, vignette: 0.28, adapt: 0.3, ao: 1, raios: 0, nitidez: 0.35, tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(0.0, 0.0, 0.0) };
-    this.aoRaio = 1; this.aoLonge = 90;
+    // raios: força dos raios de sol; nitidez: quanto a imagem é afiada no fim
+    this.look = { exposure: 1, contrast: 1.12, saturation: 1.06, bloom: 0.05, vignette: 0.28, adapt: 0.3, raios: 0, nitidez: 0.35, tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(0.0, 0.0, 0.0) };
+    this.luz = new Luz(this);
     this.prev = new THREE.Matrix4();
     this.vp = new THREE.Matrix4();
     this.nf = new THREE.Vector2(0.1, 1000);
@@ -45,25 +46,6 @@ export class Post {
         vec2 a=vec2(p.x*1.4,0.),b=vec2(0.,p.y*1.4),e=vec2(p.x,-p.y);
         c+=(texture2D(t,u+a).rgb+texture2D(t,u-a).rgb+texture2D(t,u+b).rgb+texture2D(t,u-b).rgb)*2.+texture2D(t,u+p).rgb+texture2D(t,u-p).rgb+texture2D(t,u+e).rgb+texture2D(t,u-e).rgb;
         gl_FragColor=vec4(c/16.*.62,1.);}`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-    // Sombra de contato em meia resolução: quanto do espaço em volta do ponto está tapado
-    this.ao = pass({ d: { value: null }, nf: { value: this.nf }, tg: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, raio: { value: 1 }, longe: { value: 90 }, N: { value: 8 } }, `
-      varying vec2 u;uniform sampler2D d;uniform vec2 tg,px;uniform float raio,longe;uniform int N;${FUNDO}${RUIDO}
-      // O centro do ponto de meia resolução cai na quina entre quatro pixels: escolhe sempre o mesmo, senão a profundidade não bate com a posição
-      vec2 cen(vec2 q){return clamp((floor(q/px+.01)+.5)*px,px*.5,1.-px*.5);}
-      vec3 pos(vec2 q){q=cen(q);float l=lin(texture2D(d,q).r);return vec3((q*2.-1.)*tg*l,-l);}
-      void main(){float z=texture2D(d,cen(u)).r;vec3 p=pos(u);float D=-p.z;
-        if(z<.02||D>longe){gl_FragColor=vec4(1.,D,0.,1.);return;}
-        vec3 l=p-pos(u-vec2(px.x,0.)),r=pos(u+vec2(px.x,0.))-p,b=p-pos(u-vec2(0.,px.y)),t=pos(u+vec2(0.,px.y))-p;
-        vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
-        float R=raio*(1.+D*.012),R2=R*R,k=min(R/(D*tg.y)*.5,.16),f=ign(gl_FragCoord.xy)*6.2832,s=0.,asp=tg.y/tg.x;
-        for(int i=0;i<16;i++){if(i>=N)break;float a=(float(i)+.5)/float(N),g=a*17.6+f;vec2 q=u+vec2(cos(g)*asp,sin(g))*k*a;
-          if(texture2D(d,cen(q)).r<.02)continue;vec3 v=pos(q)-p;float vv=dot(v,v),vn=dot(v,n)-.012-D*.0016,w=max(R2-vv,0.)/R2;s+=w*w*w*max(vn/(sqrt(vv)*.6+.03*R+vv/R),0.);}
-        gl_FragColor=vec4(mix(clamp(1.-s*1.55/float(N),0.,1.),1.,smoothstep(longe*.55,longe,D)),D,0.,1.);}`);
-    this.aoLimpa = pass({ t: { value: null }, p: { value: new THREE.Vector2() } }, `
-      varying vec2 u;uniform sampler2D t;uniform vec2 p;
-      void main(){vec2 c=texture2D(t,u).rg;float s=c.r,w=1.;
-        for(int i=-3;i<=3;i++){if(i==0)continue;vec2 q=texture2D(t,u+p*float(i)).rg;float k=exp(-float(i*i)*.12)*max(0.,1.-abs(q.g-c.g)/(.03*c.g+.05));s+=q.r*k;w+=k;}
-        gl_FragColor=vec4(s/w,c.g,0.,1.);}`);
     // Raios de sol: caminha de cada ponto até o sol contando quanto céu aparece
     this.raios = pass({ d: { value: null }, s: { value: new THREE.Vector3() }, asp: { value: 1 } }, `
       varying vec2 u;uniform sampler2D d;uniform vec3 s;uniform float asp;${RUIDO}
@@ -71,11 +53,11 @@ export class Post {
         vec2 v=(s.xy-u)*min(1.,.62/max(L,1e-4))/24.,q=u+v*ign(gl_FragCoord.xy);float a=0.,w=1.,W=0.;
         for(int i=0;i<24;i++){a+=step(.99999,texture2D(d,q).r)*w;W+=w;w*=.955;q+=v;}
         gl_FragColor=vec4(vec3(a/W*h),1.);}`);
-    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, oc: { value: null }, ra: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 }, SAMP: { value: 9 }, px: { value: new THREE.Vector2() }, opx: { value: new THREE.Vector2() }, rpx: { value: new THREE.Vector2() }, nf: { value: this.nf }, nev: { value: new THREE.Vector3() }, fx: { value: 0 }, solCor: { value: new THREE.Color(1, 0.86, 0.66) } };
+    const U = { t: { value: null }, d: { value: null }, b: { value: null }, tiny: { value: null }, ra: { value: null }, re: { value: new THREE.Matrix4() }, amt: { value: 0 }, asp: { value: 1 }, bloom: { value: 0 }, time: { value: 0 }, SAMP: { value: 9 }, px: { value: new THREE.Vector2() }, rpx: { value: new THREE.Vector2() }, nf: { value: this.nf }, fx: { value: 0 }, solCor: { value: new THREE.Color(1, 0.86, 0.66) } };
     for (const k in this.look) U['k_' + k] = { value: this.look[k] };
     this.final = pass(U, `
-      varying vec2 u;uniform sampler2D t,d,b,tiny,oc,ra;uniform mat4 re;uniform float amt,asp,bloom,time,fx;uniform int SAMP;uniform vec2 px,opx,rpx;uniform vec3 solCor,nev;
-      uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt,k_ao,k_raios,k_nitidez;uniform vec3 k_tint,k_shadow;${FUNDO}
+      varying vec2 u;uniform sampler2D t,d,b,tiny,ra;uniform mat4 re;uniform float amt,asp,bloom,time,fx;uniform int SAMP;uniform vec2 px,rpx;uniform vec3 solCor;
+      uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt,k_raios,k_nitidez;uniform vec3 k_tint,k_shadow;${FUNDO}
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       vec3 film(vec3 x){ // curva ACES (Stephen Hill)
         x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
@@ -94,18 +76,13 @@ export class Post {
             vec3 A=.5*(T(q-v*.16667)+T(q+v*.16667)),B=A*.5+.25*(T(q-v*.5)+T(q+v*.5));float y=lu(B);r=y<lo||y>hi?A:B;}
         }
         vec3 z=(n+s+l+o)*.25;r+=clamp((m-z)*nit,-.12,.12);return iT(clamp(r,mi*.92,min(ma*1.04+.002,vec3(.9985))));}
-      // Traz a sombra de contato para a resolução cheia sem vazar de um objeto para outro
-      float contato(float z){vec2 q=u/opx-.5,i=floor(q),f=q-i;float s=0.,w=0.;
-        for(int k=0;k<4;k++){vec2 o=vec2(k&1,k>>1),r=texture2D(oc,(i+o+.5)*opx).rg,g=mix(1.-f,f,o);float e=(g.x*g.y+.01)/(.004+abs(r.g-z)/max(z,.01));s+=r.r*e;w+=e;}return s/w;}
       void main(){
         vec4 c0=texture2D(t,u);float zb=texture2D(d,u).r;vec3 c=limpa(u,k_nitidez);
-        if(k_ao>0.&&zb>.02&&zb<.99999){float m=lin(zb),n=m*nev.z,a=contato(m); // some na névoa e atrás de fumaça
-          a=mix(1.,a,(1.-smoothstep(nev.x,nev.y,m))*exp(-n*n)*(c0.a<.25?1.:clamp((c0.a-${TAPA})/${(1 - TAPA).toFixed(2)},0.,1.)));float y=dot(c,vec3(.2126,.7152,.0722))*k_exposure;c*=mix(vec3(1.),mix(vec3(a),vec3(1.),.10*vec3(1.2,1.,.8)*(1.-a)),k_ao*(1.-.45*smoothstep(.35,1.6,y)));}
-        if(amt>0.&&c0.a>.5){
+        if(amt>0.&&c0.a<1.5){
           vec4 q=re*vec4(vec3(u,zb)*2.-1.,1.);
           vec2 v=(u-(q.xy/q.w*.5+.5))*amt;v.x*=asp;float l=length(v);v*=min(1.,.055/max(l,1e-5));v.x/=asp;
           if(l>.0012){float j=h(gl_FragCoord.xy+fract(time)*61.)-.5,W=1.;
-            for(int i=0;i<13;i++){if(i>=SAMP)break;float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(.5,s.a);c+=s.rgb*w;W+=w;}c/=W;}
+            for(int i=0;i<13;i++){if(i>=SAMP)break;float f=(float(i)+.5+j)/float(SAMP)-.5;vec4 s=texture2D(t,u+v*f);float w=step(s.a,1.5);c+=s.rgb*w;W+=w;}c/=W;}
         }
         if(k_raios>0.){ // o ar na frente do que está perto é pouco: o raio aparece mais ao longe
           vec2 e=rpx*.75;float r=(texture2D(ra,u+e).r+texture2D(ra,u-e).r+texture2D(ra,u+vec2(e.x,-e.y)).r+texture2D(ra,u+vec2(-e.x,e.y)).r)*.25;c+=solCor*r*k_raios*(zb>.99999?.45:1.-.88*exp(-lin(max(zb,.02))*.022));}
@@ -128,21 +105,16 @@ export class Post {
     Object.assign(this, { w, h, made: this.samples });
     this.free();
     this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.luz.tamanho(w, h);
     this.mips = [];
     let a = w, b = h;
     for (let i = 0; i < 7; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); }
-    const alvo = (d, o) => new THREE.WebGLRenderTarget(Math.max(2, Math.ceil(w / d)), Math.max(2, Math.ceil(h / d)), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
-    this.oc = [0, 1].map(() => alvo(2, { format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.ra = alvo(4);
+    this.ra = new THREE.WebGLRenderTarget(Math.max(2, Math.ceil(w / 4)), Math.max(2, Math.ceil(h / 4)), { type: THREE.HalfFloatType, depthBuffer: false });
   }
-  free() { this.main?.depthTexture.dispose(); this.main?.dispose(); for (const m of [...(this.mips || []), ...(this.oc || []), this.ra]) m?.dispose(); }
+  free() { this.main?.depthTexture.dispose(); this.main?.dispose(); this.luz.livra(); for (const m of [...(this.mips || []), this.ra]) m?.dispose(); }
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   cutBlur() { this.skip = true; }
 
-  contato(camera) {
-    const A = this.ao.uniforms, L = this.aoLimpa.uniforms, [a, b] = this.oc, e = camera.projectionMatrix.elements;
-    A.d.value = this.main.depthTexture; A.tg.value.set(1 / e[0], 1 / e[5]); A.px.value.set(1 / this.w, 1 / this.h); A.raio.value = this.aoRaio; A.longe.value = this.aoLonge; A.N.value = this.aoN; this.draw(this.ao, a);
-    L.t.value = a.texture; L.p.value.set(1 / a.width, 0); this.draw(this.aoLimpa, b); L.t.value = b.texture; L.p.value.set(0, 1 / a.height); this.draw(this.aoLimpa, a);
-  }
   /** Devolve a força dos raios neste quadro: some quando o sol fica fora do campo de visão */
   luzes(camera) {
     if (!this.raiosOn || !this.sol || !(this.look.raios > 0)) return 0;
@@ -164,6 +136,8 @@ export class Post {
     this.segura = !!after; r.render(scene, camera); this.segura = false; this.main.samples = this.samples;
     if (after) { r.autoClear = false; after(r); }
     r.autoClear = false;
+    const nv = scene.fog, N = this.luz.nevoa; if (nv?.isFog) N.set(nv.near, nv.far, 0); else N.set(1e8, 1e9, nv?.density || 0);
+    const feita = this.luz.liga ? this.luz.aplica(camera, this.main) : this.main;
     const F = this.final.uniforms;
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     F.re.value.copy(this.vp).invert().premultiply(this.prev);
@@ -171,11 +145,10 @@ export class Post {
     // Obturador de meio quadro a 60 FPS, igual em qualquer taxa
     F.amt.value = this.skip ? 0 : opt.blur * 0.9 * Math.min(1.5, 1 / 60 / Math.max(dt, 1e-3));
     this.skip = false;
-    const ao = this.aoN > 0 && this.look.ao > 0; if (ao) this.contato(camera);
     const raios = this.luzes(camera);
     if (this.bloomOn) {
       const D = this.down.uniforms, U = this.up.uniforms;
-      let src = this.main;
+      let src = feita;
       this.mips.forEach((m, i) => { D.t.value = src.texture; D.p.value.set(1 / src.width, 1 / src.height); D.first.value = i ? 0 : 1; this.draw(this.down, m); src = m; });
       F.tiny.value = this.mips.at(-1).texture;
       for (let i = this.mips.length - 2; i > 1; i--) { U.t.value = this.mips[i].texture; U.p.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.draw(this.up, this.mips[i - 1]); }
@@ -183,10 +156,8 @@ export class Post {
     }
     F.bloom.value = this.bloomOn ? 1 : 0;
     for (const k in this.look) F['k_' + k].value = this.look[k];
-    const nv = scene.fog; if (nv?.isFog) F.nev.value.set(nv.near, nv.far, 0); else F.nev.value.set(1e8, 1e9, nv?.density || 0);
-    if (!ao) F.k_ao.value = 0; F.k_raios.value = raios; F.fx.value = this.samples ? 0 : 1;
-    F.oc.value = this.oc[0].texture; F.ra.value = this.ra.texture; F.px.value.set(1 / this.w, 1 / this.h); F.opx.value.set(1 / this.oc[0].width, 1 / this.oc[0].height); F.rpx.value.set(1 / this.ra.width, 1 / this.ra.height);
-    F.t.value = this.main.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;
+    F.k_raios.value = raios; F.fx.value = this.samples ? 0 : 1; F.ra.value = this.ra.texture; F.px.value.set(1 / this.w, 1 / this.h); F.rpx.value.set(1 / this.ra.width, 1 / this.ra.height);
+    F.t.value = feita.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;
     this.draw(this.final, null);
     r.autoClear = true;
   }

@@ -316,7 +316,7 @@ export class Horda extends Game {
     const p = this.player, B = (t, preco = 0, pode = true) => ({ texto: t, preco, pode: pode && p.money >= preco, falta: pode && p.money < preco });
     if (!it) return null;
     if (it.tipo === 'porta') return B('Abrir passagem', it.P.preco);
-    if (it.tipo === 'janela') return { texto: 'Segure E para consertar a janela', solto: true, pode: true, preco: 0 };
+    if (it.tipo === 'janela') return { texto: 'Janela quebrada', sub: 'Segure para consertar', solto: true, pode: true, preco: 0 };
     if (it.tipo === 'gerador') return this.luz ? null : B('Ligar o gerador');
     if (it.tipo === 'granada') return p.granada >= Z.granadas ? B('Granadas completas', 0, false) : B('Granadas', it.preco);
     if (it.tipo === 'arma') { const g = this.tem(it.id); if (!g && this.forja.arma?.id === it.id) return B(`${WEAPONS[it.id].name}: a sua está na forja`, 0, false); if (!g) return B(WEAPONS[it.id].name, it.preco); return g.reserve >= g.w.reserve ? B('Munição completa', 0, false) : B(`Munição para ${g.w.name}`, g.nivel ? Z.municaoForjada : Math.ceil(it.preco / 20) * 10); }
