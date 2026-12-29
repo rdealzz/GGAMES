@@ -571,7 +571,7 @@ export async function start(root, exit) {
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
       f.life -= fdt;
-      if (f.life <= 0) { scene.remove(f.obj); if (f.obj.material !== vm.flashMat && f.obj.material !== caseMat) f.obj.material.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
+      if (f.life <= 0) { scene.remove(f.obj); if (f.obj.material !== vm.flashMat && f.obj.material !== caseMat) f.obj.material?.dispose(); fx.splice(i, 1); } else f.update(f.life / f.max, fdt, f.max - f.life);
     }
     if (game) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }

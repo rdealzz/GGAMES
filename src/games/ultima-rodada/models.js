@@ -47,7 +47,7 @@ export const MIRA = {
   arpao: { y: 0.138, z: 0.157, d: 0.09, fov: 20, arma: 46, t: 0.28 },
   cochicho: { y: 0.0885, z: 0.042, d: 0.34, fov: 58, arma: 38, t: 0.17 }, marimbondo: { y: 0.1115, z: -0.052, d: 0.22, fov: 58, arma: 42, t: 0.15 }, sombra: { y: 0.1235, z: 0.002, d: 0.2, fov: 50, arma: 40, t: 0.22 }, lince: { y: 0.126, z: -0.01, d: 0.18, fov: 42, arma: 40, t: 0.24 },
   agulha: { y: 0.126, z: 0.142, d: 0.09, fov: 24, arma: 46, t: 0.22 }, tranco: { y: 0.101, z: 0.008, d: 0.27, fov: 58, arma: 42, t: 0.2 }, muralha: { y: 0.126, z: 0.027, d: 0.24, fov: 54, arma: 42, t: 0.34 },
-  boca: { y: 0.128, z: -0.03, d: 0.2, fov: 60, arma: 42, t: 0.2 }, raio: { y: 0.118, z: 0.03, d: 0.34, fov: 58, arma: 40, t: 0.2 },
+  boca: { y: 0.1305, z: -0.03, d: 0.2, fov: 60, arma: 42, t: 0.2 }, raio: { y: 0.1095, z: 0.03, d: 0.34, fov: 58, arma: 40, t: 0.2 },
 };
 
 export const MAO = valoresSonda(); // reflexo do mapa em volta de quem segura a arma
@@ -150,27 +150,18 @@ const DEF = {
   trovao: () => ({}), marreta: () => ({}),
   brisa: () => ({ ...lente(-0.06, 0.12) }), falcao: () => ({ ...lente(0, 0.1235) }),
   arpao: () => ({ glass: [uvScale(new THREE.SphereGeometry(0.025, 24, 10, 0, 6.3, 0, 0.85).rotateX(-Math.PI / 2).scale(1, 1, 0.5).translate(0, 0.138, -0.2)), uvScale(new THREE.CircleGeometry(0.0205, 24).translate(0, 0.138, 0.151))] }),
-  // Espingarda de tambor: cano grosso com camisa furada
-  boca: () => ({
-    poly: [...gripP(0.004, 0.036), prof([[0.12, 0.07], [0.3, 0.076], [0.316, 0.066], [0.312, -0.05], [0.292, -0.054], [0.255, -0.014], [0.17, 0.026], [0.12, 0.036]], 0.038, 0, 0.0085), prof([[-0.39, 0.0], [-0.395, 0.034], [-0.2, 0.036], [-0.2, -0.006], [-0.3, -0.016]], 0.05, 0, 0.011), ...slots(7, -0.375, 0.026, 0.012, 0.024, 0.012, 0.0244)],
-    dark: [prof([[-0.2, 0.004], [-0.2, 0.08], [-0.18, 0.09], [0.1, 0.09], [0.122, 0.076], [0.122, 0.03], [0.05, 0.004]], 0.044, 0, 0.006), ...rail(-0.19, 0.09, 0.093), guard(-0.054, 0.002), turn([[-0.2, 0.0215], [-0.56, 0.0215], [-0.57, 0.018]], 0, 0.056, 28), ...[-1, 1].flatMap((q) => Array.from({ length: 11 }, (_, i) => rect(0.004, 0.013, 0.017, q * 0.0208, 0.058, -0.235 - i * 0.029, 0, 0.0015))), rect(0.034, 0.12, 0.012, 0, 0.012, 0.319, 0.03, 0.005), prof([[-0.545, 0.076], [-0.565, 0.076], [-0.56, 0.1], [-0.55, 0.1]], 0.006, 0, 0.001), ...bolts([[0.07, 0.024, 0.0042, 0.0222], [-0.075, 0.024, 0.0042, 0.0222], [-0.17, 0.024, 0.0045, 0.0222]]), ...otica(-0.03, 0.128)],
-    ...lente(-0.03, 0.128), metal: [trigger(-0.044, 0.012), turn([[-0.565, 0.0165], [-0.615, 0.0185], [-0.622, 0.017], [-0.622, 0.0118], [-0.58, 0.0118]], 0, 0.056, 28), ...slots(6, 0.09, -0.03, 0.05, 0.005, 0.02, 0.0225)],
-    mag: { dark: [uvScale(new THREE.CylinderGeometry(0.066, 0.066, 0.052, 32).rotateX(Math.PI / 2).translate(0, -0.062, -0.118)), uvScale(new THREE.CylinderGeometry(0.052, 0.052, 0.06, 32).rotateX(Math.PI / 2).translate(0, -0.062, -0.118)), rect(0.03, 0.05, 0.046, 0, 0.0, -0.118, 0, 0.004)], steel: [uvScale(new THREE.CylinderGeometry(0.016, 0.016, 0.066, 20).rotateX(Math.PI / 2).translate(0, -0.062, -0.118)), ...Array.from({ length: 8 }, (_, i) => uvScale(new THREE.CylinderGeometry(0.0065, 0.0065, 0.0625, 12).rotateX(Math.PI / 2).translate(Math.cos(i * 0.785) * 0.034, -0.062 + Math.sin(i * 0.785) * 0.034, -0.118)))] },
-    bolt: { steel: [rect(0.0452, 0.018, 0.062, 0.0006, 0.064, -0.08, 0, 0.001), uvScale(new THREE.CapsuleGeometry(0.0055, 0.02, 4, 10).rotateZ(Math.PI / 2).translate(0.034, 0.066, -0.108))] } }),
-  // Pistola de energia: ampola acesa no meio e anéis no cano
+  boca: () => ({ ...lente(-0.03, 0.1305) }),
+  // Ampola acesa no meio, anel na boca e as faixas da célula de energia
   raio: () => ({
-    poly: [prof([[0.0, -0.004], [0.034, 0.0], [0.036, -0.03], [0.054, -0.09], [0.014, -0.094], [-0.004, -0.045]], 0.036, 0, 0.009)],
-    steel: [prof([[-0.13, 0.026], [-0.13, 0.05], [0.05, 0.05], [0.06, 0.034], [0.042, 0.008], [-0.03, 0.006], [-0.05, 0.02]], 0.032, 0, 0.007), turn([[0.075, 0.004], [0.07, 0.016], [0.04, 0.0215], [0.02, 0.0225], [0.012, 0.018]], 0, 0.076, 28), turn([[-0.085, 0.0185], [-0.1, 0.0225], [-0.13, 0.021], [-0.15, 0.0135], [-0.285, 0.0085], [-0.3, 0.0135], [-0.312, 0.0145], [-0.314, 0.007], [-0.29, 0.005]], 0, 0.076, 28), ...[-0.17, -0.2, -0.23, -0.26].map((z, i) => turn([[z, 0.007], [z, 0.0235 - i * 0.0028], [z - 0.0045, 0.0235 - i * 0.0028], [z - 0.0045, 0.007]], 0, 0.076, 28)), ...[-1, 1].map((q) => rect(0.0035, 0.006, 0.105, q * 0.0215, 0.076, -0.037, 0, 0.001))],
-    dark: [guard(-0.05, 0.014, 0.022), trigger(-0.042, 0.022), rect(0.006, 0.014, 0.008, 0, 0.1, -0.12, 0, 0.001), ...[-1, 1].map((q) => rect(0.005, 0.016, 0.008, q * 0.0085, 0.104, 0.03, 0, 0.001))],
-    glow: [turn([[0.012, 0.0165], [-0.01, 0.0182], [-0.06, 0.0182], [-0.086, 0.0165]], 0, 0.076, 24), turn([[-0.302, 0.0095], [-0.3155, 0.0095], [-0.3155, 0.002]], 0, 0.076, 16), rect(0.0034, 0.0034, 0.002, 0, 0.1105, -0.1155, 0, 0.0005)],
-    mag: { steel: [rect(0.022, 0.05, 0.03, 0, -0.07, 0.034, -0.03, 0.004)], glow: [rect(0.0372, 0.006, 0.022, 0, -0.05, 0.026, -0.2, 0.001), rect(0.0372, 0.006, 0.022, 0, -0.066, 0.03, -0.2, 0.001)] },
-    bolt: { dark: [turn([[0.09, 0.004], [0.088, 0.012], [0.078, 0.013], [0.074, 0.006]], 0, 0.076, 18)] } }),
+    glow: [turn([[0.004, 0.0162], [-0.01, 0.0172], [-0.08, 0.0172], [-0.094, 0.0162]], 0, 0.076, 28), turn([[-0.3, 0.0108], [-0.3135, 0.0104], [-0.3135, 0.002]], 0, 0.076, 20)],
+    mag: { glow: [-0.036, -0.056, -0.076].map((y) => rect(0.0222, 0.006, 0.02, 0, y, 0.026 - y * 0.12, -0.2, 0.001)) },
+  }),
 };
 // Peças antigas não trazem a sombra dos cantos: completa com 1
 const inteiro = (g) => { const a = g.attributes.gasto, q = new Float32Array(a.count * 2); for (let i = 0; i < a.count; i++) { q[i * 2] = a.getX(i); q[i * 2 + 1] = 1; } g.setAttribute('gasto', new THREE.BufferAttribute(q, 2)); return g; };
 const cache = {}, painted = new Map(), LISOS = new Set(['glass', 'lente', 'ponto', 'glow']);
 // Quais materiais de cada arma recebem a pintura; o resto fica de metal ou borracha
-const PAINT = { faca: ['steel', 'band'], vento: ['poly', 'dark'], trovao: ['steel', 'wood'], brisa: ['poly', 'dark', 'tan'], falcao: ['poly', 'dark'], marreta: ['wood', 'metal', 'dark'],  arpao: ['tan', 'metal'], cochicho: ['poly', 'dark'], marimbondo: ['cinza', 'poly', 'dark'], sombra: ['tan', 'dark'], lince: ['oliva', 'dark'], agulha: ['ardosia', 'metal'], tranco: ['wood', 'metal'], muralha: ['metal', 'poly', 'tan'], boca: ['poly', 'dark'], raio: ['poly', 'steel'] };
+const PAINT = { faca: ['steel', 'band'], vento: ['poly', 'dark'], trovao: ['steel', 'wood'], brisa: ['poly', 'dark', 'tan'], falcao: ['poly', 'dark'], marreta: ['wood', 'metal', 'dark'],  arpao: ['tan', 'metal'], cochicho: ['poly', 'dark'], marimbondo: ['cinza', 'poly', 'dark'], sombra: ['tan', 'dark'], lince: ['oliva', 'dark'], agulha: ['ardosia', 'metal'], tranco: ['wood', 'metal'], muralha: ['metal', 'poly', 'tan'], boca: ['poly', 'dark'], raio: ['steel'] };
 function paint(base, id, skin, b) {
   const key = [id, skin, base.uuid].join();
   if (painted.has(key)) return painted.get(key);
