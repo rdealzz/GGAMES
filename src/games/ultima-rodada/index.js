@@ -330,8 +330,10 @@ export async function start(root, exit) {
     mode = 'play';
     if (kind === 'zumbis') return novaHorda();
     game = new Game(map, emit, level, kind);
+    // Cada partida sorteia oito pinturas para os bots: variedade sem encher a memória de vídeo
+    const pool = Object.keys(SKINS).filter((k) => k !== 'original').sort(() => Math.random() - 0.5).slice(0, 8);
     for (const f of game.fighters) {
-      if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? any(SKINS) : 'original', knife: id === 'faca' ? knife : undefined }); }
+      if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? pool[Math.floor(Math.random() * 8)] : 'original', knife: id === 'faca' ? knife : undefined }); }
       const c = new Corpo(f.team, scene, f.skins, bodies.size); vesteRebate(c.root); bodies.set(f, c);
     }
     game.begin();

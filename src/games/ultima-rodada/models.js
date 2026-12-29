@@ -174,12 +174,12 @@ const PAINT = { faca: ['steel', 'band'], vento: ['poly', 'dark'], trovao: ['stee
 function paint(base, id, skin, b) {
   const key = [id, skin, base.uuid].join();
   if (painted.has(key)) return painted.get(key);
-  const S = SKINS[skin] || FORJADAS[skin], [rough, metal] = S.f, m = new THREE.MeshPhysicalMaterial({ roughness: rough, metalness: metal, clearcoat: 0.9, clearcoatRoughness: 0.1 }), tex = skinTexture(skin);
+  const S = SKINS[skin] || FORJADAS[skin], [rough, metal, verniz = 0.9] = S.f, m = new THREE.MeshPhysicalMaterial({ roughness: rough, metalness: metal, clearcoat: verniz, clearcoatRoughness: 0.1 }), tex = skinTexture(skin);
   const up = id.startsWith('faca'), a = up ? 'y' : 'z', c = up ? 'z' : 'y', len = Math.max(b.max[a] - b.min[a], (b.max[c] - b.min[c]) * 1.5) * (up ? 1 : 1.0), frame = new THREE.Vector4(b.min[a], 1 / len, (b.min[c] + b.max[c]) / 2, 2 / len), glow = S.glow || 0;
-  acabar(m, 'tinta', `c=texture2D(skinT,vec2((vO.${a}-skinF.x)*skinF.y,(vO.${c}-abs(vO.x)*.9-skinF.z)*skinF.w+.5)).rgb;gB=c;`, (s) => {
+  acabar(m, 'tinta', `float sU=(vO.${a}-skinF.x)*skinF.y;${S.lados && !up ? 'if(vO.x>0.)sU=1.-sU;' : ''}c=textureGrad(skinT,vec2(sU,(vO.${c}-abs(vO.x)*.9-skinF.z)*skinF.w+.5),vec2(dFdx(vO.${a})*skinF.y,dFdx(vO.${c})*skinF.w),vec2(dFdy(vO.${a})*skinF.y,dFdy(vO.${c})*skinF.w)).rgb;gB=c;`, (s) => {
     s.uniforms.skinT = { value: tex }; s.uniforms.skinF = { value: frame };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D skinT;uniform vec4 skinF;vec3 gB;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gB*gB*${glow.toFixed(2)}*(1.-lasca);`);
-  }, 'skin' + glow + up);
+  }, 'skin' + glow + up + !!S.lados);
   painted.set(key, m);
   return m;
 }
