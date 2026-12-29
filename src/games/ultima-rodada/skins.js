@@ -93,7 +93,7 @@ export const SKINS = {
 /** Só saem da Forja: não aparecem no inventário nem nos bots */
 export const FORJADAS = { forja1: { name: 'Forja I', f: [0.3, 0.6], glow: 1.1 }, forja2: { name: 'Forja II', f: [0.26, 0.7], glow: 1.5 }, forja3: { name: 'Forja III', f: [0.22, 0.8], glow: 2 } };
 export const KNIVES = { tatica: { name: 'Tática' }, garra: { name: 'Garra' }, asa: { name: 'Asa' }, baioneta: { name: 'Baioneta' }, cacadora: { name: 'Caçadora' } };
-export const GLOVES = { padrao: { name: 'Padrão', c: ['#2b2a28', '#1c1c1d'] }, pitanga: { name: 'Pitanga', c: ['#c4207f', '#1f7fc0'] }, oceano: { name: 'Oceano', c: ['#1f6fb0', '#0d1d38'] }, osso: { name: 'Osso', c: ['#cfc6b2', '#4a4238'] }, mata: { name: 'Mata', c: ['#1f7a4c', '#15261c'] }, brasa: { name: 'Brasa', c: ['#c4481c', '#201715'] }, violeta: { name: 'Violeta', c: ['#6a2bb0', '#1b1030'] } };
+export const GLOVES = { padrao: { name: 'Padrão', c: ['#46413c', '#2e2a27'] }, pitanga: { name: 'Pitanga', c: ['#c4207f', '#1f7fc0'] }, oceano: { name: 'Oceano', c: ['#1f6fb0', '#0d1d38'] }, osso: { name: 'Osso', c: ['#cfc6b2', '#4a4238'] }, mata: { name: 'Mata', c: ['#1f7a4c', '#15261c'] }, brasa: { name: 'Brasa', c: ['#c4481c', '#201715'] }, violeta: { name: 'Violeta', c: ['#6a2bb0', '#1b1030'] } };
 
 const cv = {}, tx = {};
 export function art(id) {
@@ -110,7 +110,7 @@ export function skinTexture(id) {
 }
 // O que o jogador escolheu fica salvo no navegador
 export const inv = {
-  get all() { return store.get('rodada.inventario', { faca: 'degrade', vento: 'arcade', trovao: 'onda', brisa: 'constelacao', falcao: 'arcade', marreta: 'jardim', arpao: 'serpente', knife: 'asa', glove: 'padrao' }); },
+  get all() { return store.get('rodada.inventario', { faca: 'original', vento: 'original', trovao: 'original', brisa: 'original', falcao: 'original', marreta: 'original', arpao: 'original', knife: 'tatica', glove: 'padrao' }); },
   skin(id) { const s = this.all[id]; return SKINS[s] ? s : 'original'; },
   get knife() { return KNIVES[this.all.knife] ? this.all.knife : 'tatica'; },
   get glove() { return GLOVES[this.all.glove] ? this.all.glove : 'padrao'; },

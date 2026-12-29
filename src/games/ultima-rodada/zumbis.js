@@ -249,7 +249,7 @@ export class Horda extends Game {
       for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(o, d, muro.dist); if (h) l.push([h.dist, z, h.part]); }
       l.sort((a, b) => a[0] - b[0]); const usa = l.slice(0, w.fura || 1); let forca = 1;
       for (const [dist, z, part] of usa) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * w.falloff ** (dist / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; }
-      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal]);
+      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal, muro.feito]);
     }
     this.coice(f); this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
     for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name);
@@ -316,7 +316,7 @@ export class Horda extends Game {
     const p = this.player, B = (t, preco = 0, pode = true) => ({ texto: t, preco, pode: pode && p.money >= preco, falta: pode && p.money < preco });
     if (!it) return null;
     if (it.tipo === 'porta') return B('Abrir passagem', it.P.preco);
-    if (it.tipo === 'janela') return { texto: 'Segure E para consertar a janela', solto: true, pode: true, preco: 0 };
+    if (it.tipo === 'janela') return { texto: 'Janela quebrada', sub: 'Segure para consertar', solto: true, pode: true, preco: 0 };
     if (it.tipo === 'gerador') return this.luz ? null : B('Ligar o gerador');
     if (it.tipo === 'granada') return p.granada >= Z.granadas ? B('Granadas completas', 0, false) : B('Granadas', it.preco);
     if (it.tipo === 'arma') { const g = this.tem(it.id); if (!g && this.forja.arma?.id === it.id) return B(`${WEAPONS[it.id].name}: a sua está na forja`, 0, false); if (!g) return B(WEAPONS[it.id].name, it.preco); return g.reserve >= g.w.reserve ? B('Munição completa', 0, false) : B(`Munição para ${g.w.name}`, g.nivel ? Z.municaoForjada : Math.ceil(it.preco / 20) * 10); }

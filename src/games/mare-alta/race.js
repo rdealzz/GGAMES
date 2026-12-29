@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, wrapAngle } from '../../shared/util.js';
+import { clamp, damp, wrapAngle } from '../../shared/util.js';
 import { CARS } from './cars.js';
 import { buildCar } from './carModel.js';
 import { CarBody, corpoDe } from './physics.js';
@@ -65,7 +65,7 @@ export class Race {
     Object.assign(this, { def, scene, world, player });
     this.state = 'countdown';
     this.clock = 3.4;
-    this.time = 0;
+    this.time = this.drift = this.batidas = 0; // metros derrapando e pancadas do jogador, para o prêmio
     const r = def.route;
     const usable = r.length - (r.closed ? 0 : 20);
     const count = Math.max(6, Math.round(usable / 170));
@@ -113,7 +113,15 @@ export class Race {
     rv.d = Math.max(rv.d, r.project(b.pos, rv.d, 18));
     if (rv.d >= this.goal && !rv.done) { rv.done = true; this.results.push({ name: rv.name, time: this.time }); }
     const look = r.at(rv.d + 7 + sp * 0.38), hd = r.heading(rv.d + 7 + sp * 0.38);
-    const tx = look.x + Math.cos(hd) * rv.lane, tz = look.z - Math.sin(hd) * rv.lane;
+    // Carro na frente: escolhe um lado para passar; se não couber, segura
+    const fs = Math.sin(b.heading), fc = Math.cos(b.heading); let desvia = 0, perto = 99, freia = 99;
+    for (const o of this.pista) {
+      if (o === b) continue; const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, f = dx * fs + dz * fc, l = dx * fc - dz * fs, chega = sp - (o.vel.x * fs + o.vel.z * fc);
+      if (f > 0 && f < 8 + Math.max(0, chega) * 1.3 && Math.abs(l) < 2.5 && f < perto) { perto = f; desvia = (l > 0 || (l === 0 && rv.lane < 0) ? -1 : 1) * (2.7 - Math.abs(l)); if (Math.abs(l) < 1.9 && chega > 0 && f < 5.6 + chega * 0.5) freia = Math.max(4, sp - chega - 0.5); }
+      else if (Math.abs(f) < 4.6 && Math.abs(l) < 2.5) desvia += Math.sign(-l || 1) * (2.5 - Math.abs(l)) * 0.7; // lado a lado: abre um pouco
+    }
+    rv.passa = damp(rv.passa || 0, desvia, desvia ? 4 : 1.2, dt);
+    const faixa = clamp(rv.lane + rv.passa, -this.def.width + 1.4, this.def.width - 1.4), tx = look.x + Math.cos(hd) * faixa, tz = look.z - Math.sin(hd) * faixa;
     const diff = wrapAngle(Math.atan2(tx - b.pos.x, tz - b.pos.z) - b.heading);
     // Olha as curvas à frente e escolhe a velocidade
     let limit = 99;
@@ -122,25 +130,25 @@ export class Race {
       const corner = Math.sqrt((b.stats.grip * 15) / Math.max(k, 0.0015));
       limit = Math.min(limit, Math.sqrt(corner * corner + 2 * 13 * Math.max(0, a - 6)));
     }
-    limit *= rv.skill;
+    limit = Math.min(limit * rv.skill, freia);
     if (rv.done) limit = 14;
     // Ajuste leve para a disputa ficar próxima
     const gap = this.playerD - rv.d;
     b.boost = rv.base * rv.skill * clamp(1 + gap * 0.0007, 0.9, 1.1);
     const ctl = { steer: clamp(diff * 3.2, -1, 1), throttle: sp < limit ? 1 : 0, brake: sp > limit + 2 ? 1 : 0, hand: false };
     b.step(dt, ctl);
-    rv.stuck = sp < 2 ? rv.stuck + dt : 0;
-    if (rv.stuck > 2.5) {
-      const p = r.at(rv.d);
-      b.place(p.x, p.z, r.heading(rv.d));
-      rv.stuck = 0;
+    // Preso é quem não avança na pista: parado ou roçando a mureta com as rodas girando. Volta ao traçado onde houver vaga
+    if (rv.d - (rv.marca ?? -99) > 6) { rv.marca = rv.d; rv.stuck = 0; } else rv.stuck += dt * (sp < 2 ? 1.6 : 1);
+    if (rv.stuck > 4 && !rv.done) {
+      let d = rv.d, p = r.at(d); for (let i = 0; i < 6 && this.pista.some((o) => o !== b && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 6); i++) p = r.at((d -= 7));
+      b.place(p.x, p.z, r.heading(d)); rv.stuck = 0; rv.passa = 0;
     }
   }
   step(dt) {
     if (this.state === 'countdown') return;
     this.time += dt;
+    const all = (this.pista = [this.player, ...this.rivals.map((r) => r.body)]);
     for (const rv of this.rivals) this.drive(rv, dt);
-    const all = [this.player, ...this.rivals.map((r) => r.body)];
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) CarBody.collide(all[i], all[j]);
   }
   update(dt, t) {

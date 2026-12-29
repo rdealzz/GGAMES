@@ -1,6 +1,7 @@
 import { SO_SOMBRA, detalhe, dorme } from '../../shared/shell.js';
 import * as THREE from 'three';
 import { loadMeshes, noBlur } from '../../shared/malha.js';
+import { refletir, valoresSonda } from '../../shared/reflexo.js';
 const URLS = import.meta.glob('../../assets/malhas/carro-*.bin', { eager: true, query: '?url', import: 'default' });
 import { FORMAS } from './formas.js';
 import { buildMoto, loadMotos, soltarMotos, visualMoto } from './motoModel.js';
@@ -39,6 +40,7 @@ export async function loadCars(ids = Object.keys(FORMAS)) {
   })]);
 }
 
+export const RUA = valoresSonda(); // reflexo da rua em volta do carro do jogador
 // Pintura automotiva: base (fosca ou metálica) + verniz, e os desenhos de pintura.js por cima.
 // Retângulo da caçamba (centro em z, meio comprimento, meia largura, raio): por dentro é revestimento, não tinta
 const bau = (c) => { const v = new THREE.Vector4(); if (c.picape) { const { p, r } = c.cortes[0], z = p.map((q) => q[1]), a = Math.min(...z), b = Math.max(...z); v.set((a + b) / 2, (b - a) / 2, Math.max(...p.map((q) => q[0])), r); } return v; };
@@ -99,7 +101,10 @@ function paintMaterial(c, tex, spec) {
       // Frestas e bordas ganham relevo: a luz pega na quina
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float px=length(fwidth(vP)); if(px<.012&&vM<.5){ vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition); float h=-gH*.0008*smoothstep(.012,.003,px); vec3 r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(dt)*normal-g); } }`)
-      .replace('#include <clearcoat_normal_fragment_begin>', 'vec3 clearcoatNormal=normal;')
+      // Verniz com a ondulação fina de carro pintado, e por baixo os flocos de alumínio da tinta metálica, que piscam ao sol
+      .replace('#include <clearcoat_normal_fragment_begin>', `vec3 clearcoatNormal=normal;
+      if(vM<.5&&gV<.4){ float px=length(fwidth(vP)); vec3 q=vP*310.; clearcoatNormal=normalize(normal+sin(q.yzx*1.7+sin(q.zxy*2.3+sin(q*1.1)*1.5)*1.7)*.0042*(1.-smoothstep(.002,.007,px)));
+        float fl=smoothstep(.25,.6,gM)*uVerniz; if(fl>0.){ float e=max(log2(px*1.15/.0004),0.),e0=floor(e); vec3 a=vec3(0.); for(int i=0;i<2;i++){ float o=e0+float(i); vec3 c=floor(vP/(.0004*exp2(o)))+o*17.; c=fract(c*vec3(.1031,.1030,.0973)); c+=dot(c,c.yxz+33.33); vec3 h=fract((c.xxy+c.yxx)*c.zyx)-.5; a+=h*h*h*4.*(i==0?1.-fract(e):fract(e))/(1.+o*.55); } normal=normalize(normal+a*fl*.4); } }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gE;')
@@ -107,7 +112,7 @@ function paintMaterial(c, tex, spec) {
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=vAo;reflectedLight.indirectSpecular*=mix(vAo*vAo,1.,.15);clearcoatSpecularIndirect*=smoothstep(.12,.75,vAo);');
   };
   m.customProgramCacheKey = () => 'lataria';
-  return noBlur(m);
+  return noBlur(refletir(m, RUA));
 }
 
 const pneus = new Map();

@@ -3,28 +3,30 @@ import './atmosfera.js'; // antes de tudo: muda trechos de shader
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
+import './sol.js'; // troca o filtro de sombra antes de qualquer material nascer
 import { opt } from './opcoes.js';
 import { store } from './store.js';
 
 // Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer degrau e qualquer janela.
 // O teto de pixels só segura janelas muito compridas e finas.
-const LINHAS = 1080, PISO_MAX = 5200 * 1080;
+const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os três degraus de baixo podem ir até 720 linhas: a tela é pequena e a placa também
 // Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo. Descer nunca
 // passa do piso de 1080p: o que sai de cena são os efeitos.
-// scale: resolução sobre a da tela; pixels: teto dela; ao: amostras da sombra de contato; relva: quanto capim aparece;
+// scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
 // perto: até onde carros e pessoas usam o modelo pesado
+// filtro: amostras da sombra do sol; ar: amostras da luz no ar (0 desliga); sonda: lados do reflexo por quadro
 const LEVELS = [
-  { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, ao: 0, raios: false, relva: 0, perto: 0.5 },
-  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, ao: 0, raios: false, relva: 0, perto: 0.5 },
-  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, ao: 5, raios: false, relva: 0.2, perto: 0.6 },
-  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, ao: 6, raios: true, relva: 0.4, perto: 0.8 },
-  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, ao: 8, raios: true, relva: 0.6, perto: 1 },
-  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 3072, blur: 11, detail: 1, ao: 11, raios: true, relva: 0.8, perto: 1 },
-  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 4096, blur: 13, detail: 1, ao: 16, raios: true, relva: 1, perto: 1 },
+  { scale: 0.5, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 4, ao: 0, ar: 0, sonda: 0, raios: false, relva: 0, perto: 0.5 },
+  { scale: 0.62, pixels: 2.1e6, samples: 0, shadow: 1024, blur: 5, detail: 0, filtro: 5, ao: 0, ar: 0, sonda: 1, raios: false, relva: 0, perto: 0.5 },
+  { scale: 0.75, pixels: 3.7e6, samples: 0, shadow: 1536, blur: 7, detail: 0, filtro: 6, ao: 6, ar: 6, sonda: 1, raios: false, relva: 0.2, perto: 0.6 },
+  { scale: 0.88, pixels: 3.7e6, samples: 2, shadow: 2048, blur: 9, detail: 1, filtro: 8, ao: 8, ar: 8, sonda: 1, raios: true, relva: 0.4, perto: 0.8 },
+  { scale: 1, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 9, detail: 1, filtro: 10, ao: 10, ar: 10, sonda: 1, raios: true, relva: 0.6, perto: 1 },
+  { scale: 1.35, pixels: 3.7e6, samples: 4, shadow: 2048, blur: 11, detail: 1, filtro: 12, ao: 12, ar: 14, sonda: 2, raios: true, relva: 0.8, perto: 1 },
+  { scale: 1.75, pixels: 6e6, samples: 4, shadow: 3072, blur: 13, detail: 1, filtro: 14, ao: 14, ar: 18, sonda: 2, raios: true, relva: 1, perto: 1 },
 ];
 /** Quantos pixels desenhar por pixel de CSS numa área de w x h */
-export function escala(w, h, L, densidade = 1) {
-  const piso = Math.min(LINHAS / Math.min(w, h), Math.sqrt(PISO_MAX / (w * h)));
+export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
+  const piso = Math.min(linhas / Math.min(w, h), Math.sqrt(PISO_MAX / (w * h)));
   return Math.max(piso + 1e-4, Math.min(L.scale, densidade, Math.sqrt(L.pixels / (w * h))));
 }
 
@@ -74,15 +76,15 @@ export class Shell {
     this.input = new Input(this.renderer.domElement, this.abort.signal);
     this.audio = new Audio();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 5000);
-    this.max = teto;
+    this.max = Math.min(teto, matchMedia('(pointer: coarse)').matches ? 4 : 9); // celular: nitidez demais esquenta e derruba os quadros
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) ? 2 : 4), this.max); // começa onde a última partida ficou firme
+    this.level = Math.min(store.get('nivel', /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max); // começa onde a última partida ficou firme
     this.level = this.pedido ?? this.level; this.feito = opt.quality;
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 4, up: 0, firme: 0, antes: 0, inutil: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
     this.resize = () => {
-      const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level];
+      const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level], toque = matchMedia('(pointer: coarse)').matches;
       // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
-      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1));
+      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1, toque && this.level < 3 && !this.lisa ? CELULAR : LINHAS));
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
       this.post.samples = c.width * c.height > 4.2e6 ? Math.min(2, L.samples) : L.samples; // com imagem maior que a tela, 2 já bastam
@@ -100,15 +102,19 @@ export class Shell {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.input.ctrlLivre = false; }, o);
   }
   /** Tela cheia ao entrar na partida. Chame num clique. É o único modo em que o navegador deixa Ctrl + W e Esc com o jogo */
-  telaCheia() {
+  telaCheia(deitado = false) {
     const d = document, el = d.documentElement;
-    if (!opt.cheia || d.fullscreenElement || !d.fullscreenEnabled || matchMedia('(pointer: coarse)').matches) return;
+    if (!opt.cheia || d.fullscreenElement || !d.fullscreenEnabled) return;
+    if (this.input.toque) { // celular: só para jogo que pede a tela deitada. Onde o navegador não deixa, segue como está
+      if (deitado) el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+      return;
+    }
     this.input.trocaTela = performance.now() + 1500;
     el.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN']).then(() => { this.input.ctrlLivre = true; })).catch(() => {});
   }
   /** Compila os materiais e manda tudo para a placa de vídeo antes de começar. Sem isso, cada peça nova que aparece dá um engasgo */
   async aquecer(cena, cam, passes) {
-    this.renderer.setRenderTarget(this.post.main);
+    this.renderer.setRenderTarget(this.post.main); this.post.aquece();
     try { await Promise.race([this.renderer.compileAsync(cena, cam), new Promise((ok) => setTimeout(ok, 12000))]); } catch { /* sem compilação paralela: compila no primeiro quadro */ }
     if (!this.abort.signal.aborted) this.enviar(cena, cam, passes);
   }
@@ -117,22 +123,27 @@ export class Shell {
     cena.traverse((o) => { if (o.isLOD && o.autoUpdate) { o.autoUpdate = false; lods.push(o); } o.userData.versao?.(1); if (o === cena || o.isLight || // sem isto só a versão de longe subia, e a de perto engasgava ao chegar
       (o.visible && !o.frustumCulled)) return; mudou.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     alvo.viewport.set(0, 0, 16, 16); alvo.scissor.set(0, 0, 16, 16); alvo.scissorTest = true; r.setRenderTarget(alvo);
-    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); if (lods.length) r.render(cena, cam); for (const p of passes) p(r); } finally {
+    try { r.render(cena, cam); for (const o of lods) o.userData.versao?.(0); r.render(cena, cam); /* a segunda vez já com as luzes contadas: é quando sai o programa certo das sombras */ for (const p of passes) p(r); } finally {
       alvo.viewport.set(0, 0, alvo.width, alvo.height); alvo.scissor.set(0, 0, alvo.width, alvo.height); alvo.scissorTest = false; r.setRenderTarget(null); this.post.cutBlur();
       for (const [o, v, f] of mudou) { o.visible = v; o.frustumCulled = f; } for (const o of lods) { o.autoUpdate = true; o.userData.versao?.(); }
     }
   }
+  get lados() { return LEVELS[this.level].sonda; }
   get detail() { return LEVELS[this.level].detail; }
   get relva() { return LEVELS[this.level].relva; }
   applyLevel() {
     const L = LEVELS[this.level], F = this.post.final;
-    detalhe.perto = L.perto; this.post.aoN = L.ao; this.post.raiosOn = L.raios; F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
+    detalhe.perto = L.perto; this.post.raiosOn = L.raios; F.uniforms.SAMP.value = L.blur; // valor, não outro programa: trocar de nível não recompila nada
     if (this.sun && this.sun.shadow.mapSize.x !== L.shadow) { this.sun.shadow.mapSize.set(L.shadow, L.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    if (this.sun?.isSunLight) this.sun.shadow.radius = L.filtro;
+    this.post.luz.sol = this.sun; this.post.luz.amostras = L.ao; this.post.luz.passos = L.ar;
     this.resize();
     this.onLevel?.(L);
   }
-  setSun(light) { this.sun = light; this.post.sol = light.position.clone().sub(light.target.position).normalize(); this.applyLevel(); }
+  setSun(light) { this.sun = light; this.post.sol = light.position.clone().normalize(); this.applyLevel(); }
   // Mede meio segundo por vez e ajusta a qualidade
+  /** Nitidez mínima para tela com texto desenhado em 3D (lobby no celular). Se o aparelho não aguentar, desiste dela */
+  nitidez(v) { v &&= !this.fraco; if (v !== !!this.lisa) { this.lisa = v; this.resize(); } }
   govern(raw) {
     const g = this.gov;
     if (raw > 0.4) return; // aba em segundo plano
@@ -144,6 +155,7 @@ export class Shell {
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS · ${this.linhas}p`;
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0; g.desde += 0.5;
+    if (this.lisa) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(false); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
     if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
     this.fix(); if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') return;
     if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa

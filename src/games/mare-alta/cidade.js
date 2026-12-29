@@ -96,12 +96,20 @@ export function construir(w) {
   const porta2 = (x, z) => { const M = { cor: '#23292b', m: 0.6, r: 0.4 }; for (const s of [-1, 1]) { const c = x + s * 0.53; o.caixa(c, 0.12, z + 0.03, 0.9, 2.2, 0.03, { cor: '#6f8f90', r: 0.06, m: 0.35 }); for (const q of [-0.48, 0.48]) o.caixa(c + q, 0, z + 0.045, 0.09, 2.45, 0.09, M); for (const [y, h] of [[0, 0.14], [2.31, 0.14]]) o.caixa(c, y, z + 0.045, 0.96, h, 0.09, M); o.caixa(x + s * 0.17, 0.85, z + 0.13, 0.035, 0.7, 0.05, { cor: '#d5d8d8', m: 0.8, r: 0.25 }); } };
   const pivo = (x, z, c) => { o.caixa(x, 0, z + 0.05, 1.7, 2.75, 0.1, { cor: '#2b2622' }); o.caixa(x, 0.06, z + 0.11, 1.42, 2.55, 0.07, { cor: c, lado: T.madeira }); o.caixa(x + 0.52, 0.65, z + 0.19, 0.045, 1.3, 0.05, { cor: '#d5d8d8', m: 0.8, r: 0.25 }); o.caixa(x, 0, z + 0.75, 2.1, 0.07, 1.3, { cor: '#cfc8ba', cima: T.calcada }); };
 
+  const R2 = rng(911); // detalhes de fachada sorteiam à parte: mexer neles não muda a cidade de lugar
+  const TOLDOS = ['#8f2f24', '#1f5a4a', '#24486e', '#b98a2c', '#5a5f63', '#7a3f5a'];
+  // Toldo de lona: pano inclinado, saia na frente e dois braços
+  function toldo(x, y, z, W, fundo = 1.25) {
+    const c = TOLDOS[Math.floor(R2() * TOLDOS.length)], X = W / 2, a = [x - X, y, z], b = [x + X, y, z], e = [x + X, y - 0.52, z + fundo], d = [x - X, y - 0.52, z + fundo], n = Math.max(2, Math.round(W / 0.6)), L = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t), uv = [[0, 0], [1, 0], [1, 1], [0, 1]], mt = [0, 0.9, 0, 0];
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, k = i % 2 ? '#e9e3d4' : c, q = [L(d, e, t0), L(d, e, t1), L(a, b, t1), L(a, b, t0)]; o.face(q, uv, k, mt); o.face([...q].reverse(), uv, k, mt); const s = [q[0], q[1]].map((p) => [p[0], p[1] - 0.2, p[2]]); o.face([s[0], s[1], q[1], q[0]], uv, k, mt); o.face([q[0], q[1], s[1], s[0]], uv, k, mt); }
+    for (const k of [-X + 0.05, X - 0.05]) o.tuboEntre([x + k, y - 0.7, z], [x + k, y - 0.5, z + fundo - 0.04], 0.018, { cor: '#3a3d40', n: 5, m: 0.5 });
+  }
   function predio(x, z, ry, W, D, andares, { cor = pick(PREDIO), acento = pick(VIVAS), terreo = 'loja', guarda = pick(['vidro', 'vidro', 'muro', 'grade']), nome } = {}) {
     const y = Math.min(ch(x - 8, z), ch(x + 8, z)) - 0.1, sd = R() * 50; o.base(x, y, z, ry); planta(x, z, W, D, ry);
     const H = andares * 3, b = 4.1;
     o.caixa(0, 0, 0, W, b, D, { cor: terreo === 'loja' ? '#b9b2a5' : cor, lado: terreo === 'loja' ? T.loja : T.parede, seed: sd, cima: T.calcada, corCima: '#9b978e' });
-    if (terreo === 'loja') { o.caixa(0, b - 0.95, 0, W + 0.5, 0.95, D + 0.5, { cor: '#d8d2c6', r: 0.8 }); o.caixa(0, b - 1.02, D / 2 + 0.95, W * 0.98, 0.12, 1.5, { cor: '#cfc9bc' }); const n = Math.max(1, Math.floor(W / 6.5)); for (let i = 0; i < n; i++) o.letreiro(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 0.82, D / 2 + 0.262, Math.min(5.2, (W / n) * 0.86), 0.66, nome && !i ? nome : Math.floor(R() * 16), 0.22); }
-    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.loja, seed: sd, corCima: '#cfc9bc' }); porta2(0, D / 2 + 2.8); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
+    if (terreo === 'loja') { o.caixa(0, b - 0.95, 0, W + 0.5, 0.95, D + 0.5, { cor: '#d8d2c6', r: 0.8 }); o.caixa(0, b - 1.02, D / 2 + 0.95, W * 0.98, 0.12, 1.5, { cor: '#cfc9bc' }); const n = Math.max(1, Math.floor(W / 6.5)); for (let i = 0; i < n; i++) { o.letreiro(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 0.82, D / 2 + 0.262, Math.min(5.2, (W / n) * 0.86), 0.66, nome && !i ? nome : Math.floor(R() * 16), 0.22); if (R2() < 0.55) toldo(lerp(-W / 2, W / 2, (i + 0.5) / n), b - 1.04, D / 2 + 0.03, (W / n) * 0.8); } }
+    else { o.caixa(0, 0, D / 2 + 1.4, 4.2, 3.2, 2.8, { cor: '#4a5a5c', lado: T.vidro, seed: sd, corCima: '#cfc9bc' }); porta2(0, D / 2 + 2.8); o.caixa(0, 3.2, D / 2 + 1.6, 5.2, 0.22, 3.6, { cor: '#efeae0' }); o.caixa(-W * 0.32, 0, D / 2 + 0.06, 4.4, 2.7, 0.1, { cor: '#7d858a', lado: T.portao }); }
     const recuo = 1.35, var0 = W * 0.36; // varandas nos dois lados da fachada, faixa colorida no meio
     o.caixa(0, b, 0, W, H, D, { cor, lado: T.predio, frente: T.varanda, seed: sd, cima: T.calcada, corCima: '#a19c92' });
     o.caixa(0, b, D / 2 + 0.2, W * 0.14, H + 1.7, 0.5, { cor: acento, lado: T.parede, seed: sd }); o.caixa(0, b, -D / 2 - 0.1, W * 0.2, H + 1, 0.3, { cor: acento, lado: T.parede, seed: sd });
@@ -115,6 +123,9 @@ export function construir(w) {
       if (R() < 0.3) o.caixa(px + (R() - 0.5) * var0 * 0.6, py + 0.09, D / 2 + 0.75, 0.5, 0.75 + R() * 0.4, 0.4, { cor: pick(['#3f6b35', '#7a4b2c', '#c9c4b8', '#b04a2e']) });
       if (R() < 0.28) arCond(s * (W / 2 + 0.17), py + 0.8, (R() - 0.5) * D * 0.7, Math.PI / 2);
     }
+    // Friso em cada laje e tubo de descida: a luz do sol risca a lateral, que era lisa
+    for (let a = 1; a <= andares; a++) { const Y = b + a * 3 - 0.12; for (const s of [-1, 1]) o.caixa(s * (W / 2 + 0.03), Y, 0, 0.06, 0.13, D, { cor: '#d9d3c7', faces: s > 0 ? 'dtb' : 'etb', fundo: true, r: 0.9 }); }
+    for (const s of [-1, 1]) { const q = (R2() < 0.5 ? -1 : 1) * (D / 2 - 0.3); o.tubo(s * (W / 2 + 0.1), 0.2, q, 0.055, 0.055, b + H - 0.4, { cor: '#c9c4b8', n: 6, tampa: false, r: 0.6 }); }
     const topo = b + H; for (const [px, pz, a, c] of [[0, D / 2 - 0.1, W, 0.2], [0, -D / 2 + 0.1, W, 0.2], [W / 2 - 0.1, 0, 0.2, D], [-W / 2 + 0.1, 0, 0.2, D]]) o.caixa(px, topo, pz, a, 1, c, { cor, lado: T.parede });
     o.caixa(0, topo, -D * 0.12, W * 0.34, 3.1, D * 0.42, { cor: acento, lado: T.parede, cima: T.calcada }); o.tubo(W * 0.3, topo, -D * 0.2, 0.9, 0.9, 1.5, { cor: '#2f6fae', n: 12, r: 0.5 }); o.tubo(W * 0.06, topo + 3.1, -D * 0.1, 0.05, 0.02, 4.5, { cor: '#c23a2a' });
     return y;

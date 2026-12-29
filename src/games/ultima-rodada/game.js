@@ -155,7 +155,7 @@ export class Game {
     if (!w.melee) this.coice(f);
     f.sinceShot = 0;
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
-    this.emit('shot', f, end, best ? null : wall.normal);
+    this.emit('shot', f, end, best ? null : wall.normal, wall.feito);
     if (who) {
       let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
       if (best.part === 'head') dmg *= w.head || 1.6;

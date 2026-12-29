@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { largura, letras } from '../../shared/letras.js';
 import { canvasTexture, speckle } from '../../shared/textures.js';
 import { damp, lerp, rng, smoothstep } from '../../shared/util.js';
-import { material } from './materiais.js';
+import { materialPeca as material } from './superficies.js';
 import { buildGun } from './models.js';
 import { BEBIDAS, PINTURA_FORJA, Z } from './zumbis.js';
 import { WEAPONS } from './weapons.js';
@@ -49,7 +49,7 @@ export class Palco {
 
   // ── Janelas ──
   tabuas() {
-    const J = this.map.janelas, N = Z.tabuas, R = rng(77), M = new Molde(); M.cx('madeira', 1, 1, 1, 0, 0, 0, '#a98658', 0.02);
+    const J = this.map.janelas, N = Z.tabuas, R = rng(77), M = new Molde(); M.cx('madeira', 1, 1, 1, 0, 0, 0, '#a08a70', 0.02); { const g = M.p.madeira[0], P = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < P.count; i++) u.setXY(i, 0.006 + (P.getY(i) + 0.5) * 0.08, P.getX(i) * 1.3 + P.getZ(i) * 0.02); } // veio ao longo da tábua
     this.inst = new THREE.InstancedMesh(mergeGeometries(M.p.madeira), material('madeira'), J.length * N); this.inst.castShadow = this.inst.receiveShadow = true; this.inst.frustumCulled = false; this.g.add(this.inst); this.tb = [];
     J.forEach((j, a) => { j.k = a; for (let i = 0; i < N; i++) { const lado = R() - 0.5; this.tb.push({ j, i, k: 1, quer: 1, y: 1.08 + i * 0.245 + (R() - 0.5) * 0.05, rz: (R() - 0.5) * 0.24 + (i === 3 ? 0.42 : 0), l: 2 + R() * 0.2, h: 0.17 + R() * 0.04, dx: lado * 0.12, gx: (R() - 0.5) * 5, gz: (R() - 0.5) * 3, prof: 1.03 + (i % 2) * 0.035 }); } });
     this.tb.forEach((b, n) => this.poeTabua(b, n)); this.ordem = [0, 5, 2, 4, 1, 3];
@@ -73,7 +73,7 @@ export class Palco {
 
   // ── Compras de parede ──
   arma(it, g) {
-    const gun = buildGun(it.id, true), b = gun.userData.box, c = b.getCenter(new THREE.Vector3()), l = b.max.z - b.min.z, e = Math.min(1.45 / l, 1.75), r = new THREE.Group(); gun.position.copy(c).negate(); r.add(gun); r.rotation.y = -Math.PI / 2; r.scale.setScalar(e); r.position.set(0, 1.56, 0.1); g.add(r);
+    const gun = buildGun(it.id, true), b = gun.userData.box, c = b.getCenter(new THREE.Vector3()), l = b.max.z - b.min.z, e = Math.min(1.45 / l, 1.75), r = new THREE.Group(), longe = buildGun(it.id, true, { longe: true }); gun.position.copy(c).negate(); longe.position.copy(gun.position); r.add(gun, longe); (this.expostas ??= []).push([it.parede, gun, longe]); r.rotation.y = -Math.PI / 2; r.scale.setScalar(e); r.position.set(0, 1.56, 0.1); g.add(r);
     this.cartaz(g, WEAPONS[it.id].name, reais(it.preco), (l * e) / 2);
     for (const s of [-1, 1]) { const M = new Molde(); M.cx('liso', 0.03, 0.03, 0.1, s * l * e * 0.24, 1.5, 0.05, '#20201f', 0.004); M.fecha(g); }
   }
@@ -181,6 +181,7 @@ export class Palco {
     // Forja
     const Fj = j.forja, fk = Fj.arma ? `${Fj.arma.id}|${Fj.estado === 'pronta' ? Fj.arma.nivel : Fj.arma.nivel - 1}` : ''; if (this.fk !== fk) { this.fk = fk; this.prato.clear(); if (fk) { const [i, n] = fk.split('|'); this.expoe(i, this.prato, 0.95, { skin: PINTURA_FORJA[+n] || 'original' }).visible = true; } }
     const bat = Fj.estado === 'forjando' && Fj.t > 0.5 ? ((Fj.t - 0.5) * 2.5) % 1 : 1; this.martelo.position.y = 1.44 + (bat < 0.16 ? 0.12 - bat * 1.9 : lerp(-0.18, 0.12, smoothstep(0.16, 0.9, bat))) - 0.02; if (bat < 0.16 && !this.bateu) { this.bateu = true; for (let i = 0; i < 5; i++) this.puff(V.set((Math.random() - 0.5) * 0.7, 1.12, 0.9).applyAxisAngle(Y1, this.forj.giro).add(this.forj.parede), i % 2 ? 0xffb24a : 0xff6a1c, 0.22, 0.4, 1.8, 0.9); } if (bat > 0.4) this.bateu = false;
+    for (const [o, a, b] of this.expostas || []) { a.visible = o.distanceToSquared(j.player.pos) < 30; b.visible = !a.visible; } // a mais de 5 m basta a arma simplificada
     this.prato.position.y = Fj.estado === 'pronta' ? 1.24 + Math.sin(t * 2.2) * 0.03 : 1.08; if (this.fogo) this.fogo.color.setScalar((this.luzK || 0.02) * (0.85 + 0.15 * Math.sin(t * 9) + (Fj.estado === 'forjando' ? 0.5 : 0)));
     // Itens no chão e bolas de energia
     for (const [it, r] of this.itens) { if (it.fim || it.t <= 0) { this.g.remove(r); r.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); r.userData.h.material.dispose(); this.itens.delete(it); continue; } r.userData.g.rotation.y = t * 2.2; r.position.y = 0.95 + Math.sin(t * 2.6) * 0.06; r.visible = it.t > 7 || Math.sin(it.t * (it.t > 3 ? 9 : 18)) > -0.2; r.userData.h.material.opacity = 0.26 + Math.sin(t * 5) * 0.08; }
@@ -190,7 +191,7 @@ export class Palco {
   dispose() {
     this.zumbido?.para(); const F = this.map.scene.fog; F.near = this.fog0[0]; F.far = this.fog0[1]; F.color.copy(this.fog0[2]); this.map.luzes.forEach(([l, m], i) => { l.intensity = this.lamp0[i][0]; m.color.copy(this.lamp0[i][1]); });
     // Solta o que foi feito para esta partida; armas e materiais do cenário são de todos
-    const deTodos = new Set(['chapa', 'liso', 'madeira'].map(material)), solta = (o) => { if (o.userData.box) return; if (o.isMesh) o.geometry.dispose(); if (o.material && !deTodos.has(o.material)) { if (o.material.map !== this.halo) o.material.map?.dispose(); o.material.dispose(); } o.children.forEach(solta); };
+    const deTodos = new Set(['chapa', 'liso', 'madeira', 'tijolo'].map(material)), solta = (o) => { if (o.userData.box) return; if (o.isMesh) o.geometry.dispose(); if (o.material && !deTodos.has(o.material)) { if (o.material.map !== this.halo) o.material.map?.dispose(); o.material.dispose(); } o.children.forEach(solta); };
     solta(this.g); for (const it of this.map.itens) it.grupo = null; this.halo.dispose(); this.inst.dispose(); this.g.removeFromParent();
   }
 }
