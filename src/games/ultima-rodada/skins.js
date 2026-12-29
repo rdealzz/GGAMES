@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng } from '../../shared/util.js';
 import { store } from '../../shared/store.js';
 import { LUVAS } from './luvas.js';
+import { WEAPONS } from './weapons.js';
 
 // Pinturas próprias do jogo, desenhadas aqui mesmo. W × H cobre a arma inteira vista de lado.
 const W = 2048, H = 1024, TAU = Math.PI * 2;
@@ -93,7 +94,7 @@ export const SKINS = {
 };
 /** Só saem da Forja: não aparecem no inventário nem nos bots */
 export const FORJADAS = { forja1: { name: 'Forja I', f: [0.3, 0.6], glow: 1.1 }, forja2: { name: 'Forja II', f: [0.26, 0.7], glow: 1.5 }, forja3: { name: 'Forja III', f: [0.22, 0.8], glow: 2 } };
-export const KNIVES = { tatica: { name: 'Tática' }, garra: { name: 'Garra' }, asa: { name: 'Asa' }, baioneta: { name: 'Baioneta' }, cacadora: { name: 'Caçadora' } };
+export const KNIVES = { tatica: { name: 'Tática' }, garra: { name: 'Karambit' }, asa: { name: 'Butterfly' }, baioneta: { name: 'Baioneta M9' }, cacadora: { name: 'Bowie' } };
 export const GLOVES = LUVAS;
 
 const cv = {}, tx = {};
@@ -111,10 +112,10 @@ export function skinTexture(id) {
 }
 // O que o jogador escolheu fica salvo no navegador
 export const inv = {
-  get all() { return store.get('rodada.inventario', { faca: 'original', vento: 'original', trovao: 'original', brisa: 'original', falcao: 'original', marreta: 'original', arpao: 'original', knife: 'tatica', glove: 'padrao' }); },
+  get all() { return store.get('rodada.inventario', { knife: 'tatica', glove: 'padrao' }); },
   skin(id) { const s = this.all[id]; return SKINS[s] ? s : 'original'; },
   get knife() { return KNIVES[this.all.knife] ? this.all.knife : 'tatica'; },
   get glove() { return GLOVES[this.all.glove] ? this.all.glove : 'padrao'; },
-  get vitrine() { const v = this.all.vitrine; return ['vento', 'trovao', 'brisa', 'falcao', 'marreta', 'arpao', 'faca'].includes(v) ? v : 'falcao'; },
+  get vitrine() { const v = this.all.vitrine; return v === 'faca' || WEAPONS[v] ? v : 'falcao'; },
   set(k, v) { store.set('rodada.inventario', { ...this.all, [k]: v }); },
 };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import '../../shared/inter.css';
 import './style.css';
+import { icone, silhuetas } from './silhueta.js';
 import { Shell } from '../../shared/shell.js';
 import { tapaSombra } from '../../shared/post.js';
 import { store } from '../../shared/store.js';
@@ -47,7 +48,7 @@ export async function start(root, exit) {
   const frente = new THREE.Vector3();
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
-  vm.prepare();
+  vm.prepare(); silhuetas(renderer);
   const sonda = new Sonda(renderer, MAO, { lado: 128, longe: 140, perto: 0.1, rua: 7 }), luz = shell.post.luz;
   Object.assign(luz.som, { ao: 1, contato: 0.8, ar: 0.28, raio: 0.7, longe: 60, nevoa: 0.014 });
   shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
@@ -71,6 +72,7 @@ export async function start(root, exit) {
 
   // ── Efeitos ──
   const fx = [];
+  const depois = (t, faz) => { let feito = false; addFx(new THREE.Object3D(), t + 0.2, (k) => { if (!feito && k * (t + 0.2) <= 0.2) { feito = true; faz(); } }); };
   function clearFx() { for (const f of fx) f.obj.removeFromParent(); fx.length = 0; for (const h of holes) h.removeFromParent(); holes.length = 0; for (const m of nadeMeshes.values()) m.removeFromParent(); nadeMeshes.clear(); }
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
   const puffTex = canvasTexture(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, false);
@@ -121,6 +123,7 @@ export async function start(root, exit) {
     const w = f.weapon, s = f === viewed() ? { gain: 0.8, pan: 0, far: 0 } : at(f.pos, 95);
     if (w.melee) return audio.burst({ freq: 2600, type: 'bandpass', gain: 0.25 * s.gain, dur: 0.12, pan: s.pan });
     if (w.orbe) { audio.tone({ freq: 1500, to: 240, dur: 0.2, gain: 0.4 * s.gain, pan: s.pan, type: 'sawtooth' }); audio.tone({ freq: 320, to: 90, dur: 0.24, gain: 0.5 * s.gain, pan: s.pan }); return audio.burst({ freq: 3200, type: 'bandpass', q: 2, gain: 0.3 * s.gain, dur: 0.14, pan: s.pan }); }
+    if (w.mudo) { audio.burst({ freq: w.sound * 1.5, type: 'bandpass', q: 0.8, gain: 0.5 * s.gain ** 1.5, dur: 0.07, pan: s.pan }); audio.burst({ freq: 420, gain: 0.34 * s.gain ** 1.5, dur: 0.1, pan: s.pan }); if (!s.far) audio.burst({ freq: 3400, type: 'bandpass', q: 5, gain: 0.1, dur: 0.03, delay: 0.03 }); return; }
     const heavy = clamp((2000 - w.sound) / 1300, 0, 1);
     audio.burst({ freq: w.sound * 2.2 / (1 + s.far / 30), gain: 0.75 * s.gain, dur: 0.1 + heavy * 0.1, pan: s.pan });
     audio.tone({ freq: 190 - heavy * 70, to: 42, dur: 0.13 + heavy * 0.08, gain: 0.7 * s.gain, pan: s.pan });
@@ -165,14 +168,15 @@ export async function start(root, exit) {
     if (type === 'shot') {
       const [f, end, normal] = a, w = f.weapon, own = f === viewed();
       gunSound(f);
-      if (own) { vm.fire(w, f.heavy); if (!w.melee && !w.orbe) shell1(f.gun.id); }
+      if (own) { vm.fire(w, f.heavy); if (!w.melee && !w.orbe) w.bomba ? depois(0.3, () => shell1(f.gun.id)) : shell1(f.gun.id); }
+      if (w.bomba) { const s = own ? { gain: 0.5, pan: 0 } : at(f.pos, 18); for (const [t, k] of [[0.19, 1250], [0.42, 1750]]) audio.burst({ freq: k, type: 'bandpass', q: 1.8, gain: 0.8 * s.gain, pan: s.pan, dur: 0.07, delay: t }); }
       if (!w.melee) {
         const from = f.eye(new THREE.Vector3());
         tmp.set(Math.cos(f.yaw) * 0.12 - Math.sin(f.yaw) * 0.7, -0.14, -Math.sin(f.yaw) * 0.12 - Math.cos(f.yaw) * 0.7);
         from.add(tmp);
-        if (own || camera.position.distanceTo(from) < 25) { muzzle.position.copy(from); muzzle.intensity = 26; }
+        if (own || camera.position.distanceTo(from) < 25) { muzzle.position.copy(from); muzzle.intensity = w.mudo ? 4 : 26; }
         if (!w.orbe) tracer(from, end);
-        if (!own) { const s = new THREE.Sprite(vm.flashMat); s.position.copy(from); s.scale.setScalar(0.5); addFx(s, 0.05, () => {}); }
+        if (!own) { const s = new THREE.Sprite(vm.flashMat); s.position.copy(from); s.scale.setScalar(w.mudo ? 0.14 : 0.5); addFx(s, 0.05, () => {}); }
         if (normal && w.chumbos) { hole(end, normal); puff(end, 0xb8a88c, 0.5, 0.5, 0.3, 0.4); } else if (normal) { hole(end, normal); puff(end, 0xd9c7a8, 0.35, 0.4); puff(end, 0xb8a88c, 0.7, 0.9, 0.25, 0.3); if (Math.random() < 0.3) audio.burst({ freq: 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
       }
     }
@@ -194,13 +198,16 @@ export async function start(root, exit) {
     else if (type === 'kill') {
       const [by, t, how, head] = a, li = document.createElement('div');
       li.className = by === p || t === p ? 'me' : '';
-      for (const [c, s] of [[by.team, by.name], ['how', how + (head ? ' na cabeça' : '')], [t.team, t.name]]) { const e = document.createElement('span'); e.className = c; e.textContent = s; li.append(e); }
+      const arma = Object.keys(WEAPONS).find((k) => WEAPONS[k].name === how) || (GEAR.granada.name === how ? 'granada' : ''), diz = how + (head ? ' na cabeça' : '');
+      for (const [c, s] of [[by.team, by.name], ['how', arma ? '' : diz], [t.team, t.name]]) { const e = document.createElement('span'); e.className = c; e.textContent = s; if (c === 'how' && arma) { e.innerHTML = icone(arma, (by === p ? inv.knife : 'tatica')) + (head ? icone('cabeca') : ''); e.role = 'img'; e.ariaLabel = diz; } li.append(e); }
       ui.feed.append(li);
       setTimeout(() => li.remove(), 5500);
       if (by === p && t !== p) audio.tone({ freq: 620, to: 1240, dur: 0.16, gain: 0.18 });
       if (t === p) { say(by === p ? 'Você caiu' : `${by.name} derrubou você`, game.ffa ? '' : `${input.toque ? 'Toque na tela' : 'Clique'} para trocar de companheiro`); if (!game.ffa) toggleBuy(false); }
     }
-    if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
+    if (type === 'cartucho') { const s = a[0] === p ? { gain: 0.42, pan: 0 } : at(a[0].pos, 14); audio.burst({ freq: 1500 + Math.random() * 250, type: 'bandpass', q: 2.4, gain: s.gain, pan: s.pan, dur: 0.045 }); audio.burst({ freq: 820, type: 'bandpass', q: 2, gain: s.gain * 0.7, pan: s.pan, dur: 0.05, delay: 0.05 }); }
+    if (type === 'reload' && a[0].weapon.bomba) { if (a[0].rec.vazia) for (const [t, k] of [[0.34, 1250], [0.55, 1750]]) audio.burst({ freq: k, type: 'bandpass', q: 1.8, gain: 0.4 * (a[0] === p ? 1 : at(a[0].pos, 16).gain), dur: 0.07, delay: a[0].rec.t - (0.95 - t) * a[0].rec.k }); }
+    else if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
     if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
     if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
@@ -387,18 +394,24 @@ export async function start(root, exit) {
     const was = buyOpen;
     buyOpen = open;
     ui.buy.hidden = !open;
-    if (open) { toque.solta(); input.unlock(); drawBuy(); } else if (was && mode === 'play') input.lock();
+    if (open) { coluna = 0; toque.solta(); input.unlock(); drawBuy(); } else if (was && mode === 'play') input.lock();
   }
+  // Menu de compra: colunas numeradas, com a silhueta de cada arma. No teclado, dois números bastam: 4 e 2 compra a segunda dos rifles
+  let coluna = 0;
+  const LOJA = [['Equipamento', ['colete', 'capacete']], ['Pistolas', ['vento', 'cochicho', 'trovao']], ['Médias', ['marimbondo', 'brisa', 'tranco', 'muralha']], ['Rifles', ['agulha', 'marreta', 'falcao', 'sombra', 'lince', 'arpao']], ['Granadas', ['granada', 'fumaca']]];
+  const prateleiras = () => (game.ffa ? LOJA.filter(([, l]) => WEAPONS[l[0]]) : LOJA);
   function drawBuy() {
-    const p = game.player, item = (id) => {
-      const w = WEAPONS[id] || GEAR[id], own = WEAPONS[id] ? p.guns[w.slot]?.id === id : id === 'colete' ? p.armor >= 100 : id === 'capacete' ? p.helmet && p.armor >= 100 : p[id];
-      return `<button data-id="${id}" ${own || (!game.ffa && p.money < w.price) ? 'disabled' : ''}><b>${w.name}</b><span>${own ? 'Você já tem' : game.ffa ? 'Livre' : '$ ' + w.price}</span></button>`;
+    const p = game.player, preco = (n) => (n ? '$ ' + n.toLocaleString('pt-BR') : 'Grátis'), item = (id, i) => {
+      const w = WEAPONS[id] || GEAR[id], own = WEAPONS[id] ? p.guns[w.slot]?.id === id : id === 'colete' ? p.armor >= 100 : id === 'capacete' ? p.helmet && p.armor >= 100 : p[id], caro = !game.ffa && p.money < w.price;
+      return `<button data-id="${id}" class="${own ? 'tem' : caro ? 'caro' : ''}" ${own || caro ? 'disabled' : ''}>${icone(id)}<kbd>${i + 1}</kbd><b>${w.name}</b><span>${own ? 'Com você' : game.ffa ? '' : preco(w.price)}</span></button>`;
     };
-    ui.buy.innerHTML = `<div class="u-buyhead"><h2>${game.ffa ? 'Armas' : 'Comprar'}</h2><b>${game.ffa ? '' : '$ ' + p.money}</b><button class="close">Fechar${input.toque ? '' : ' (B)'}</button></div>
-      <div class="u-shop"><section><h3>Pistolas</h3>${(game.ffa ? ['vento', 'trovao'] : ['trovao']).map(item).join('')}<h3>Leve</h3>${item('brisa')}</section><section><h3>Rifles</h3>${['marreta', 'falcao', 'arpao'].map(item).join('')}</section>${game.ffa ? '' : `<section><h3>Equipamento</h3>${['colete', 'capacete', 'granada', 'fumaca'].map(item).join('')}</section>`}</div>`;
-    for (const b of ui.buy.querySelectorAll('[data-id]')) on(b, 'click', () => { if (game.buy(b.dataset.id)) { audio.tone({ freq: 700, to: 1050, dur: 0.1, gain: 0.2 }); game.ffa ? toggleBuy(false) : drawBuy(); } });
+    ui.buy.innerHTML = `<div class="u-buyhead"><h2>${game.ffa ? 'Armas' : 'Comprar'}</h2><b>${game.ffa ? '' : '$ ' + p.money.toLocaleString('pt-BR')}</b><button class="close">Fechar${input.toque ? '' : ' (B)'}</button></div>
+      <div class="u-shop${coluna ? ' escolhe' : ''}">${prateleiras().map(([nome, l], i) => `<section class="${coluna === i + 1 ? 'vez' : ''}"><h3><kbd>${i + 1}</kbd>${nome}</h3>${l.map(item).join('')}</section>`).join('')}</div>`;
+    for (const b of ui.buy.querySelectorAll('[data-id]')) on(b, 'click', () => compra(b.dataset.id));
     on(ui.buy.querySelector('.close'), 'click', () => toggleBuy(false));
   }
+  function compra(id) { if (!game.buy(id)) return void audio.tone({ freq: 240, to: 190, dur: 0.1, gain: 0.12 }); coluna = 0; audio.tone({ freq: 700, to: 1050, dur: 0.1, gain: 0.2 }); game.ffa ? toggleBuy(false) : drawBuy(); }
+  function escolheLoja(n) { const l = prateleiras(); if (!coluna) { if (l[n - 1]) coluna = n; } else { const id = l[coluna - 1][1][n - 1]; if (id) return compra(id); coluna = 0; } audio.tone({ freq: 520, dur: 0.04, gain: 0.08 }); drawBuy(); }
   function table() {
     if (game.horda) return painel.resumo(game);
     if (game.ffa) return `<table><thead><tr><th></th><th>Abates</th><th>Mortes</th></tr></thead><tbody>${game.top().map((f, i) => `<tr class="${f.isPlayer ? 'me' : ''}"><td>${i + 1}. ${f.name}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('')}</tbody></table>`;
@@ -434,7 +447,7 @@ export async function start(root, exit) {
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump();
-    if (buyOpen) { p.mira = false; return; }
+    if (buyOpen) { p.mira = false; for (let n = 1; n < 10; n++) if (input.pressed('Digit' + n)) escolheLoja(n); return; }
     const swap = (n) => { if (input.toque && n !== p.slot) p.mira = false; game.equip(p, n); };
     if (input.pressed('Digit1')) swap(1);
     if (input.pressed('Digit2')) swap(2);
@@ -504,10 +517,12 @@ export async function start(root, exit) {
     text(ui.clock, game.phase === 'end' ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     ui.clock.classList.toggle('hot', !!game.hack);
     text($('.u-hp b'), Math.ceil(v.hp)); text($('.u-ar b'), Math.ceil(v.armor));
-    text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : '$ ' + p.money);
+    text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : '$ ' + p.money.toLocaleString('pt-BR'));
     text($('.u-ammo b'), w.melee ? '' : g.ammo); text($('.u-ammo span'), w.melee ? '' : '/ ' + g.reserve);
     text(ui.gun, game.horda ? painel.arma(g) : v === p ? w.name : `${v.name}: ${w.name}`);
-    text(ui.slots, [p.granada && (game.horda ? `4 Granada: ${p.granada}` : '4 Granada'), p.fumaca && '5 Fumaça'].filter(Boolean).join('  '));
+    // O que está na bolsa, em silhueta: a da mão acesa, as outras apagadas
+    const bolsa = [v.guns[1]?.id, v.guns[2]?.id, v.slot, p.granada, p.fumaca, inv.knife].join();
+    if (ui.slots.dataset.b !== bolsa) { ui.slots.dataset.b = bolsa; ui.slots.innerHTML = [1, 2, 3].filter((n) => v.guns[n]).map((n) => `<span class="${v.slot === n ? 'usa' : ''}">${icone(v.guns[n].id, v === p ? inv.knife : 'tatica')}<kbd>${n}</kbd></span>`).join('') + `<span class="gr">${p.granada ? `${p.granada > 1 ? `<b>${p.granada}</b>` : ''}${icone('granada')}<kbd>4</kbd>` : ''}${p.fumaca ? `${icone('fumaca')}<kbd>5</kbd>` : ''}</span>`; }
     // A mira abre conforme a imprecisão real da arma
     const gap = 3 + (v.inaccuracy() + (w.cone || 0)) * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360);
     ui.cross.hidden = !v.alive || !!w.scope; ui.cross.style.opacity = v === p ? clamp(1 - v.ads * 2.4, 0, 1) : 1;

@@ -54,16 +54,18 @@ export function alisar(g, corte = 0.72) {
 
 // Marcações gravadas: número de série, calibre e seletor. Um só desenho para todas as armas
 let grav = null;
-const LINHAS = { vento: ['VENTO 9', 'GG ARMAS · 9 mm · Nº 041772'], trovao: ['TROVÃO', 'GG ARMAS · .50 · Nº 008316'], brisa: ['BRISA SMG', 'CAL. 9 mm · Nº 220518'], falcao: ['FALCÃO MK2', 'CAL. 5,56 mm · Nº 117204'], marreta: ['MARRETA', 'CAL. 7,62 mm · Nº 063951'], arpao: ['ARPÃO .338', 'GG ARMAS · Nº 000427'] };
-const ONDE = { vento: [0.052, 0.0605, -0.1, 0.01345], trovao: [0.062, 0.0565, -0.165, 0.01555], brisa: [0.056, 0.033, 0.026, 0.0182], falcao: [0.066, 0.0555, -0.005, 0.0192], marreta: [0.05, 0.031, 0.052, 0.0159], arpao: [0.062, 0.0585, -0.115, 0.0172] }; // largura, y, z, meia espessura
+const LINHAS = { vento: ['GLOCK-18', 'GG ARMAS · 9 mm · Nº 041772'], trovao: ['DESERT EAGLE', 'GG ARMAS · .50 · Nº 008316'], brisa: ['UMP-45', 'CAL. .45 · Nº 220518'], falcao: ['M4A4', 'CAL. 5,56 mm · Nº 117204'], marreta: ['AK-47', 'CAL. 7,62 mm · Nº 063951'], arpao: ['AWP', 'CAL. .338 · Nº 000427'],
+  cochicho: ['USP-S', 'GG ARMAS · .45 · Nº 058130'], marimbondo: ['MP7', 'CAL. 4,6 mm · Nº 330917'], sombra: ['M4A1-S', 'CAL. 5,56 mm · Nº 102286'], lince: ['AUG A2', 'CAL. 5,56 mm · Nº 081445'], agulha: ['SSG 08', 'CAL. 7,62 mm · Nº 007763'], tranco: ['NOVA', 'CAL. 12 · Nº 049301'], muralha: ['M249', 'CAL. 5,56 mm · Nº 011058'] };
+const ONDE = { vento: [0.052, 0.0605, -0.1, 0.01345], trovao: [0.062, 0.0565, -0.165, 0.01555], brisa: [0.056, 0.033, 0.026, 0.0182], falcao: [0.066, 0.0555, -0.005, 0.0192], marreta: [0.05, 0.031, 0.052, 0.0159], arpao: [0.062, 0.0585, -0.115, 0.0172],
+  cochicho: [0.046, 0.0565, -0.115, 0.01385], marimbondo: [0.052, 0.0395, -0.057, 0.0183], sombra: [0.066, 0.0555, -0.005, 0.0192], lince: [0.06, 0.05, -0.03, 0.0212], agulha: [0.05, 0.061, -0.122, 0.0171], tranco: [0.056, 0.049, 0.052, 0.0183], muralha: [0.06, 0.034, -0.158, 0.0213] }; // largura, y, z, meia espessura
 export function gravura(id) {
   if (!LINHAS[id]) return null;
   if (!grav) {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d'), k = Object.keys(LINHAS); x.fillStyle = '#fff'; x.textBaseline = 'middle';
+    const c = document.createElement('canvas'); c.width = 1024; const k = Object.keys(LINHAS); c.height = k.length * 170; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.textBaseline = 'middle';
     k.forEach((q, i) => { const y = i * 170; x.font = "800 78px 'Archivo Variable', Arial, sans-serif"; x.fillText(LINHAS[q][0], 10, y + 52); x.font = "600 41px 'Archivo Variable', Arial, sans-serif"; x.fillText(LINHAS[q][1], 12, y + 122); });
     const t = new THREE.CanvasTexture(c); t.anisotropy = 8; grav = { k, m: new THREE.MeshStandardMaterial({ color: 0xc9c7c0, roughness: 0.55, metalness: 0.1, alphaMap: t, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
   }
   const [w, y, z, e] = ONDE[id], i = grav.k.indexOf(id), h = w * (170 / 760), l = [];
-  for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = g.attributes.uv; for (let n = 0; n < uv.count; n++) uv.setXY(n, uv.getX(n) * (760 / 1024), 1 - (i * 170 + (1 - uv.getY(n)) * 170) / 1024); g.rotateY((s * Math.PI) / 2).translate(s * e, y, z); l.push(g); }
+  for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = g.attributes.uv; for (let n = 0; n < uv.count; n++) uv.setXY(n, uv.getX(n) * (760 / 1024), 1 - (i + 1 - uv.getY(n)) / grav.k.length); g.rotateY((s * Math.PI) / 2).translate(s * e, y, z); l.push(g); }
   return { l, m: grav.m };
 }

@@ -15,6 +15,8 @@ const punho = (y, gat, teia, larg = 0.016, pol = [-larg - 0.0095, teia[1] + 0.00
 const apoio = (z, base, topo, larg, vira = 0.67) => ({ esq: 1, cheio: 1, C: [-0.004, base, z], F: [Math.sin(vira), 0.02, -Math.cos(vira)], N: [0.3, 0.93, 0.2], solto: 1.6, teia: [-larg - 0.001, base + (topo - base) * 0.4, z - 0.002], pol: [-larg + 0.006, topo, z - 0.034], fpol: 1.6, zona: [1.2, 1, 0.9] });
 const duas = (x, y, teia, pol) => ({ esq: 1, sobre: 1, C: [x, y, 0.014], F: [0.22, -0.16, -0.96], N: [0.97, 0.05, 0.2], solto: 1.4, teia, fteia: 0.4, pol });
 const lata = (y, z, x = -0.013) => ({ esq: 1, C: [x, y, z], F: [0.12, 0.42, -0.9], N: [0.98, -0.02, 0.12], solto: 1 });
+/** Punho dianteiro em pé: a esquerda fecha nele como a direita fecha no dela */
+const cabo = (y, z, topo, larg = 0.0145, gira = 0.5) => ({ esq: 1, cheio: 1, C: [-larg * (1.25 - gira), y, z - 0.022 + gira * 0.018], F: [-Math.sin(gira), -0.12, -Math.cos(gira)], N: [Math.cos(gira), 0, -Math.sin(gira)], solto: 1.4, teia: [-0.002, topo, z + 0.002], pol: [larg + 0.0085, topo - 0.004, z - 0.03], fpol: 0.5 });
 const porCima = (z, y, f = [0.82, -0.05, -0.55]) => ({ esq: 1, C: [0, y, z], F: f, N: [0.1, -0.98, 0.05], solto: 1 }), fundo = (y, z) => ({ esq: 1, C: [-0.004, y, z], F: [0.42, 0.2, -0.88], N: [0.2, 0.97, 0.1], solto: 1 });
 const R = {
   vento: { punho: punho(-0.045, [0, 0.003, -0.047], [0, 0.003, 0.048], 0.015, undefined, 0.8), apoio: duas(-0.034, -0.048, [-0.028, 0.0, 0.034], [-0.0265, 0.022, -0.052]), pente: fundo(-0.114, 0.036), ferrolho: porCima(0.012, 0.079) },
@@ -23,6 +25,13 @@ const R = {
   falcao: { punho: punho(-0.045, [0, -0.004, -0.0505], [0.002, -0.012, 0.036]), apoio: apoio(-0.275, 0.027, 0.0935, 0.022), pente: lata(-0.1, -0.13), ferrolho: porCima(0.1, 0.09) },
   marreta: { punho: punho(-0.045, [0, -0.006, -0.0505], [0.002, -0.012, 0.035]), apoio: apoio(-0.295, 0.013, 0.088, 0.025), pente: lata(-0.105, -0.13), ferrolho: porCima(-0.13, 0.093) },
   arpao: { punho: punho(-0.048, [0, -0.008, -0.0505], [0.006, -0.008, 0.054], 0.022, [0.032, 0.018, 0.006]), apoio: apoio(-0.26, -0.009, 0.06, 0.024), pente: lata(-0.06, -0.12, -0.016), ferrolho: { pinca: [0.06, 0.044, 0.075], C: [0.09, 0.03, 0.14], F: [-0.35, 0.3, -0.88], N: [-0.8, -0.58, 0.1], solto: 1.4 } },
+  cochicho: { punho: punho(-0.045, [0, 0.003, -0.047], [0, 0.003, 0.0475], 0.015, undefined, 0.8), apoio: duas(-0.034, -0.048, [-0.028, 0.0, 0.034], [-0.0265, 0.022, -0.052]), pente: fundo(-0.118, 0.036), ferrolho: porCima(0.012, 0.079) },
+  marimbondo: { punho: punho(-0.045, [0, 0, -0.048], [0.002, -0.01, 0.039]), apoio: apoio(-0.168, 0.02, 0.0745, 0.0195, 0.45), pente: lata(-0.155, 0.032), ferrolho: porCima(-0.135, 0.09) },
+  sombra: { punho: punho(-0.045, [0, -0.004, -0.0505], [0.002, -0.012, 0.036]), apoio: apoio(-0.245, 0.026, 0.09, 0.0212), pente: lata(-0.08, -0.13), ferrolho: porCima(0.1, 0.09) },
+  lince: { punho: punho(-0.045, [0, -0.002, -0.0485], [0.002, -0.01, 0.036]), apoio: cabo(-0.022, -0.206, 0.012), pente: lata(-0.09, 0.122), ferrolho: porCima(-0.105, 0.088) },
+  agulha: { punho: punho(-0.045, [0, -0.007, -0.0505], [0.002, -0.013, 0.036]), apoio: apoio(-0.27, 0.014, 0.053, 0.021), pente: lata(-0.03, -0.114, -0.014), ferrolho: { pinca: [0.059, 0.044, 0.075], C: [0.089, 0.03, 0.14], F: [-0.35, 0.3, -0.88], N: [-0.8, -0.58, 0.1], solto: 1.4 } },
+  tranco: { punho: punho(-0.047, [0, -0.003, -0.0485], [0.002, -0.014, 0.036]), apoio: apoio(-0.32, 0.015, 0.05, 0.0235), pente: { esq: 1, peca: 'mag', pinca: [0, 0.036, -0.075], C: [-0.012, 0.008, -0.036], F: [0.3, 0.1, -0.95], N: [0.3, 0.95, 0.12], solto: 2 } },
+  muralha: { punho: punho(-0.045, [0, -0.004, -0.0485], [0.002, -0.012, 0.037]), apoio: apoio(-0.32, 0.017, 0.07, 0.0238), pente: fundo(-0.111, -0.12), ferrolho: porCima(-0.03, 0.108) },
   faca: Object.fromEntries(FACAS.map((k) => [k, { C: [0.0125, -0.046, 0.018], F: [0.42, -0.3, -0.86], N: [-0.9, 0, -0.43], solto: 1.2, cheio: 1, teia: [0.001, -0.004, 0.017], fteia: 0.6, pol: [-0.02, -0.004, -0.02], fpol: 0.6 }])),
 };
 
@@ -147,7 +156,7 @@ async function trabalha(id) {
   const { lerMao } = await s.ssrLoadModule('/src/games/ultima-rodada/malhaMao.js'); prepara(await lerMao('/src/assets/malhas/mao.bin')); let direita = null;
   for (const [nome, rec] of Object.entries(faca ? { punho: R.faca[faca] } : R[arma]).filter(([k]) => k !== 'reto')) {
     if (SO && !SO.includes(nome) && PEGADAS[id]?.[nome]) { out[nome] = PEGADAS[id][nome]; if (nome === 'punho') { direita = { P: out.punho }; if (PEGADAS[id].reto) out.reto = PEGADAS[id].reto; } continue; }
-    const campoDe = rec.sobre ? campo([...triangulos(g), ...vestida(direita.P)], ...LIMITES) : F; // a segunda mão se apoia na arma e na primeira
+    const campoDe = rec.sobre ? campo([...triangulos(g), ...vestida(direita.P)], ...LIMITES) : rec.peca ? campo(triangulos(g.userData[rec.peca]), ...LIMITES) : F; // a segunda mão se apoia na arma e na primeira
     const r = [1, 2, 3, 4, 5, 6].map((k) => resolve(rec, campoDe, k)).sort((a, b) => a.custo - b.custo)[0]; if (nome === 'punho') { direita = r; if (!faca) out.reto = indicador(r.P, F, R[arma].reto ?? [0, 0.022, -0.078]).map((x) => +x.toFixed(4)); }
     out[nome] = r.P.map((x) => +x.toFixed(4)); log.push(`${id} ${nome}: custo ${r.custo.toFixed(1)}, atravessa ${(r.fundo * 1000).toFixed(1)} mm, encosta ${(r.toca * 100).toFixed(0)}%`);
   }

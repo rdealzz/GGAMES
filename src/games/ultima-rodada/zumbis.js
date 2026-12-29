@@ -19,7 +19,9 @@ const NIVEL = { facil: { vida: 0.75, golpe: 34, pressa: -2 }, normal: { vida: 1,
 // Números das armas contra a horda (por cima dos de weapons.js). fura = quantos zumbis um tiro atravessa
 const ARMAS = {
   faca: { dmg: 160, head: 1 }, vento: { dmg: 45, head: 3, reserve: 98 }, trovao: { dmg: 160, head: 2.5, reserve: 56 }, brisa: { dmg: 72, head: 2.5, reserve: 210 },
-  falcao: { dmg: 115, head: 3, reserve: 240, fura: 2 }, marreta: { dmg: 150, head: 3, reserve: 224, fura: 2 }, arpao: { dmg: 1400, head: 3, reserve: 45, fura: 5 },
+  falcao: { dmg: 115, head: 3, reserve: 240, fura: 2 }, marreta: { dmg: 150, head: 3, reserve: 224, fura: 2 },
+  cochicho: { dmg: 58, head: 3, reserve: 84 }, marimbondo: { dmg: 62, head: 2.5, reserve: 256 }, sombra: { dmg: 125, head: 3, reserve: 216, fura: 2 }, lince: { dmg: 112, head: 3.2, reserve: 240, fura: 2 }, tranco: { dmg: 44, head: 1.8, reserve: 49, fura: 2 }, agulha: { dmg: 620, head: 3, reserve: 48, fura: 4 }, muralha: { dmg: 108, head: 2.8, reserve: 300, fura: 3 },
+  arpao: { dmg: 1400, head: 3, reserve: 45, fura: 5 },
   boca: { dmg: 72, head: 1.6, reserve: 56, fura: 2 }, raio: { dmg: 900, reserve: 160 },
 };
 // O que a forja faz em cada nível
@@ -27,6 +29,7 @@ const FORJA = { dano: [1, 2.3, 4.6, 9], pente: [1, 1.5, 1.5, 2], reserva: [1, 1.
 const FORJADAS = {
   vento: ['Ventania', 'Vendaval', 'Furacão'], trovao: ['Trovoada', 'Tempestade', 'Fim do Mundo'], brisa: ['Rajada', 'Ressaca', 'Maremoto'], falcao: ['Gavião', 'Harpia', 'Carcará'],
   marreta: ['Bigorna', 'Britadeira', 'Terremoto'], arpao: ['Arpão de Aço', 'Baleeiro', 'Leviatã'], boca: ['Boca de Fogo', 'Bocarra', 'Boca do Inferno'], raio: ['Pirilampo', 'Farol', 'Supernova'],
+  cochicho: ['Sussurro', 'Segredo', 'Silêncio'], marimbondo: ['Ferrão', 'Enxame', 'Praga'], sombra: ['Penumbra', 'Vulto', 'Eclipse'], lince: ['Jaguatirica', 'Suçuarana', 'Onça'], agulha: ['Espinho', 'Estilete', 'Arpéu'], tranco: ['Solavanco', 'Pancada', 'Desabamento'], muralha: ['Paredão', 'Fortaleza', 'Avalanche'],
 };
 export const PINTURA_FORJA = [null, 'forja1', 'forja2', 'forja3'];
 export const BEBIDAS = {
@@ -37,7 +40,7 @@ export const BEBIDAS = {
   coco: { nome: 'Água de Coco', efeito: 'Levanta você uma vez quando cair', preco: 500, cor: '#35bfd1', sigla: 'CO', vezes: 3, semLuz: true },
 };
 export const ITENS = { municao: 'Munição máxima', subita: 'Morte súbita', dobro: 'Pontos em dobro', bomba: 'Bomba', carpinteiro: 'Carpinteiro' };
-const SORTE = { trovao: 2, brisa: 3, falcao: 3, marreta: 3, arpao: 2, boca: 3, raio: 1 }; // peso de cada arma na caixa
+const SORTE = { cochicho: 1, marimbondo: 2, sombra: 2, lince: 2, tranco: 2, agulha: 2, muralha: 2, trovao: 2, brisa: 3, falcao: 3, marreta: 3, arpao: 2, boca: 3, raio: 1 }; // peso de cada arma na caixa
 
 const POUCOS = [6, 8, 13, 18, 24, 27, 28, 28, 29];
 /** Quantos zumbis a rodada tem */
@@ -47,7 +50,7 @@ export const vidaDe = (r) => Math.round(r < 10 ? 50 + 100 * r : 950 * 1.1 ** (r 
 
 export function numeros(id, nivel = 0, bebidas = new Set()) {
   const w = { ...WEAPONS[id], ...ARMAS[id] };
-  if (nivel) w.name = FORJADAS[id][nivel - 1];
+  if (nivel) w.name += ' ' + FORJADAS[id][nivel - 1]; // AK-47 Bigorna
   w.dmg *= FORJA.dano[nivel] * (bebidas.has('cafe') && !w.melee ? 2 : 1);
   if (!w.melee) { w.mag = Math.round(w.mag * FORJA.pente[nivel]); w.reserve = Math.round(w.reserve * FORJA.reserva[nivel]); if (bebidas.has('cafe')) w.rpm *= 1.33; if (bebidas.has('mate')) w.reload *= 0.5; }
   return w;

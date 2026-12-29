@@ -29,6 +29,13 @@ export const GUN_INFO = {
   falcao: { hold: 'rifle', muzzle: -0.66, front: [0.006, -0.31], mag: -0.13, eject: [0.03, 0.06, -0.09] },
   marreta: { hold: 'rifle', muzzle: -0.665, front: [0.004, -0.31], mag: -0.13, eject: [0.03, 0.065, -0.08] },
   arpao: { hold: 'rifle', muzzle: -0.98, front: [0.0, -0.27], mag: -0.12, eject: [0.03, 0.065, -0.06] },
+  cochicho: { hold: 'pistol', muzzle: -0.352, front: [0, 0], mag: 0.02, eject: [0.02, 0.07, -0.05] },
+  marimbondo: { hold: 'rifle', muzzle: -0.286, front: [0.006, -0.165], mag: 0.02, eject: [0.03, 0.055, -0.07] },
+  sombra: { hold: 'rifle', muzzle: -0.566, front: [0.006, -0.27], mag: -0.13, eject: [0.03, 0.06, -0.09] },
+  lince: { hold: 'rifle', muzzle: -0.474, front: [0.006, -0.225], mag: 0.12, eject: [0.03, 0.055, 0.12] },
+  agulha: { hold: 'rifle', muzzle: -0.87, front: [0, -0.27], mag: -0.11, eject: [0.03, 0.065, -0.06] },
+  tranco: { hold: 'rifle', muzzle: -0.6, front: [0.006, -0.32], mag: -0.08, eject: [0.03, 0.065, -0.08], bomba: 1 },
+  muralha: { hold: 'rifle', muzzle: -0.706, front: [0.006, -0.32], mag: -0.12, eject: [0.03, 0.035, -0.06] },
   boca: { hold: 'rifle', muzzle: -0.62, front: [0.002, -0.3], mag: -0.12, eject: [0.03, 0.062, -0.07] },
   raio: { hold: 'pistol', muzzle: -0.31, front: [0, 0], mag: 0.02, eject: [0.02, 0.07, -0.05] },
 };
@@ -38,6 +45,8 @@ export const MIRA = {
   vento: { y: 0.0835, z: 0.036, d: 0.34, fov: 60, arma: 38, t: 0.16 }, trovao: { y: 0.0945, z: 0.036, d: 0.36, fov: 58, arma: 38, t: 0.19 },
   brisa: { y: 0.12, z: -0.06, d: 0.19, fov: 57, arma: 42, t: 0.18 }, falcao: { y: 0.1235, z: 0, d: 0.19, fov: 52, arma: 40, t: 0.22 }, marreta: { y: 0.1024, z: -0.182, d: 0.34, fov: 52, arma: 40, t: 0.24 },
   arpao: { y: 0.138, z: 0.157, d: 0.09, fov: 20, arma: 46, t: 0.28 },
+  cochicho: { y: 0.0885, z: 0.042, d: 0.34, fov: 58, arma: 38, t: 0.17 }, marimbondo: { y: 0.1115, z: -0.052, d: 0.22, fov: 58, arma: 42, t: 0.15 }, sombra: { y: 0.1235, z: 0.002, d: 0.2, fov: 50, arma: 40, t: 0.22 }, lince: { y: 0.126, z: -0.01, d: 0.18, fov: 42, arma: 40, t: 0.24 },
+  agulha: { y: 0.126, z: 0.142, d: 0.09, fov: 24, arma: 46, t: 0.22 }, tranco: { y: 0.101, z: 0.008, d: 0.27, fov: 58, arma: 42, t: 0.2 }, muralha: { y: 0.126, z: 0.027, d: 0.24, fov: 54, arma: 42, t: 0.34 },
   boca: { y: 0.128, z: -0.03, d: 0.2, fov: 60, arma: 42, t: 0.2 }, raio: { y: 0.118, z: 0.03, d: 0.34, fov: 58, arma: 40, t: 0.2 },
 };
 
@@ -51,6 +60,10 @@ function materials() {
     dark: acabar(fis({ color: 0x53575b, roughness: 0.5, metalness: 0.5 }), 'metal'),
     poly: acabar(fis({ color: 0x43474a, roughness: 0.62, metalness: 0 }), 'poli'),
     tan: acabar(fis({ color: 0x7d6a4c, roughness: 0.7, metalness: 0 }), 'poli'),
+    cinza: acabar(fis({ color: 0x8d9092, roughness: 0.66, metalness: 0 }), 'poli'),
+    oliva: acabar(fis({ color: 0x59614a, roughness: 0.68, metalness: 0 }), 'poli'),
+    ardosia: acabar(fis({ color: 0x4c5b68, roughness: 0.64, metalness: 0 }), 'poli'),
+    casco: new THREE.MeshStandardMaterial({ color: 0xa92419, roughness: 0.42 }),
     wood: acabar(new THREE.MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.32 }), 'pau', '', null, 'v'),
     steel: acabar(fis({ color: 0xb4b8bc, roughness: 0.3, metalness: 1 }), 'aco'),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x10303a, roughness: 0.05, metalness: 0.5, clearcoat: 1 }),
@@ -125,7 +138,13 @@ const moldura = (w, h, e, d, x, y, z, r = 0.006, bv = 0.0011) => {
 const otica = (z, y) => [moldura(0.0405, 0.0425, 0.0036, 0.034, 0, y, z - 0.005, 0.0085), rect(0.034, 0.0105, 0.058, 0, y - 0.0252, z + 0.001, 0, 0.003), rect(0.0285, 0.006, 0.02, 0, y - 0.0195, z + 0.02, 0, 0.0022), rect(0.0405, 0.0055, 0.018, 0, y - 0.0305, z + 0.008, 0, 0.0016),
   uvScale(new THREE.CylinderGeometry(0.0052, 0.0052, 0.007, 20).rotateZ(Math.PI / 2).translate(0.0205, y - 0.0235, z - 0.008)), uvScale(new THREE.CylinderGeometry(0.0046, 0.0046, 0.006, 20).rotateZ(Math.PI / 2).translate(-0.0195, y - 0.0305, z + 0.008)), ...[0, 1].map((i) => uvScale(new THREE.CylinderGeometry(0.0024, 0.0024, 0.0022, 14).rotateZ(Math.PI / 2).translate(-0.0172, y - 0.0245, z + 0.006 + i * 0.011)))];
 const lente = (z, y) => ({ lente: [rect(0.0335, 0.036, 0.0015, 0, y + 0.0005, z - 0.012, 0, 0.0005)], ponto: [uvScale(new THREE.CircleGeometry(0.00062, 14).translate(0, y, z - 0.0108)), uvScale(new THREE.RingGeometry(0.0046, 0.0052, 40).translate(0, y, z - 0.0108))] });
+const redonda = (z, y, r) => ({ lente: [uvScale(new THREE.CircleGeometry(r, 36).translate(0, y, z))], ponto: [uvScale(new THREE.CircleGeometry(0.0007, 14).translate(0, y, z + 0.0008))] });
 const DEF = {
+  cochicho: () => ({ bolt: { glow: [rect(0.0022, 0.0022, 0.001, 0, 0.0855, -0.1655, 0, 0.0003), rect(0.0022, 0.0022, 0.001, -0.0062, 0.0855, 0.0482, 0, 0.0003), rect(0.0022, 0.0022, 0.001, 0.0062, 0.0855, 0.0482, 0, 0.0003)] } }),
+  marimbondo: () => ({ lente: [rect(0.0272, 0.0262, 0.0012, 0, 0.1114, -0.0575, 0, 0.004)], ponto: [uvScale(new THREE.CircleGeometry(0.0006, 14).translate(0, 0.1115, -0.0562))] }),
+  sombra: () => ({ ...redonda(-0.016, 0.1235, 0.0182) }), tranco: () => ({ glow: [uvScale(new THREE.SphereGeometry(0.0021, 14, 10).translate(0, 0.1, -0.5765))] }), muralha: () => ({}),
+  lince: () => { const o = redonda(-0.03, 0.126, 0.0205); o.ponto = [uvScale(new THREE.RingGeometry(0.0021, 0.0024, 40).translate(0, 0.126, -0.029)), ...[0, 1, 2, 3].map((i) => uvScale(new THREE.PlaneGeometry(0.0003, 0.0034).translate(0, 0.0046, 0).rotateZ((i * Math.PI) / 2).translate(0, 0.126, -0.029)))]; return o; },
+  agulha: () => ({ glass: [uvScale(new THREE.SphereGeometry(0.0214, 24, 10, 0, 6.3, 0, 0.85).rotateX(-Math.PI / 2).scale(1, 1, 0.5).translate(0, 0.126, -0.178)), uvScale(new THREE.CircleGeometry(0.0176, 24).translate(0, 0.126, 0.1355))] }),
   // O corpo vem da escultura; aqui só vidros, pontos acesos e retículo
   vento: () => ({ bolt: { glow: [rect(0.0022, 0.0022, 0.001, 0, 0.0808, -0.1439, 0, 0.0003), rect(0.0022, 0.0022, 0.001, -0.0058, 0.0808, 0.0477, 0, 0.0003), rect(0.0022, 0.0022, 0.001, 0.0058, 0.0808, 0.0477, 0, 0.0003)] } }),
   trovao: () => ({}), marreta: () => ({}),
@@ -151,7 +170,7 @@ const DEF = {
 const inteiro = (g) => { const a = g.attributes.gasto, q = new Float32Array(a.count * 2); for (let i = 0; i < a.count; i++) { q[i * 2] = a.getX(i); q[i * 2 + 1] = 1; } g.setAttribute('gasto', new THREE.BufferAttribute(q, 2)); return g; };
 const cache = {}, painted = new Map(), LISOS = new Set(['glass', 'lente', 'ponto', 'glow']);
 // Quais materiais de cada arma recebem a pintura; o resto fica de metal ou borracha
-const PAINT = { faca: ['steel', 'band'], vento: ['poly', 'dark'], trovao: ['steel', 'wood'], brisa: ['poly', 'dark', 'tan'], falcao: ['poly', 'dark'], marreta: ['wood', 'metal', 'dark'],  arpao: ['tan', 'metal'], boca: ['poly', 'dark'], raio: ['poly', 'steel'] };
+const PAINT = { faca: ['steel', 'band'], vento: ['poly', 'dark'], trovao: ['steel', 'wood'], brisa: ['poly', 'dark', 'tan'], falcao: ['poly', 'dark'], marreta: ['wood', 'metal', 'dark'],  arpao: ['tan', 'metal'], cochicho: ['poly', 'dark'], marimbondo: ['cinza', 'poly', 'dark'], sombra: ['tan', 'dark'], lince: ['oliva', 'dark'], agulha: ['ardosia', 'metal'], tranco: ['wood', 'metal'], muralha: ['metal', 'poly', 'tan'], boca: ['poly', 'dark'], raio: ['poly', 'steel'] };
 function paint(base, id, skin, b) {
   const key = [id, skin, base.uuid].join();
   if (painted.has(key)) return painted.get(key);
@@ -172,12 +191,12 @@ export function buildGun(id, shadow = false, look = {}) {
     const conv = (o) => Object.entries(o).filter(([k]) => k !== 'mag' && k !== 'bolt').map(([m, l]) => [LISOS.has(m) ? mergeGeometries(l) : inteiro(alisar(mergeGeometries(l))), m]), d = knife ? seat(KNIFE[knife]()) : DEF[id](), P = (p) => (pronta ? Object.entries(pronta).filter(([k]) => k.startsWith(p + '.') && k.endsWith('~') === !!fim).map(([k, g]) => [g, k.slice(p.length + 1).replace('~', '')]) : []);
     const c = (cache[key] = { base: [...conv(d), ...P('base')], mag: [...conv(d.mag || {}), ...P('mag')], bolt: [...conv(d.bolt || {}), ...P('bolt')], box: new THREE.Box3() });
     for (const p of [c.base, c.mag, c.bolt]) for (const [g] of p) { g.computeBoundingBox(); c.box.union(g.boundingBox); }
-    const G = knife ? null : gravura(id); if (G) { mm.gravura = G.m; c[id === 'vento' || id === 'trovao' ? 'bolt' : 'base'].push([mergeGeometries(G.l), 'gravura']); }
+    const G = knife ? null : gravura(id); if (G) { mm.gravura = G.m; c[GUN_INFO[id].hold === 'pistol' ? 'bolt' : 'base'].push([mergeGeometries(G.l), 'gravura']); }
   }
   const g = new THREE.Group();
   for (const part of ['base', 'mag', 'bolt']) {
     const s = new THREE.Group();
-    for (const [geo, m] of cache[key][part]) { const o = new THREE.Mesh(geo, skin && PAINT[id].includes(m) ? paint(mm[m], key, skin, cache[key].box) : mm[m]); o.castShadow = shadow && m !== 'gravura' && m !== 'lente' && m !== 'ponto'; s.add(o); }
+    for (const [geo, m] of cache[key][part]) { const o = new THREE.Mesh(geo, skin && PAINT[id].includes(m) ? paint(mm[m], key, skin, cache[key].box) : mm[m]); o.userData.tipo = m; o.castShadow = shadow && m !== 'gravura' && m !== 'lente' && m !== 'ponto'; s.add(o); }
     g.add(s);
     g.userData[part] = s;
   }
