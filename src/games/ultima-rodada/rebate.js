@@ -16,7 +16,8 @@ export function comRebate(m, brilho = 1) {
       uniform highp sampler3D rbR,rbG,rbB;uniform vec3 rbMin,rbInv;uniform vec2 rbCeu;uniform float rbK;float rbO;`)
       .replace('#include <lights_fragment_maps>', `rbO=1.;
       #if defined(RE_IndirectDiffuse) && defined(USE_ENVMAP)
-      if(rbK>0.){vec3 wN=inverseTransformDirection(geometryNormal,viewMatrix),wP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;vec3 gm=inverseTransformDirection(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),viewMatrix);if(dot(gm,wN)<0.)gm=-gm;
+      if(rbK>0.){vec3 wN=inverseTransformDirection(geometryNormal,viewMatrix),wP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;vec3 gm=cross(dFdx(vViewPosition),dFdy(vViewPosition));float gl=dot(gm,gm);gm=gl>1e-30&&gl<1e30?inverseTransformDirection(gm/sqrt(gl),viewMatrix):wN;if(dot(gm,wN)<0.)gm=-gm; // de quina a face fica sem direção: vale a da superfície
+       
         vec3 t=(wP+gm*.8-rbMin)*rbInv;vec4 a=vec4(1.,wN);vec3 E=max(vec3(dot(texture(rbR,t),a),dot(texture(rbG,t),a),dot(texture(rbB,t),a)),vec3(0.));
         rbO=clamp(dot(E,vec3(.2126,.7152,.0722))/max(rbCeu.x+rbCeu.y*wN.y,.02),0.,1.25);irradiance+=E*rbK-getIBLIrradiance(geometryNormal);}
       #endif

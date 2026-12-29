@@ -1,3 +1,4 @@
+import { CORES_CEU } from './hora.js';
 import * as THREE from 'three';
 import { clamp, damp, wrapAngle } from '../../shared/util.js';
 import { CARS } from './cars.js';
@@ -193,6 +194,7 @@ function makeGate(w, alpha = 1) {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: alpha, toneMapped: false });
   const glow = new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: 0.13 * alpha, side: 2, depthWrite: false, toneMapped: false });
+  glow.onBeforeRender = () => { glow.opacity = 0.13 * alpha * (0.2 + 0.8 * CORES_CEU.cDia.value); }; // no escuro o mesmo brilho cegaria
   for (const s of [-1, 1]) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 6.5, 12), mat);
     p.position.set(s * (w + 0.8), 3.25, 0);
@@ -213,7 +215,8 @@ export function makeMarker(def, world) {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 16, 40, 1, true), new THREE.ShaderMaterial({
     ...m, blending: THREE.AdditiveBlending,
     vertexShader: 'varying float y; void main(){y=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'varying float y; void main(){gl_FragColor=vec4(vec3(1.,.55,.1)*pow(1.-y,3.)*.28,1.);}',
+    uniforms: { cDia: CORES_CEU.cDia },
+    fragmentShader: 'varying float y;uniform float cDia;void main(){gl_FragColor=vec4(vec3(1.,.55,.1)*pow(1.-y,3.)*mix(.05,.28,cDia),1.);}',
   }));
   beam.position.y = 8;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.07, 8, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc21a, toneMapped: false }));

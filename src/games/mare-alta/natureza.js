@@ -4,6 +4,7 @@ import { canvasTexture, recorte, reliefTexture, speckle } from '../../shared/tex
 import { clamp, fbm, noise, rng } from '../../shared/util.js';
 import { LUZ_FOLHA } from './obra.js';
 import { HALF, costa, inland, orlaZ, pedraEm } from './mapa.js';
+import { Retrato } from './retrato.js';
 
 // Folhas desenhadas em canvas com fundo transparente
 function folhaCoco() {
@@ -56,14 +57,14 @@ function folhagem(map, forca, ramo = true) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);')
       // Luz atravessa a folha: contra o sol a copa acende em vez de virar mancha preta
       .replace('#include <lights_physical_pars_fragment>', LUZ_FOLHA).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=.3;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse+=diffuseColor.rgb*.13;');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse+=diffuseColor.rgb*.13*nU[2].x;');
   };
   return m;
 }
 
 // Espalha cópias por pedaços do mapa, com versão de perto e de longe
 class Bosque {
-  constructor(scene, celula = 150) { Object.assign(this, { scene, celula, grupos: [], alcance: 1 }); }
+  constructor(scene, celula = 150) { Object.assign(this, { scene, celula, grupos: [], alcance: 1, matas: [] }); }
   add(lista, partes, { perto = 130, longe = 900, sombra = true } = {}) { // partes: [{geo, mat, longe?}]
     const g = new Map();
     for (const p of lista) { const k = Math.floor(p.x / this.celula) * 1000 + Math.floor(p.z / this.celula); if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
@@ -75,7 +76,36 @@ class Bosque {
       this.grupos.push({ cx, cz, y, de, lo, perto, longe });
     }
   }
-  update(p) { for (const g of this.grupos) { const d = Math.hypot(g.cx - p.x, g.cz - p.z), v = d < g.longe * this.alcance, n = v && (d < g.perto * this.alcance || !g.lo.length); for (const m of g.de) m.visible = n; for (const m of g.lo) { m.visible = v && !n; m.castShadow = d < 560; } } }
+  /** Árvores: de perto, a de verdade, em oito fatias em volta de quem joga; de longe, a foto dela (ver retrato.js) */
+  addMata(lista, partes, { perto = 75, longe = 1500, cabem = 170 } = {}) {
+    const n = lista.length, foto = new Retrato(partes), M = new Float32Array(n * 16), C = new Float32Array(n * 3), o = new THREE.Object3D(), c = new THREE.Color(), casas = new Map(), g = new Map();
+    lista.forEach((p, i) => {
+      o.position.set(p.x, p.y, p.z); o.rotation.set(p.rx || 0, p.ry || 0, 0, 'YXZ'); o.scale.setScalar(p.s || 1); o.updateMatrix(); o.matrix.toArray(M, i * 16); c.set(p.c || '#fff').toArray(C, i * 3);
+      for (const [m, l] of [[casas, 40], [g, this.celula]]) { const k = Math.floor(p.x / l) * 1000 + Math.floor(p.z / l); if (!m.has(k)) m.set(k, []); m.get(k).push(i); }
+    });
+    for (const l of g.values()) {
+      const m = new THREE.InstancedMesh(foto.geo, foto.mat, l.length); m.customDepthMaterial = foto.sombra; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(l.length * 3), 3); let cx = 0, cz = 0;
+      l.forEach((i, k) => { m.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), k * 16); m.instanceColor.array.set(C.subarray(i * 3, i * 3 + 3), k * 3); cx += lista[i].x / l.length; cz += lista[i].z / l.length; });
+      m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.matrixAutoUpdate = false; this.scene.add(m); this.grupos.push({ cx, cz, y: 0, de: [], lo: [m], perto: 0, longe });
+    }
+    const fatias = Array.from({ length: 8 }, () => partes.map(({ geo, mat }) => { const m = new THREE.InstancedMesh(geo, mat, cabem); if (mat.userData.tinge) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cabem * 3), 3); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.count = 0; m.visible = false; m.boundingSphere = new THREE.Sphere(); this.scene.add(m); return m; }));
+    this.matas.push({ lista, M, C, casas, fatias, foto, perto, cabem });
+  }
+  fotografa(r) { for (const m of this.matas) m.foto.fotografa(r); }
+  soltar() { for (const m of this.matas) m.foto.soltar(); }
+  cerca(p) { // quais árvores são de verdade agora
+    for (const t of this.matas) {
+      const D = t.perto * this.alcance, f = t.fatias.map(() => []); t.foto.u.rF.value.copy(p); t.foto.u.rM.value.w = D;
+      for (let a = Math.floor((p.x - D) / 40); a <= Math.floor((p.x + D) / 40); a++) for (let b = Math.floor((p.z - D) / 40); b <= Math.floor((p.z + D) / 40); b++) for (const i of t.casas.get(a * 1000 + b) || []) {
+        const dx = t.M[i * 16 + 12] - p.x, dz = t.M[i * 16 + 14] - p.z; if (dx * dx + dz * dz >= D * D) continue; let k = Math.floor((Math.atan2(dx, dz) / (Math.PI * 2) + 1) * 8) % 8; for (let q = 0; q < 8 && f[k].length >= t.cabem; q++) k = (k + 1) % 8; if (f[k].length < t.cabem) f[k].push(i);
+      }
+      f.forEach((l, k) => { for (const m of t.fatias[k]) {
+        m.visible = l.length > 0; m.count = l.length; if (!l.length) continue; l.forEach((i, q) => { m.instanceMatrix.array.set(t.M.subarray(i * 16, i * 16 + 16), q * 16); m.instanceColor?.array.set(t.C.subarray(i * 3, i * 3 + 3), q * 3); });
+        for (const [A, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (A) { A.clearUpdateRanges(); A.addUpdateRange(0, l.length * w); A.needsUpdate = true; } m.computeBoundingSphere();
+      } });
+    }
+  }
+  update(p) { this.cerca(p); for (const g of this.grupos) { const d = Math.hypot(g.cx - p.x, g.cz - p.z), v = d < g.longe * this.alcance, n = v && (d < g.perto * this.alcance || !g.lo.length); for (const m of g.de) m.visible = n; for (const m of g.lo) { m.visible = v && !n; m.castShadow = d < 560; } } }
 }
 
 // Onde a mata é fechada (0 a 1). O chão escurece junto com as árvores
@@ -98,7 +128,7 @@ export function plantar(world) {
   const copa = (n, sg) => { const l = [], [tx, ty] = curva(1), r = rng(4); for (let i = 0; i < n; i++) { const a = i / n; l.push(folha(3.3 + r() * 0.8, 0.52, sg, 0.8 + a * 3.1, 1.9 - a * 1.75).rotateY(i * 2.399).translate(tx, ty, 0)); } return mergeGeometries(l); };
   const cachos = []; for (let i = 0; i < 7; i++) { const [tx, ty] = curva(1); cachos.push(new THREE.SphereGeometry(0.15, 8, 6).scale(1, 1.2, 1).translate(tx + Math.cos(i * 0.9) * 0.27, ty - 0.24 - (i % 2) * 0.12, Math.sin(i * 0.9) * 0.27)); }
   const cCo = casca(true), mTr = std(cCo), mFo = folhagem(folhaCoco(), 0.018, false), mCo = std({ color: 0x7d8a34, roughness: 0.5 });
-  bosque.add(cocos, [{ geo: tronco(9, 26), longe: tronco(5, 5), mat: mTr }, { geo: copa(24, 7), longe: copa(13, 3), mat: mFo }, { geo: mergeGeometries(cachos), mat: mCo }], { perto: 120, longe: 1300 });
+  bosque.addMata(cocos, [{ geo: tronco(9, 26), mat: mTr }, { geo: copa(24, 7), mat: mFo }, { geo: mergeGeometries(cachos), mat: mCo }], { perto: 90, longe: 1300, cabem: 60 });
 
   // ── Mata: tronco com copa feita de ramos ──
   const mata = [], arvore = (x, z, k, forcar) => { if (!forcar && (world.roadDist(x, z) < 4 || !livre(x, z, 1.4) || pedraEm(x, z) > 0.2)) return; mata.push({ x, y: world.ground(x, z) - 0.25, z, ry: R() * 6.28, s: k, c: pick(['#ffffff', '#d5e6bd', '#b7cf9d', '#f3e2a4', '#a3bf96', '#8fae8a']) }); world.addSolid(x, z, 0.35); };
@@ -124,7 +154,7 @@ export function plantar(world) {
     if (lados > 5) for (const [a, h, c, t] of [[0.4, 2.7, 2.2, 0.72], [2.5, 3.1, 2, 0.62], [4.6, 2.4, 2.3, 0.85], [1.5, 3.5, 1.7, 0.5], [3.6, 3.6, 1.6, 0.55]]) g.push(estica(new THREE.CylinderGeometry(0.03, 0.085, c, 5, 1, true), 0.5, 0.5).translate(0, c / 2, 0).rotateZ(t).rotateY(a).translate(0, h, 0)); g[0].computeVertexNormals(); return mergeGeometries(g);
   };
   const mM = std(casca(false));
-  bosque.add(mata, [{ geo: tr(8, 6), longe: tr(4, 1), mat: mM }, { geo: galhos(230, 1.42, 2.35, 8, 11), longe: galhos(40, 2.3, 2.25, 8, 11), mat: folhagem(ramoFolhas(0), 0.012) }], { perto: 95, longe: 1500 });
+  bosque.addMata(mata, [{ geo: tr(8, 6), mat: mM }, { geo: galhos(230, 1.42, 2.35, 8, 11), mat: folhagem(ramoFolhas(0), 0.012) }], { perto: 75, longe: 1500 });
 
   // ── Moitas, capim e flores na beira das estradas ──
   const moitas = []; for (let i = 0; i < 5200; i++) { const x = (R() - 0.5) * 2480, z = -1200 + R() * 1900, d = world.roadDist(x, z); if (d < 1.2 || d > 26 || inland(x, z) < 74 || world.quadraEm(x, z) || world.calcadao(x, z) || !livre(x, z, 0.4) || (Math.abs(x) < 570 && z > 60)) continue; const s = 0.35 + R() * 0.75; moitas.push({ x, y: world.height(x, z) - 0.1, z, ry: R() * 6, s: [s * 1.2, s, s * 1.2], c: pick(['#ffffff', '#e8f0b0', '#d5e0a0', '#ffe9a8']) }); }
