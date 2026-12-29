@@ -59,11 +59,11 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 
 A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
 
-A imagem nunca tem menos de 1080 linhas, em qualquer janela e qualquer qualidade; em janelas menores que isso ela é desenhada maior e reduzida. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
+A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem até perto de 720 linhas. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
 
 | Qualidade | Resolução | Efeitos |
 | --- | --- | --- |
-| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p) | conforme a máquina |
+| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p); em placa fraca, até 720p | conforme a máquina |
 | Baixa | 1080p | sem sombra de contato, raios e capim |
 | Média | 1080p ou um pouco mais | quase todos |
 | Alta | a da tela, até cerca de 1440p | todos |

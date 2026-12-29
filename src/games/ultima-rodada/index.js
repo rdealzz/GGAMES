@@ -211,7 +211,7 @@ export async function start(root, exit) {
       if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. ${input.toque ? 'Toque em Armas para trocar' : 'B troca de arma'}`); return; }
       const atk = game.attack === 'mare';
       say(`Rodada ${game.round}`, atk ? 'Ataque: invada o terminal A ou B' : 'Defesa: proteja os terminais');
-      if (mode === 'play') toggleBuy(true);
+      if (mode === 'play') toggleBuy(true); // na primeira rodada quem abre a loja é abrePartida
     }
     if (type === 'spawn' && a[0] === p) { vm.equip(); ui.msg.classList.remove('show'); shell.post.cutBlur(); }
     if (type === 'live') { toggleBuy(false); audio.tone({ freq: 520, to: 780, dur: 0.25, gain: 0.2, type: 'triangle' }); }
@@ -316,12 +316,12 @@ export async function start(root, exit) {
   async function abrePartida() {
     if (mode === 'abre') return; mode = 'abre'; shell.carregando = true; shell.nitidez(false);
     ui.menu.hidden = ui.hud.hidden = true; abre.children[0].textContent = MAPS[mapaDaVez()].name; abre.children[1].textContent = MODES[kind].name; abre.lastChild.firstChild.style.scale = '0 1'; abre.hidden = false;
-    document.activeElement?.blur(); input.lock(); shell.telaCheia(true); // o navegador só prende o mouse logo depois do clique
+    document.activeElement?.blur(); if (kind !== 'rodadas') input.lock(); shell.telaCheia(true); // o navegador só prende o mouse logo depois do clique. Rodadas começa pela loja, com o mouse solto
     if (await passo(0.04)) return; drop(); clearFx(); await poeMapa(mapaDaVez()); if (shell.abort.signal.aborted) return; tema(map.sun, map.theme.look); telaLobby.hidden = true;
     if (await passo(0.2)) return; const some = await (kind === 'zumbis' ? novaHorda() : novaPartida()); if (!some) return; // saiu do jogo no meio
     const [limpa, extra] = some; await shell.compila((r) => [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))], (k) => { abre.lastChild.firstChild.style.scale = `${0.5 + k * 0.4} 1`; });
     if (await passo(0.92)) return; shell.enviar(scene, camera, [(r) => vm.aquece(r)]); extra.removeFromParent(); ef.limpa(); limpa?.();
-    abre.hidden = true; shell.carregando = false; resume();
+    abre.hidden = true; shell.carregando = false; if (kind === 'rodadas') toggleBuy(true); resume();
   }
   async function novaPartida() {
     game = new Game(map, emit, level, kind);
