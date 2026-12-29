@@ -53,6 +53,7 @@
 .m-card p { margin: 0; }
 .m-card label { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-weight: 600; }
 .m-card input { accent-color: var(--coral); height: 32px; }
+.m-hora { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-weight: 600; } .m-garage .m-hora select { font: inherit; font-weight: 550; min-width: 0; padding: 8px; border-radius: 8px; border: 1px solid #0f3a4244; background: #fff; color: inherit; }
 .m-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 0; font-size: 15px; }
 .m-card dt { font-weight: 700; } .m-card dd { margin: 0; }
 .m-card ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: p; font-variant-numeric: tabular-nums; }

@@ -24,11 +24,14 @@ import { Transito, caixaDe } from './transito.js';
 import { assarRua, soltarObra } from './obra.js';
 import { limparPintura } from './pintura.js';
 import { ENQUADRA, editor } from './personagem.js';
-import { HALF, SIZE, SUN, World } from './world.js';
+import { HALF, SIZE, World } from './world.js';
+import { AGORA, Hora, TEMPOS, desligar, horaDe, ligar } from './hora.js';
+import { Vida } from './vida.js';
+import { Espelho } from '../../shared/espelho.js';
 import { Sonda } from '../../shared/reflexo.js';
 import { RUA } from './carModel.js';
 
-const PASSO = 1 / 120;
+const PASSO = 1 / 120, tomNuvem = new THREE.Vector3();
 const CAMS = ['perseguição', 'longe', 'primeira pessoa'];
 
 export async function start(root, exit) {
@@ -39,9 +42,9 @@ export async function start(root, exit) {
   Object.assign(post.luz.som, { ao: 1, contato: 0.9, ar: 0.32, raio: 0.9, longe: 80, nevoa: 0.012 });
   post.look.tint.setRGB(1.03, 1.0, 0.965); post.look.shadow.setRGB(0.002, 0.007, 0.014);
   const scene = new THREE.Scene();
-  const world = new World(scene);
-  world.environment(renderer); assarRua(renderer, shell.level > 2 ? 1024 : 512);
-  shell.setSun(world.sun); post.sol = SUN;
+  ligar(); const world = new World(scene), hora = new Hora(world, post), espelho = (post.volume = new Espelho(post.luz));
+  assarRua(renderer, shell.level > 2 ? 1024 : 512);
+  shell.setSun(world.sun);
   const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
   // A rua em volta do carro vira reflexo na lataria
   function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group]); world.disco.value = 1; }
@@ -49,6 +52,11 @@ export async function start(root, exit) {
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
   carregar();
+  // `volta`: no automático, passa para a próxima hora
+  function mudaHora(volta = 0) { if (volta) { save.ciclo = (save.ciclo || 0) + 1; guardar(); } const h = horaDe(save.hora, save.ciclo || 0); if (hora.nome === h.nome && hora.molhado === h.molhado && hora.feita) return; hora.muda(h, renderer); hora.feita = true; sonda.cheia = false; espelho.liga = h.molhado && shell.level > 2; }
+  mudaHora(1);
+  const escolheHora = () => `<label class="m-hora">Hora e tempo<select name="hora">${TEMPOS.map(([k, n]) => `<option value="${k}" ${k === (save.hora || 'auto') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const ligaHora = () => on(ui.menu.querySelector('[name=hora]'), 'change', (e) => { save.hora = e.target.value; guardar(); mudaHora(); });
   const ape = new APe(world, scene, save.look || undefined), transito = new Transito(world, scene), gente = new Gente(world, scene);
   while (transito.preparar() | gente.preparar());
   const vazio = {}; // o carro do jogador, quando está parado e vazio, também é obstáculo
@@ -87,7 +95,7 @@ export async function start(root, exit) {
   }
   // Carro vazio na rua vira obstáculo
   function estacionado(v) { const k = world.soltos.indexOf(vazio); if (k >= 0) world.soltos.splice(k, 1); if (v) world.soltos.push(caixaDe(vazio, body)); }
-  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); };
+  shell.onLevel = () => { body?.model.detail(shell.detail); world.bosque.alcance = [0.5, 0.6, 0.72, 0.85, 1, 1.2, 1.4][shell.level]; world.relva.nivel(shell.relva); espelho.liga = hora.molhado && shell.level > 2; };
   shell.onLevel();
   setCar(carIdx);
   const spawn = () => { const p = world.coast[(world.lugares.largada.i - 14 + world.coast.length) % world.coast.length], q = world.lugares.largada; body.place(p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z)); };
@@ -114,22 +122,25 @@ export async function start(root, exit) {
   const PN = 140, pPos = new Float32Array(PN * 3), pA = new Float32Array(PN), pS = new Float32Array(PN), pC = new Float32Array(PN * 3), pV = [];
   const pg = new THREE.BufferGeometry();
   for (const [n, a, k] of [['position', pPos, 3], ['a', pA, 1], ['s', pS, 1], ['c', pC, 3]]) pg.setAttribute(n, new THREE.BufferAttribute(a, k).setUsage(THREE.DynamicDrawUsage));
+  const uLuz = { value: new THREE.Vector3(1, 1, 1) }; // poeira não recebe luz sozinha: clareia e escurece com a hora
   const dust = new THREE.Points(pg, tapaSombra(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: 'attribute float a,s;attribute vec3 c;varying float A;varying vec3 C;void main(){A=a;C=c;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=s*700./-p.z;gl_Position=projectionMatrix*p;}',
-    fragmentShader: 'varying float A;varying vec3 C;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(C,A*smoothstep(1.,.1,d));\n#include <colorspace_fragment>\n}',
+    uniforms: { luz: uLuz },
+    fragmentShader: 'uniform vec3 luz;varying float A;varying vec3 C;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(C*luz,A*smoothstep(1.,.1,d));\n#include <colorspace_fragment>\n}',
   })));
-  dust.frustumCulled = false;
+  dust.frustumCulled = false; const vida = new Vida(scene, world);
   scene.add(dust);
   let pi = 0;
   function puff(b, strength) {
     const i = pi = (pi + 1) % PN, s = Math.sin(b.heading), c = Math.cos(b.heading), side = b.spec.moto ? 0 : Math.random() < 0.5 ? -0.75 : 0.75;
     pPos.set([b.pos.x - s * 1.3 + c * side, b.pos.y + 0.25, b.pos.z - c * 1.3 - s * side], i * 3);
     pA[i] = strength; pS[i] = 0.5;
-    pC.set(b.surface === 'road' ? [0.78, 0.78, 0.78] : b.surface === 'sand' ? [0.78, 0.62, 0.38] : [0.4, 0.38, 0.22], i * 3);
+    pC.set(b.surface === 'road' ? (hora.molhado ? [0.62, 0.68, 0.74] : [0.78, 0.78, 0.78]) : b.surface === 'sand' ? [0.78, 0.62, 0.38] : [0.4, 0.38, 0.22], i * 3);
     pV[i] = [(Math.random() - 0.5) * 1.5 + b.vel.x * 0.12, 0.9 + Math.random(), (Math.random() - 0.5) * 1.5 + b.vel.z * 0.12];
   }
   function updateDust(dt) {
+    const H = hora.F; uLuz.value.set(1, 1, 1).lerp(tomNuvem.set(...H.cNu), 0.5).multiplyScalar(Math.max(0.09, H.dia));
     for (let i = 0; i < PN; i++) if (pA[i] > 0) {
       pA[i] = Math.max(0, pA[i] - dt * 0.55); pS[i] += dt * 2;
       for (let k = 0; k < 3; k++) pPos[i * 3 + k] += pV[i][k] * dt;
@@ -224,6 +235,7 @@ export async function start(root, exit) {
         <button class="primary" data-a="go">${c.moto ? 'Sair pilotando' : 'Sair dirigindo'}</button>
         <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="estilo">Personagem</button><button data-a="loja">Veículos e casas</button></div>
         <div class="m-list">${races.map((r) => `<button data-a="race" data-v="${r.id}"><b>${r.name}</b><span>${best(r.id) ? 'Recorde ' + formatTime(best(r.id)) : r.note}</span><em>${reais(PREMIOS[r.id])}</em></button>`).join('')}</div>
+        ${escolheHora()}
         <button class="quiet" data-a="exit">Voltar para a biblioteca</button>
       </div>`, {
       car: (i) => { setCar(+i); showMenu(); },
@@ -232,6 +244,7 @@ export async function start(root, exit) {
       race: (id) => beginRace(races.find((r) => r.id === id)),
       exit,
     });
+    ligaHora();
   }
   // O carro entra no box da oficina e, na saída, volta para onde estava (ou sai pela frente, se chegou dirigindo)
   let naPorta = false;
@@ -256,13 +269,13 @@ export async function start(root, exit) {
       <button class="primary" data-a="go">Continuar</button>
       ${race ? '<button data-a="again">Recomeçar corrida</button><button data-a="quit">Abandonar corrida</button>' : ''}
       <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="garage">Menu do jogo</button></div>
-      <label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${displaySettings()}
+      <label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${escolheHora()}${displaySettings()}
       <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>Shift</dt><dd>empinar a moto</dd><dt>F</dt><dd>entrar e sair do veículo</dd><dt>T</dt><dd>celular: mapa, casas, veículos</dd><dt>E ou Enter</dt><dd>usar o que aparecer na tela</dd><dt>A pé</dt><dd>mouse olha, Shift corre, Espaço pula</dd><dt>Mouse</dt><dd>gira a câmera</dd><dt>X (segurar)</dt><dd>câmera lenta</dd><dt>C / V</dt><dd>trocar câmera (tem primeira pessoa) / olhar para trás</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
       <button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
       go: drive, again: () => beginRace(race.def), quit: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); }, oficina: () => { endRace(); showOficina(); }, exit,
     });
     on(ui.menu.querySelector('[name=vol]'), 'input', (e) => audio.setVolume(+e.target.value));
-    bindDisplay(ui.menu, on);
+    bindDisplay(ui.menu, on); ligaHora();
   }
   function showResult() {
     mode = 'result'; input.unlock();
@@ -282,7 +295,7 @@ export async function start(root, exit) {
   }
   function endRace() { if (race) { race.dispose(); transito.corrida(null); } race = null; }
   function beginRace(def) {
-    endRace(); if (aPe) entrar(); cel.fecha(); gps = null;
+    endRace(); if (aPe) entrar(); cel.fecha(); gps = null; mudaHora(1);
     race = new Race(def, scene, world, body); transito.corrida(def.route);
     near = null;
     snapCam = true;
@@ -615,6 +628,8 @@ export async function start(root, exit) {
       cuidarGaragem(); if (mode === 'drive') seguirRota(dt);
     }
     updateDust(mode === 'pause' ? 0 : dt);
+    if (mode === 'drive') { for (const b of [aPe ? null : body, ...(race?.rivals.map((r) => r.body) || [])]) if (b) vida.risca(b, clamp((Math.abs(b.slip) - 2.6) / 6, 0, 0.62) * (hora.molhado ? 0.35 : 1)); if (hora.molhado) for (const b of [body, ...transito.carros.filter((c) => c.vivo).map((c) => c.b)]) if (b.onGround && b.surface === 'road' && Math.abs(b.speed) > 11 && Math.random() < 0.35 && b.pos.distanceTo(camera.position) < 60) puff(b, clamp(Math.abs(b.speed) / 260, 0.04, 0.16)); }
+    vida.passo(t, dt, mode === 'estilo' ? ape.pos : onde(), body, hora.nome === 'noite');
     conchas.forEach((c) => (c.rotation.y = t * 1.6));
     markers.forEach((m) => (m.visible = !race && mode !== 'menu'));
     updateCamera(dt, t);
@@ -645,12 +660,13 @@ export async function start(root, exit) {
     const dentro = cam === 2 && !aPe && !['menu', 'oficina', 'estilo'].includes(mode) && shell.level > 0;
     for (const e of [body.model.espelhos, cabine?.esp]) if (e) { e.liga = dentro; e.base = body.model.group.matrixWorld; }
     if (dentro && !(import.meta.env.DEV && window.__cego) && ++quadroR % (shell.level > 3 ? 2 : shell.level > 1 ? 3 : 5) === 1) { body.model.group.updateMatrixWorld(); verAtras(renderer, scene, body.model.group, body.spec.moto ? 1.35 : body.spec.picape ? 1.65 : 1.15, [body.model.group, ...markers]); }
+    hora.passo(t, camera, [aPe ? null : body, ...(race?.rivals.map((r) => r.body) || []), ...(race ? [] : transito.carros.filter((c) => c.vivo).map((c) => c.b))], shell.level);
     world.relva.update(camera.position); post.render(scene, camera, real * (0.45 + 0.55 * lento), t);
   });
 
   // Usado nos testes automáticos
-  const api = { ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
+  const api = { hora, vida, espelho, mudaHora, AGORA, ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = api;
-  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); sonda.dispose(); world.relva.soltar(); shell.dispose(scene); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
+  const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); sonda.dispose(); world.relva.soltar(); espelho.dispose(); world.ceuPronto?.dispose(); shell.dispose(scene); desligar(); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
 }

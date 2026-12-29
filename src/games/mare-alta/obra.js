@@ -69,7 +69,9 @@ export const placaUV = (n) => { const i = typeof n === 'number' ? n : PLACAS.ind
 export function soltarObra() { ruidoTex?.dispose(); inclTex?.dispose(); letras?.dispose(); ruidoTex = inclTex = letras = null; pisos?.forEach((r) => r.dispose()); pisos = null; }
 
 const FRAG = /* glsl */ `
-varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,incl,letras,asA,asB,asM,rbA,rbB;uniform vec3 olho;vec3 GP;vec2 gT;float gVar,F9;${RELEVO}${GRAMADO}
+varying vec3 oP,oN;varying vec2 oU;varying vec4 oM;uniform sampler2D ruido,incl,letras,asA,asB,asM,rbA,rbB;uniform vec3 olho;
+#define AGUA agS
+vec3 GP;vec2 gT;float gVar,F9,ESP,agS;${RELEVO}${GRAMADO}
 float rd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float cx(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return max(d.x,d.y);}
 float ch(float d,float w){return 1.-smoothstep(-w,w,d);}
@@ -94,11 +96,11 @@ vec3 interior(vec2 p,vec2 s,vec3 d,float k,float nit){
   return c*(.24+.42*exp(-q.z*.28));}
 `;
 const CORPO = /* glsl */ `
-gT=vec2(0.);gVar=0.;F9=1.;GP=vec3(0.);float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
+gT=vec2(0.);gVar=0.;F9=1.;ESP=0.;agS=1.;float MO=nU[0].z;GP=vec3(0.);float tp=floor(oM.x+.5);vec2 U=oU;float px=max(length(vec2(dFdx(U.x),dFdy(U.x))),length(vec2(dFdx(U.y),dFdy(U.y))))*.75+1e-4;
 vec3 C=diffuseColor.rgb;float R=.85,ME=0.,AL=0.;vec3 EM=vec3(0.);vec2 GR=vec2(0.);
 vec3 n1=rz(oP.xz*.031+oP.y*.05),n2=rz((abs(oN.y)>.5?oP.xz:vec2(oP.x+oP.z,oP.y))*.33);
 float longe=smoothstep(.12,.7,px);
-if(tp<.5){R=oM.y;ME=oM.z;EM=C*oM.w;C*=.93+.14*n2.r;}
+if(tp<.5){R=oM.y;ME=oM.z;EM=C*(oM.w<0.?-oM.w*nU[0].x:oM.w);C*=.93+.14*n2.r;}
 else if(tp<5.5||tp>20.5&&tp<21.5){
   // ── Fachadas ──
   float sd=floor(oM.y*4.+.5)*.25,W=oM.z,H=oM.w,fh=tp>2.5&&tp<3.5?3.5:3.,cw=tp<1.5?2.9:tp<2.5?4.1:tp<3.5?1.55:tp<4.5?3.3:4.2;
@@ -129,6 +131,9 @@ else if(tp<5.5||tp>20.5&&tp<21.5){
     if(tp>2.5&&tp<3.5||tp>4.5)co=0.;
     vec3 pano=mix(vec3(.62,.58,.5),vec3(.5,.36,.28),step(.5,fract(k*9.)))*(.42+.12*sin(q.x*42.));
     g=mix(g,pano,co*.85);
+    if(nU[1].w>.01){ // luz acesa lá dentro: parte das casas, e toda loja aberta. Cortina acende por igual
+      float ka=rd(id*1.31+sd*41.+3.),ac=tp>4.5?1.:step(ka,(tp>2.5&&tp<3.5?.34:.50)*nU[1].w);vec3 lu=tp>2.5&&tp<3.5?vec3(4.6,5.2,5.6):ka<.05?vec3(1.6,2.6,5.):mix(vec3(7.,4.6,2.3),vec3(6.,5.2,3.9),fract(ka*17.));
+      EM=(tp>4.5?g*vec3(1.25,1.08,.82)*(.4+.6*nU[1].w):mix(g*lu,pano*lu*.62,co*.9)*(.55+.6*fract(ka*31.)))*ac*vid*smoothstep(0.,.5,nU[1].w);}
     vec3 fr=tp<2.6?mix(vec3(.62),vec3(.07),step(.5,fract(sd*5.))):tp<3.6?vec3(.05):tp<4.6?mix(vec3(.75),vec3(.16,.08,.04),step(.45,fract(sd*3.))):vec3(.05);
     float peit=tp<1.6||tp>3.6&&tp<4.6?ch(cx(q,ce-vec2(0.,hs.y+.05),vec2(hs.x+.1,.045)),px):0.;
     if(tp>3.6&&tp<4.6){float vz=max(ch(cx(q,ce-vec2(hs.x+.34,0.),vec2(.31,hs.y)),px),ch(cx(q,ce+vec2(hs.x+.34,0.),vec2(.31,hs.y)),px));vec3 vc=mix(vec3(.05,.16,.12),vec3(.2,.09,.04),step(.5,fract(sd*11.)));vc=mix(vc,vec3(.5),step(.8,fract(sd*23.)));C=mix(C,vc*(.65+.45*smoothstep(.2,.6,fract(q.y*14.))),vz);AL+=vz*.012;R=mix(R,.55,vz);}
@@ -153,7 +158,7 @@ else if(tp<9.5){vec2 q=U/oM.z;vec2 f=abs(fract(q)-.5);float j=smoothstep(.5-px/o
 else if(tp<10.5){ // calçadão de ondas em pedra portuguesa
   float o=sin(U.x*.62+sin(U.y*1.05)*1.15);vec2 pd=U/.075;pd+=(rz(U*.4).rg-.5)*1.3;vec2 f=abs(fract(pd)-.5);float j=smoothstep(.36,.5,max(f.x,f.y))*(1.-smoothstep(.02,.08,px));
   float cl=smoothstep(-px*.9,px*.9,o*.8);C=mix(vec3(.05,.05,.054),vec3(.43,.405,.36),cl)*(.72+.42*rd(floor(pd))*(1.-longe)+.21*longe+.16*n1.r);C*=1.-.22*smoothstep(.45,.75,n1.g*.6+n2.r*.4);C*=1.-.45*j;C*=.85+.25*n1.g;AL=-j*.006;R=.72;F9=.5;}
-else if(tp<11.5){C=texture2D(letras,U).rgb;R=.42;EM=C*oM.y;}
+else if(tp<11.5){C=texture2D(letras,U).rgb;R=.42;EM=C*(oM.y+nU[1].w*.85);}
 else if(tp<12.5){float v=oM.y>.5?U.x/.12:U.y/.22;float f=abs(fract(v)-.5),nit=1.-smoothstep(.1,.3,fwidth(oM.y>.5?U.x/.12:U.y/.22));C*=1.-.55*smoothstep(.38,.5,f)*(1.-longe)*nit-.08*(1.-nit);AL=-smoothstep(.36,.5,f)*.02*nit;R=.5;ME=.35;C*=.88+.2*n2.r;}
 else if(tp<19.5){ // ── Asfalto e pintura ──
   vec2 w=oP.xz;float h=oM.w,hk=floor(h*4.+.5)*.25,a=abs(U.x);/* hk: largura arredondada para os sorteios; a interpolada treme na última casa e viraria uma trama de pontos */vec3 g1=rz(w*.8),g2=rz(w*.0115),g3=rz(w*.07);
@@ -192,8 +197,8 @@ else if(tp<19.5){ // ── Asfalto e pintura ──
     float mo=smoothstep(1.5+g3.g*2.2,.0,bo)*smoothstep(.40,.72,M.w*.55+g1.r*.3+alto*-.25+.22+g3.r*.12);vec3 ar=tp>13.5&&tp<14.5?vec3(.42,.35,.25):vec3(.27,.225,.165);C=mix(C,ar*(.7+.5*g1.b),mo*.72);R=mix(R,.97,mo);gT*=1.-.4*mo;
   }
   // Baixada que guardou água: escurece em volta e no fundo vira espelho
-  float po=M.z*.62+g3.r*.38+(tp<16.5&&tp<14.5?smoothstep(1.3,.2,h-a)*.10:0.)-(alto-.5)*.16-.79,um=smoothstep(-.11,.0,po),fp=fwidth(po)*.7+1e-4,ag=smoothstep(-fp,fp,po);
-  C*=1.-.52*um;R=mix(R,.60,um*.8);gT*=step(ag,.5);gVar*=step(ag,.5);C*=1.-.45*ag;R=ag>.5?.045:R;/* brilho no meio do caminho pegaria o sol inteiro e viraria um fio branco */ME*=1.-ag;AL*=1.-um;
+  float po=M.z*.62+g3.r*.38+(tp<16.5&&tp<14.5?smoothstep(1.3,.2,h-a)*.10:0.)-(alto-.5)*.16-.79+MO*.15,um=smoothstep(-.11,.0,po),fp=fwidth(po)*.7+1e-4,ag=smoothstep(-fp,fp,po);
+  C*=1.-.52*um;R=mix(R,.60,um*.8);gT*=step(ag,.5);gVar*=step(ag,.5);C*=1.-.45*ag;R=ag>.5?.045:R;if(MO>.5){float fi=1.-ag;C*=1.-.40*fi*(1.-um*.6);R=mix(R,.21+.16*smoothstep(.45,.75,alto)+.10*g3.r,fi*.92);gT*=1.-.62*fi;gVar*=1.-.85*fi;ESP=max(ag,.50*fi*(1.-ME));}agS=1.-ag*mix(.94,.5,nU[2].x);/* brilho no meio do caminho pegaria o sol inteiro e viraria um fio branco */ME*=1.-ag;AL*=1.-um;
   gT+=(rz(w*.052).rg-.5)*.035*(1.-ag); // a pista nunca é um plano perfeito
   R=clamp(sqrt(R*R+min(gVar*.7,.16)),.04,1.);
 }
@@ -201,6 +206,7 @@ else if(tp<20.5){float f=rz(vec2(U.x*1.9,U.y*.10)).b*.6+rz(vec2(U.x*.7,U.y*.06))
 else if(tp<22.5){float g=rz(oP.xz*2.1).b,h=rz(oP.xz*.5).g;C*=.42+.45*n1.r+(.45*g+.3*h)*(1.-longe)+.12*n2.g;C=mix(C,vec3(.23,.15,.08)*(.7+.5*h),smoothstep(.56,.7,n1.r*.7+n2.r*.35)*.75);R=.9;F9=.25;vec3 gc;vec2 gi;gramado(oP.xz,n1.g*.5+n2.g*.5,gc,gi);C*=gc*1.15;GR=gi*.75;}
 else{float nit=1.-smoothstep(.012,.045,px),f=sin(U.x*42.),ip=floor(U.x/1.05),il=floor(U.y/3.1),em=ch(abs(fract(U.x/1.05)-.5)*-1.05+.505,px)+ch(fract(U.y/3.1)*3.1-.03,px);C*=.8+.2*f*nit;C*=(.80+.20*n2.g)*(.90+.14*rd(vec2(ip,il)));C*=1.-.35*clamp(em,0.,1.);
   float fe=smoothstep(.55,.85,rz(vec2(U.x*.8,U.y*.03)).g*.62+n1.r*.38)*smoothstep(2.6,.0,3.1-fract(U.y/3.1)*3.1);C=mix(C,vec3(.23,.115,.06),fe*.5);AL=f*.012*nit;R=.58+.2*fe;ME=.25*(1.-fe);} // zinco: a onda some antes de cintilar
+if(MO>.5&&oN.y>.7&&ESP==0.&&tp>8.5&&tp<10.5){C*=.66;AL*=.45;R=min(R,.40+.22*n2.g);F9=1.;ESP=.34;} // calçada molhada
 diffuseColor.rgb=C;
 `;
 
@@ -216,7 +222,8 @@ export function materialObra(extra = {}) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.04,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=ME;')
       .replace('#include <normal_fragment_maps>', `{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float de=dot(sx,r1);vec2 hh=vec2(dFdx(AL),dFdy(AL));vec3 gr=sign(de)*(hh.x*r1+hh.y*r2);normal=normalize((abs(de)+1e-7)*normal-gr*clamp(1.2-longe,0.,1.));normal=normalize(normal+(viewMatrix*vec4(gT.x,0.,gT.y,0.)).xyz);normal=relevo(normal,vec3(GR.x,0.,GR.y)+GP);}`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=F9;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=EM;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=EM;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a=1.+.45*ESP;'); // o alfa diz a molhado.js onde há espelho d\'água
   };
   m.customProgramCacheKey = () => 'obra';
   return m;
