@@ -29,7 +29,7 @@ vec2 fundo(vec2 q,vec3 N,vec3 T,vec3 Bt,float k,float pr){float D=length(cameraP
   vec2 d=vec2(dot(V,T),dot(V,Bt))/max(vn,.22)*pr*sm(13.,6.,D),gx=dFdx(q)*k,gy=dFdy(q)*k;const float n=10.;float a=1.,b=1.,h=0.,h0=0.;vec2 p=q;
   for(int i=0;i<10;i++){h0=h;b=a;h=textureGrad(ta,p*k,gx,gy).a;h=clamp((h-ALT.x)*ALT.y,0.,1.);if(h>=a)break;a-=1./n;p+=d/n;}
   float u=clamp((b-h0)/max((b-h0)+(h-a),1e-4),0.,1.);if(a>=1.)return q;return p-d/n*(1.-u);}
-vec3 relevo(vec3 N,float H){vec3 sx=dFdx(vW),sy=dFdy(vW),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1);vec3 g=sign(d)*(dFdx(H)*r1+dFdy(H)*r2);return normalize(max(abs(d),1e-9)*N-g);}
+vec3 relevo(vec3 N,float H){vec3 sx=dFdx(vW),sy=dFdy(vW),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1);vec3 g=sign(d)*(dFdx(H)*r1+dFdy(H)*r2);vec3 r=max(abs(d),1e-9)*N-g;float l=dot(r,r);return l>1e-24&&l<1e30?r/sqrt(l):N;} // de quina a conta pode não ter direção: vale a da parede
 `;
 const CAMADA = {
   reboco: `duas(ta,tb,q,esc,A,B);C=A.rgb*A.rgb*V;vec4 n1=texture(ru,q*.13+sem),n2=texture(ru,q*.55+sem*2.);float d=n1.r*.52+n2.g*.33+texture(ru,q*2.3).b*.15+(texture(ru,q*7.1).g-.5)*.014,lim=.765-des*(.10+.13*exp(-alt*1.5)+.07*exp(-max(topo,0.)*2.2));
@@ -62,7 +62,7 @@ function superficie(n, { molha = 0, laje = 4 } = {}) {
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vWN=normal;vX=aux;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + `const vec2 ALT=vec2(${(FUNDO[n] || [0, 1])[0].toFixed(2)},${(FUNDO[n] || [0, 1])[1].toFixed(2)});` + TOPO).replace('#include <color_fragment>', `{
       vec3 N=normalize(vWN),a=abs(N),T,Bt;vec2 q;if(a.y>.62){q=vW.xz;T=vec3(1,0,0);Bt=vec3(0,0,1);}else if(a.x>a.z){q=vW.zy;T=vec3(0,0,1);Bt=vec3(0,1,0);}else{q=vW.xy;T=vec3(1,0,0);Bt=vec3(0,1,0);}
-      if(vX.z>.5){q=q.yx;vec3 t=T;T=Bt;Bt=t;} vec4 A,B;vec3 C,V=vColor.rgb;float H=0.,alt=vW.y,topo=vX.x-vW.y,sem=vX.y,des=vX.w;gM=0.;gO=1.;gH=vec2(0.);
+      if(vX.z>.5){q=q.yx;vec3 t=T;T=Bt;Bt=t;} vec4 A,B;vec3 C,V=vColor.rgb;float H=0.,alt=clamp(vW.y,-1.,90.),topo=vX.x-vW.y,sem=vX.y,des=vX.w;gM=0.;gO=1.;gH=vec2(0.);
       ${FUNDO[n] ? `q=fundo(q,N,T,Bt,esc,${FUNDO[n][2].toFixed(3)});` : ''}
       ${CAMADA[n]}
       ${PISO[n] ? `if(molha>0.){float po=texture(ru,vW.xz*.034+.2).g*.62+texture(ru,vW.xz*.15).r*.38+(.5-A.a)*${n === 'pedra' ? '.5' : '.35'}+molha*.16-.62,um=sm(-.16,.0,po);C*=1.-.45*um;B.z=mix(B.z,.42,um*.8);float ag=sm(.0,.035,po);B.xy=mix(B.xy,vec2(.5),ag*.96);B.z=mix(B.z,.045,ag);H*=1.-ag;C*=1.-.35*ag;}` : n === 'telha' ? '' : `

@@ -29,7 +29,7 @@ const HORAS = {
 /** O que aparece no menu */
 export const TEMPOS = [['auto', 'Automático'], ['dia', 'Dia'], ['dia+', 'Dia, depois da chuva'], ['tarde', 'Pôr do sol'], ['tarde+', 'Pôr do sol, depois da chuva'], ['noite', 'Noite'], ['noite+', 'Noite, depois da chuva']];
 /** No automático, cada corrida e cada entrada no jogo pega a próxima */
-const CICLO = ['tarde', 'noite+', 'dia', 'tarde+', 'noite', 'dia+'];
+const CICLO = ['dia+', 'dia', 'tarde', 'noite+', 'tarde+', 'noite']; // a primeira entrada cai no segundo: de dia
 export const horaDe = (id, volta = 0) => { const v = id && id !== 'auto' && TEMPOS.some((t) => t[0] === id) ? id : CICLO[volta % CICLO.length]; return { nome: v.replace('+', ''), molhado: v.endsWith('+') }; };
 
 // ── Luz dos postes e dos faróis ──
