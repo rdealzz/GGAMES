@@ -262,6 +262,12 @@ export class GameMap {
     while (q.length) { const n = q.pop(); for (const m of [n - 1, n + 1, n - this.nw, n + this.nw]) if (this.free[m] && !seen[m]) { seen[m] = 1; q.push(m); } }
     this.free = seen;
     this.open = []; seen.forEach((v, n) => v && this.open.push(n));
+    // Travessias: de uma casa livre a outra, em linha reta, por cima do que é baixo e estreito. Quem corre passa (ver transpor em fighter.js)
+    this.pulos = new Map(); const baixo = (n) => { const q = this.point(n), t = this.topo(q.setY(0.05), 0.42, 1.7); return t !== null && t < 1.2 && !this.overlaps(q.setY(t + 0.02), 0.36, 1.5); };
+    if (!this.horda) for (const n of this.open) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const s = dx + dz * this.nw, x = n % this.nw, y = Math.floor(n / this.nw); if (x + dx * 3 < 0 || x + dx * 3 >= this.nw || y + dz * 3 < 0 || y + dz * 3 >= this.nh) continue;
+      if (!seen[n + s] && !seen[n + s * 2] && seen[n + s * 3] && baixo(n + s) && baixo(n + s * 2)) this.pulos.set(n, [...(this.pulos.get(n) || []), n + s * 3]);
+    }
   }
   point(n) { return new THREE.Vector3((n % this.nw) + 0.5 - this.w2, 0, Math.floor(n / this.nw) + 0.5 - this.d2); }
   /** Dá para ir de `a` até `b` em linha reta, com a largura do corpo? */
@@ -295,7 +301,8 @@ export class GameMap {
     while (heap.length) {
       const [, n] = pop();
       if (n === b) break;
-      const x = n % nw, y = Math.floor(n / nw);
+      const x = n % nw, y = Math.floor(n / nw), P = this.pulos.get(n);
+      if (P) for (const m of P) { const c = g[n] + 3.4; if (c < g[m]) { g[m] = c; prev[m] = n; push([c + Math.hypot((m % nw) - bx, Math.floor(m / nw) - by), m]); } }
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const X = x + dx, Y = y + dy, m = Y * nw + X;
@@ -306,7 +313,7 @@ export class GameMap {
     }
     if (b !== a && prev[b] < 0) return [];
     const out = [];
-    for (let n = b; n >= 0; n = prev[n]) out.push(this.point(n));
+    for (let n = b; n >= 0; n = prev[n]) { const p = this.point(n); p.passa = prev[n] >= 0 && !!this.pulos.get(prev[n])?.includes(n); out.push(p); } // passa: chega-se aqui por cima de alguma coisa
     return out.reverse();
   }
   // ── Rota da horda ── uma conta só, a partir do jogador, serve para todos os zumbis: cada casa guarda a distância até ele

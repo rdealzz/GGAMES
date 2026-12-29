@@ -111,11 +111,11 @@ export class Corpo extends Boneco {
     this.dip = damp(this.dip, 0, 9, dt); this.breath += dt * 1.5; this.t += dt;
     if (s.dano) { this.tranco = 1; this.lado = Math.random() < 0.5 ? -1 : 1; } this.tranco = damp(this.tranco, 0, 8, dt);
     this.andando = !d && s.ground && !s.deita && (this.andando ? v > 0.3 : v > 0.55);
-    const c = (this.corr = damp(this.corr, clamp((v - 2.2) / 2.4, 0, 1), 8, dt)), mv = (this.mexe = damp(this.mexe, this.andando ? Math.min(1, v / 1.2) : 0, 11, dt)), corre = s.corre || 0, deita = suave(clamp(s.deita || 0, 0, 1)), sobe = s.sobe || 0, tr = this.tranco;
+    const c = (this.corr = damp(this.corr, clamp((v - 2.2) / 2.4, 0, 1), 8, dt)), mv = (this.mexe = damp(this.mexe, this.andando ? Math.min(1, v / 1.2) : 0, 11, dt)), corre = s.corre || 0, deita = suave(clamp(s.deita || 0, 0, 1)), sobe = s.sobe || 0, pas = s.passa ? suave(clamp(Math.min(sobe / 0.36, (1 - sobe) / 0.34), 0, 1)) : 0, tr = this.tranco;
     // Peso: o corpo inclina para onde acelera e se segura quando freia
     this.ac.x = damp(this.ac.x, clamp((s.vx - this.va.x) / Math.max(dt, 1e-3), -26, 26), 9, dt); this.ac.z = damp(this.ac.z, clamp((s.vz - this.va.z) / Math.max(dt, 1e-3), -26, 26), 9, dt); this.va.set(s.vx, 0, s.vz);
     const sp = Math.hypot(s.vx, s.vz); if (sp > 0.3) { const R = this.rumo; R.x = damp(R.x, s.vx / sp, 16, dt); R.z = damp(R.z, s.vz / sp, 16, dt); const n = Math.hypot(R.x, R.z); if (n > 0.05) this.dir.copy(R).multiplyScalar(1 / n); else this.dir.set(s.vx / sp, 0, s.vz / sp); }
-    const inc = clamp(this.ac.z * 0.011, -0.15, 0.17) * (1 - d) + this.dir.z * mv * lerp(0.03, 0.12, c) + corre * 0.12, rol = -clamp(this.ac.x * 0.011, -0.13, 0.13) * (1 - d);
+    const inc = clamp(this.ac.z * 0.011, -0.15, 0.17) * (1 - d) + this.dir.z * mv * lerp(0.03, 0.12, c) + corre * 0.12 + pas * 0.16, rol = -clamp(this.ac.x * 0.011, -0.13, 0.13) * (1 - d) - pas * 0.36;
     // Quadril aponta para onde anda (de costas, para o lado oposto); parado, segue os pés. O tronco continua mirando
     const th = Math.atan2(this.dir.x, this.dir.z); this.re = Math.abs(th) > (this.re ? 1.45 : 1.95);
     const rumo = this.re ? wrapAngle(th + Math.PI) : th, torto = clamp((wrapAngle(this.pes.L.giro - s.giro) + wrapAngle(this.pes.R.giro - s.giro)) / 2, -0.85, 0.85);
@@ -125,7 +125,7 @@ export class Corpo extends Boneco {
     let hy = this.q0 + lerp(0.935, 0.56, c0) - this.dip + this.air * 0.02 + Math.cos(w * 2) * lerp(-0.014, 0.034, c) * mv - c * 0.035 - tr * 0.02;
     // A perna de apoio não estica além do que tem: o quadril desce o quanto for preciso
     let falta = 0; const L = this.chain.legL, perna = (L.l1 + L.l2) * 0.985; for (const [k] of LADOS) { const f = this.pes[k]; if (f.ar || this.air > 0.3) continue; const h = Math.hypot(f.lx, f.lz) - 0.06; falta = Math.max(falta, hy - 0.03 - (this.pe0 + f.alt + Math.sqrt(Math.max(0.05, perna * perna - h * h)))); }
-    this.desce = damp(this.desce, Math.min(0.22, falta), 24, dt); hy -= this.desce; hy = lerp(hy, 0.15, deita);
+    this.desce = damp(this.desce, Math.min(0.22, falta), 24, dt); hy -= this.desce; hy = lerp(lerp(hy, 0.52, pas), 0.15, deita);
     this.bones.hips.position.set(bal, hy, this.qz - 0.03 - c0 * 0.07 * (1 - deita) + inc * 0.1);
     this.set('hips', e(lerp(inc * 0.5 + c0 * 0.12, -0.62, deita), lerp(this.hipYaw, -0.35, deita) + tq, Math.sin(w) * 0.035 * mv + rol * 0.6));
     const aim = s.pitch * (1 - corre * 0.65), bl = lerp(-0.42, -0.2, corre) - tq * corre * 1.1; // ombro esquerdo à frente, coronha no direito
@@ -140,6 +140,7 @@ export class Corpo extends Boneco {
       if (this.air > 0.01) { // no ar encolhe subindo e procura o chão caindo; escalando, os joelhos vêm ao peito
         const cai = clamp(-s.vy / 6, 0, 1) * (1 - sobe), j = Math.sin(sobe * Math.PI) * 0.2; A.lerp(B.set(sg * 0.12, hy - (sg > 0 ? 0.6 : 0.72) - cai * 0.08 + c0 * 0.2 + j, (sg > 0 ? 0.18 : -0.2) + j * 1.2), this.air * 0.92); vira = lerp(vira, sg > 0 ? 0.25 : 0.75, this.air); giro = lerp(giro, sg * 0.08, this.air);
       }
+      if (pas > 0.01) { A.lerp(B.set(sg > 0 ? -0.46 : -0.72, hy - (sg > 0 ? 0.24 : 0.02), (sg > 0 ? 0.2 : 0.02) + (0.5 - sobe) * 0.3), pas); vira = lerp(vira, 0.5, pas); giro = lerp(giro, -0.7, pas); } // passando por cima: pernas juntas para o lado, mão esquerda no apoio
       if (deita > 0.01) { A.lerp(B.set(sg > 0 ? 0.1 : 0.02, this.pe0 + (sg > 0 ? 0.05 : 0.07), sg > 0 ? 0.82 : 0.3), deita); vira = lerp(vira, sg > 0 ? -0.45 : 0.8, deita); giro = lerp(giro, sg > 0 ? 0.12 : 0.9, deita); }
       if (this.air > 0.4 || deita > 0.4) { this.noMapa(s, A.x, A.z, B); f.x = B.x; f.z = B.z; f.giro = s.giro + giro; f.ar = true; f.p = -1; f.x0 = f.x; f.z0 = f.z; f.g0 = f.giro; f.alt = Math.max(0, A.y - this.pe0) * (1 - this.air * 0.5); } // ao tocar o chão, o passo continua de onde a perna está
       A.x += bal * 0.2 * mv; this.ik('leg' + k, A, sg > 0 ? B.set(Math.sin(giro) + 0.14, deita * 0.9, Math.cos(giro)) : B.set(lerp(Math.sin(giro) - 0.14, -1, deita), deita * 0.45, Math.cos(giro) * (1 - deita * 0.6)));
@@ -159,7 +160,7 @@ export class Corpo extends Boneco {
     const na = (o, x, y, z) => o.set(x, y, z).applyQuaternion(G.quaternion).add(gp);
     na(RT, 0.02, -0.075, 0.085); if (knife) LT.set(0.18, -0.42 - bra * 0.05 * k, 0.24 - bra * 0.2 * k).add(head); else if (pistol) na(LT, -0.045, -0.095, 0.055); else na(LT, -0.03, info.front[0] - 0.055, info.front[1] + 0.05);
     if (rl > 0 && !knife) LT.lerp(na(B, -0.03, -0.2 - rl * 0.12, info.mag + 0.05), Math.min(1, rl * 1.6));
-    const mao = Math.sin(clamp(sobe * 1.25, 0, 1) * Math.PI); if (mao > 0) LT.lerp(B.set(0.24, -0.5, 0.42).add(head), mao); // a mão livre empurra a beirada
+    const mao = Math.sin(clamp(sobe * 1.25, 0, 1) * Math.PI); if (mao > 0) LT.lerp(s.passa ? B.set(0.5, 0.07, 0.5 - sobe * 0.8) : B.set(0.24, -0.5, 0.42).add(head), mao); // a mão livre empurra a beirada
     this.ik('armR', RT, B.set(-0.62, -0.8, -0.25));
     this.ik('armL', LT, B.set(0.22 + mao * 0.5, -1, -0.05));
     // Mãos fechadas na arma: punho, guarda-mão ou carregador
@@ -194,7 +195,7 @@ export class Corpo extends Boneco {
     this.setGun(f.gun.id);
     S.x = f.pos.x; S.z = f.pos.z; S.giro = f.yaw + Math.PI; S.speed = k * Math.hypot(v.x, v.z); S.vx = k * (-c * v.x + s * v.z); S.vz = k * (-s * v.x - c * v.z);
     S.crouch = f.crouch; S.ground = f.ground; S.vy = v.y; S.pitch = f.pitch; S.dead = f.fall; S.fallDir = f.fallDir; S.reload = f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0; S.since = f.sinceShot;
-    S.corre = k * f.corre; S.deita = k * f.deita; S.sobe = f.escala ? f.escala.t : 0; S.dano = k && f.hp < this.vida; this.vida = f.hp;
+    S.corre = k * f.corre; S.deita = k * f.deita; S.sobe = f.escala ? f.escala.t : 0; S.passa = !!f.escala?.passa; S.dano = k && f.hp < this.vida; this.vida = f.hp;
     if (salto) this.planta(S);
     this.update(dt, S); this.quieto = f.fall >= 1 && f.ground;
   }

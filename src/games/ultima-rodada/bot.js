@@ -86,7 +86,7 @@ export class Brain {
     }
     this.lost += dt;
     this.rest -= dt;
-    let wx = 0, wz = 0, duck = false, walk = false, corre = false;
+    let wx = 0, wz = 0, duck = false, walk = false, corre = false, passa = false;
     const T = this.target; this.rasga -= dt;
     this.using = false;
 
@@ -133,16 +133,17 @@ export class Brain {
         this.turn(Math.atan2(-(s.x - f.pos.x), -(s.z - f.pos.z)), -0.3, 6, dt);
       } else if (this.path.length) {
         // Mira o ponto mais longe da rota que dá para alcançar em linha reta: corta a quina em vez de andar em degraus
-        if ((this.olhaR = (this.olhaR ?? 0) - dt) <= 0) { this.olhaR = 0.1; for (let k = Math.min(9, this.path.length - 1); k > 0; k--) if (m.reta(f.pos, this.path[k])) { this.path.splice(0, k); break; } }
+        if ((this.olhaR = (this.olhaR ?? 0) - dt) <= 0) { this.olhaR = 0.1; for (let k = this.path[0].passa ? 0 : Math.min(9, this.path.length - 1); k > 0; k--) if (m.reta(f.pos, this.path[k])) { this.path.splice(0, k); break; } }
         // Ombro raspando numa quina: volta ao meio da passagem antes de seguir
-        if (Math.hypot(f.vel.x, f.vel.z) < 1 && Math.hypot(this.wx, this.wz) > 0.7) { if ((this.trava = (this.trava || 0) + dt) > 0.12) { this.trava = -0.3; this.olhaR = 0.45; const c = m.point(Math.floor(f.pos.z + m.d2) * m.nw + Math.floor(f.pos.x + m.w2)); this.path.unshift(c.setY(0)); } } else this.trava = 0;
+        if (!f.escala && Math.hypot(f.vel.x, f.vel.z) < 1 && Math.hypot(this.wx, this.wz) > 0.7) { if ((this.trava = (this.trava || 0) + dt) > 0.12) { this.trava = -0.3; this.olhaR = 0.45; const c = m.point(Math.floor(f.pos.z + m.d2) * m.nw + Math.floor(f.pos.x + m.w2)); this.path.unshift(c.setY(0)); } } else this.trava = 0;
         const p = this.path[0]; wx = p.x - f.pos.x; wz = p.z - f.pos.z; const l = Math.hypot(wx, wz), resta = l + this.path.length - 1; // metros até o fim da rota
         // Olha por onde vai passar, um pouco à frente do ponto, e confere os lados de leve
         const q = this.path[Math.min(3, this.path.length - 1)], k = clamp(1 - l / 5, 0, 1), ax = wx + (q.x - p.x) * k, az = wz + (q.z - p.z) * k;
         walk = attacker && !game.ffa && resta < 7;
-        corre = !walk && f.slot !== 3 && resta > 5 && game.phase === 'live';
+        corre = !walk && f.slot !== 3 && (resta > 5 || p.passa) && game.phase === 'live'; passa = p.passa;
+        if (corre && resta > 16 && f.gas === 1 && Math.random() < dt * 0.5) f.disparar();
         if (Math.hypot(ax, az) > 0.3) this.turn(Math.atan2(-ax, -az) + Math.sin(game.time * 0.9 + this.semente) * (corre ? 0.08 : 0.22), 0, 5, dt);
-        if (l < (this.path.length > 1 ? 0.7 : 0.45)) this.path.shift();
+        if (l < (this.path[1]?.passa ? 0.3 : this.path.length > 1 ? 0.7 : 0.45)) this.path.shift(); // antes de passar por cima, alinha
         this.stuck = Math.hypot(f.vel.x, f.vel.z) < 0.4 ? this.stuck + dt : 0;
         if (this.stuck > 0.9) { this.stuck = 0; if (this.goal) this.go(this.goal); if (this.path.length > 1 && Math.random() < 0.5) this.path = [m.around(f.pos, 2), ...this.path]; }
       } else {
@@ -170,7 +171,7 @@ export class Brain {
     // A vontade de andar muda aos poucos: ninguém troca de direção num estalo
     const n = Math.hypot(wx, wz), k = 1 - Math.exp(-(T ? 13 : 9) * dt); this.wx += ((n > 0.01 ? wx / n : 0) - this.wx) * k; this.wz += ((n > 0.01 ? wz / n : 0) - this.wz) * k;
     const vai = n > 0.01 || Math.hypot(this.wx, this.wz) > 0.6;
-    f.move(dt, vai ? this.wx : 0, vai ? this.wz : 0, { duck, walk, corre });
+    f.move(dt, vai ? this.wx : 0, vai ? this.wz : 0, { duck, walk, corre, passa });
   }
   // Vira com peso: acelera, chega e freia. O resultado é o mesmo em qualquer taxa de quadros
   turn(yaw, pitch, speed, dt) {

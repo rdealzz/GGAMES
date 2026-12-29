@@ -9,10 +9,14 @@ export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };
 //  corre, manso, baixo = quanto da velocidade normal vale correndo, em silêncio e agachado
 //  atrito e impulso = quão rápido para e arranca · tiro = segundos sem correr depois de atirar
 //  rasteira: ganho de velocidade ao entrar, teto, quanto dura, quanto freia e a espera até a próxima
+//  disparada (dois toques em correr): quanto soma à corrida, quantos segundos de fôlego e quantos para o fôlego voltar inteiro
+//  passa: com embalo, atravessa por cima do que tem até `max` de altura e `longe` de travessia; `min` é a velocidade que já conta como embalo
 //  escala: menor e maior degrau que dá para subir com as mãos, contado do chão de onde se saiu
 export const ANDA = {
   passo: 5.4, corre: 1.3, manso: 0.5, baixo: 0.38, atrito: 6, impulso: 7.5, pulo: 6.05, queda: 15.5, tiro: 0.45,
   rasteira: { ganho: 1.9, teto: 8.4, dura: 0.8, freia: 4.2, espera: 0.7 },
+  disparada: { soma: 0.22, dura: 2.4, volta: 5 },
+  passa: { max: 1.2, longe: 2.7, min: 3.4 },
   escala: { min: 0.35, max: 1.45 },
 };
 const v = new THREE.Vector3(), eyeV = new THREE.Vector3(), aqui = new THREE.Vector3();
@@ -38,7 +42,9 @@ export class Fighter {
     this.armor = 0; this.helmet = false; this.granada = 0; this.fumaca = 0;
   }
   /** Larga qualquer movimento especial: corrida, rasteira, escalada */
-  livre() { Object.assign(this, { corre: 0, correndo: false, embalo: 0, rasteira: 0, deita: 0, esperaR: 0, querR: 0, escala: null, tiro: 0, base: 0 }); }
+  livre() { Object.assign(this, { corre: 0, correndo: false, embalo: 0, rasteira: 0, deita: 0, esperaR: 0, querR: 0, escala: null, tiro: 0, base: 0, disparada: false, gas: 1, pique: 0, vinha: 0 }); }
+  /** Pique curto por cima da corrida. Precisa de um pouco de fôlego para começar */
+  disparar() { if (this.gas > 0.25) this.disparada = true; }
   respawn(p, yaw) {
     this.pos.copy(p); this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
@@ -59,16 +65,20 @@ export class Fighter {
   askJump() { this.jumpAsk = 0.13; }
 
   // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
-  // `corre` pede corrida; agachar correndo vira rasteira; `pula` (tecla segurada) agarra a beirada que estiver ao alcance
-  move(dt, wishX, wishZ, { walk = false, duck = false, corre = false, pula = false } = {}) {
+  // `corre` pede corrida; agachar correndo vira rasteira; `pula` (tecla segurada) agarra a beirada que estiver ao alcance; `passa` agarra sem precisar pular (bots)
+  move(dt, wishX, wishZ, { walk = false, duck = false, corre = false, pula = false, passa = false } = {}) {
     if (this.escala) return this.subir(dt);
     const vel = this.vel, R = ANDA.rasteira, l = Math.hypot(wishX, wishZ), sp0 = Math.hypot(vel.x, vel.z);
     if (l) { wishX /= l; wishZ /= l; }
+    this.vinha = Math.max(vel.x * wishX + vel.z * wishZ, this.vinha - dt * 20); // o embalo de há pouco: um esbarrão na caixa não o apaga
     const frente = -wishX * Math.sin(this.yaw) - wishZ * Math.cos(this.yaw);
     // Corrida: só para a frente, com a arma baixa. Mirar ou atirar interrompe
     this.tiro -= dt;
     this.correndo = corre && l > 0 && frente > 0.55 && !duck && !walk && !this.mira && this.tiro <= 0 && this.sinceShot > ANDA.tiro && (this.ground || this.correndo);
     this.corre = clamp(this.corre + (this.correndo ? dt * 5 : -dt * 8), 0, 1);
+    if (!this.correndo && this.ground && !this.rasteira) this.disparada = false;
+    this.gas = clamp(this.gas + (this.disparada && this.correndo ? -dt / ANDA.disparada.dura : dt / ANDA.disparada.volta), 0, 1); if (!this.gas) this.disparada = false;
+    this.pique = clamp(this.pique + (this.disparada && this.correndo ? dt * 5 : -dt * 4), 0, 1);
     if (this.correndo && this.corre > 0.5) this.embalo = 0.25; else if (this.ground) this.embalo -= dt;
     // Rasteira: agachar no embalo da corrida. Vale por um instante, então apertar no ar desliza ao tocar o chão
     this.querR = duck && !this.duck ? 0.22 : this.querR - dt; this.duck = duck; this.esperaR -= dt;
@@ -84,13 +94,13 @@ export class Fighter {
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
     if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 && this.corre < 0.4 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
-    const pleno = ANDA.passo * (this.folego || 1) * this.weapon.speed, max = pleno * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? ANDA.baixo : walk ? ANDA.manso : 1 + (this.arranque - 1) * this.corre) * (1 - this.slow * 0.55);
+    const pleno = ANDA.passo * (this.folego || 1) * this.weapon.speed, max = pleno * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? ANDA.baixo : walk ? ANDA.manso : 1 + (this.arranque - 1) * this.corre + ANDA.disparada.soma * this.pique) * (1 - this.slow * 0.55);
     this.jumpAsk -= dt;
     this.air = this.ground ? 0 : this.air + dt;
-    if (l && frente > 0.2 && (this.jumpAsk > 0 || (pula && this.air > 0.1 && vel.y < 3.5)) && this.agarra(wishX, wishZ)) return this.subir(dt);
+    if (l && frente > 0.2 && (this.jumpAsk > 0 || passa || pula) && this.agarra(wishX, wishZ, this.jumpAsk <= 0 && !passa && !(this.air > 0.1 && vel.y < 3.5))) return this.subir(dt);
     if (this.jumpAsk > 0 && this.air < 0.09 && vel.y <= 0.01) {
       vel.y = ANDA.pulo; this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; this.rasteira = 0;
-      const t = pleno * this.arranque * 1.04, s = Math.hypot(vel.x, vel.z); if (s > t) { vel.x *= t / s; vel.z *= t / s; } // pular da rasteira guarda o embalo, mas não soma um pulo no outro
+      const t = pleno * (this.arranque + ANDA.disparada.soma * this.pique) * 1.04, s = Math.hypot(vel.x, vel.z); if (s > t) { vel.x *= t / s; vel.z *= t / s; } // pular da rasteira guarda o embalo, mas não soma um pulo no outro
     }
     if (this.ground) {
       const sp = Math.hypot(vel.x, vel.z);
@@ -118,11 +128,13 @@ export class Fighter {
     if (this.ground && fell < -3) { this.landed = -fell; this.slow = Math.max(this.slow, Math.min(0.5, -fell * 0.05)); }
     if (this.ground && !rasa) this.step += Math.hypot(vel.x, vel.z) * dt;
   }
-  // Procura à frente uma beirada ao alcance das mãos, com lugar para ficar de pé em cima
-  agarra(dx, dz) {
-    const p = this.pos, E = ANDA.escala, topo = this.map.topo(aqui.set(p.x + dx * 0.5, p.y + 0.05, p.z + dz * 0.5), RADIUS * 0.6, this.height);
-    if (topo === null || topo - p.y < E.min || topo - p.y > E.max || topo - this.base > E.max) return false; // conta do chão de onde pulou: caixa e pulo somados não levam ao teto do contêiner
+  // Procura à frente uma beirada ao alcance das mãos, com lugar para ficar de pé em cima. `so`: só vale passar por cima com embalo
+  agarra(dx, dz, so) {
+    const p = this.pos, E = ANDA.escala, topo = this.map.topo(aqui.set(p.x + dx * 0.5, p.y + (this.ground ? 0.05 : -0.12), p.z + dz * 0.5), RADIUS * 0.6, this.height);
+    if (topo === null || topo - p.y > E.max || topo - this.base > E.max) return false; // conta do chão de onde pulou: caixa e pulo somados não levam ao teto do contêiner
     if (this.map.overlaps(aqui.set(p.x, topo + 0.02, p.z), RADIUS * 0.9, 1.8)) return false;
+    if (topo - this.base >= E.min && this.transpor(dx, dz, topo)) return true; // no ar, com o pé já perto da beirada, também passa
+    if (so || topo - p.y < E.min) return false;
     for (const d of [0.78, 0.62]) {
       if (this.map.overlaps(aqui.set(p.x + dx * d, topo + 0.02, p.z + dz * d), RADIUS, 1.8)) continue;
       this.escala = { t: 0, dura: 0.24 + 0.2 * (topo - p.y), de: p.clone(), ate: aqui.clone().setY(topo), dx, dz };
@@ -130,8 +142,28 @@ export class Fighter {
     }
     return false;
   }
+  // Com embalo e chão livre do outro lado: apoia a mão e passa por cima, sem parar
+  transpor(dx, dz, topo) {
+    const p = this.pos, A = ANDA.passa, v = Math.max(this.vel.x * dx + this.vel.z * dz, this.vinha), R = RADIUS * 0.9; if (v < A.min || topo - this.base > A.max) return false;
+    for (let d = 0.8; d <= A.longe; d += 0.1) {
+      const x = p.x + dx * d, z = p.z + dz * d; if (this.map.overlaps(aqui.set(x, topo + 0.02, z), R, 1.3)) return false; // algo mais alto no caminho
+      if (this.map.overlaps(aqui.set(x, this.base + 0.02, z), RADIUS + 0.02, 1.8)) continue;
+      const sai = Math.min(v, 7.2);
+      this.escala = { passa: true, t: 0, dura: d / clamp(v, 4.4, 6.6) + 0.06, de: p.clone(), ate: aqui.clone().setY(this.base), topo: Math.max(topo + 0.02, p.y), dx, dz, sai };
+      Object.assign(this, { jumpAsk: 0, rasteira: 0, scoped: false, ground: false, agarrou: true }); return true;
+    }
+    return false;
+  }
+  atravessa(dt) {
+    const E = this.escala, t = (E.t = Math.min(1, E.t + dt / E.dura)), sua = (k) => k * k * (3 - 2 * k), sobe = sua(clamp(t / 0.36, 0, 1)), desce = sua(clamp((t - 0.62) / 0.38, 0, 1));
+    this.pos.set(E.de.x + (E.ate.x - E.de.x) * t, E.de.y + (E.topo - E.de.y) * sobe + (E.ate.y - E.topo) * desce, E.de.z + (E.ate.z - E.de.z) * t);
+    this.vel.set(E.dx * E.sai, 0, E.dz * E.sai); this.crouch = clamp(this.crouch + (t < 0.6 ? dt * 7 : -dt * 7), 0, 0.8); this.ads = Math.max(0, this.ads - dt * 8); this.air = 0; this.embalo = 0.25; // caindo, dá para emendar uma rasteira
+    if (t < 1) return;
+    this.ground = true; this.base = E.ate.y; this.escala = null; this.landed = 2;
+  }
   // Sobe primeiro, passa o corpo por cima depois e sai andando
   subir(dt) {
+    if (this.escala.passa) return this.atravessa(dt);
     const E = this.escala, t = (E.t = Math.min(1, E.t + dt / E.dura)), suave = (a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, h = suave(0, 0.72), f = suave(0.3, 1);
     this.pos.set(E.de.x + (E.ate.x - E.de.x) * f, E.de.y + (E.ate.y - E.de.y) * h, E.de.z + (E.ate.z - E.de.z) * f);
     this.crouch = clamp(this.crouch + (t < 0.6 ? dt * 4 : -dt * 6), 0, 0.7); this.ads = Math.max(0, this.ads - dt * 8); this.corre = Math.max(0, this.corre - dt * 4); this.deita = Math.max(0, this.deita - dt * 6);
