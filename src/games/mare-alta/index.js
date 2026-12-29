@@ -48,7 +48,7 @@ export async function start(root, exit) {
   shell.setSun(world.sun);
   const sonda = new Sonda(renderer, RUA, { longe: 260 }), olhoSonda = new THREE.Vector3();
   // A rua em volta do carro vira reflexo na lataria
-  function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group]); world.disco.value = 1; }
+  function espelhar(lados) { olhoSonda.copy(body.pos); olhoSonda.y += 0.85; world.disco.value = 0; sonda.passo(scene, olhoSonda, body.pos.y, lados, [body.model.group, world.relva.malha], world.sun); world.disco.value = 1; }
   const races = makeRaces(world);
   const markers = races.map((r) => { const m = makeMarker(r, world); scene.add(m); return m; });
 
