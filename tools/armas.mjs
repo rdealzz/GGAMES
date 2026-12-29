@@ -13,7 +13,8 @@ if (isMainThread) {
   const id = workerData, t0 = Date.now(), D = DESENHO[id](), out = {}; let n = 0, m = 0;
   const pecas = []; for (const parte of ['base', 'mag', 'bolt']) for (const [mat, f] of Object.entries(D[parte] || {})) pecas.push([parte, mat, f]);
   for (const [parte, mat, f] of pecas) {
-    const todas = pecas.filter(([p]) => p === parte || parte !== 'base').map((p) => p[2]), g = malha(f, D.cel || 1.1, todas);
+    // Peça que sai da arma (pente, cartucho, ferrolho) guarda o pedaço que fica escondido nela; cartucho solto nem pega a sombra de dentro
+    const suas = pecas.filter(([p]) => p === parte).map((p) => p[2]), g = malha(f, D.cel || 1.1, parte === 'base' || (parte === 'mag' && D.solto) ? suas : pecas.map((p) => p[2]), suas);
     const perto = simplificaArma(g, D.alvo || 0.15, 0.0002), longe = simplificaArma(g, 0.01, 0.0012);
     out[`${parte}.${mat}`] = perto; out[`${parte}.${mat}~`] = longe; n += perto.idx.length / 3; m += longe.idx.length / 3;
   }

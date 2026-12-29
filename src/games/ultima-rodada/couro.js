@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng } from '../../shared/util.js';
 
-// Mão em primeira pessoa: couro com grão e costura, palma de camurça, pele com poros, pelos e veias, manga de pano.
+// Materiais da mão em primeira pessoa: pele (foto + poros, pelos e veias) e luva (pintura de luvas.js + grão de couro ou pano).
 // Todo o relevo nasce da pose de montagem, então acompanha o dedo quando ele dobra.
 
 // Relevo que se repete sem emenda. RG = inclinação, B = altura, A = segunda altura (poro, trama)
@@ -35,115 +36,124 @@ function texturas() {
   // Pelos do braço e a tatuagem, desenhados no braço aberto
   const cv = (w, h, f, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x, w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const pelos = cv(1024, 1024, (x, n) => { x.fillStyle = '#000'; x.fillRect(0, 0, n, n); const r = rng(21); x.lineCap = 'round'; for (let i = 0; i < 230; i++) { const a = r() * n, b = r() * n, l = 70 + r() * 130, s = -0.35 + (r() - 0.5) * 0.7, c = (r() - 0.5) * 60; for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { if (a + dx < -220 || a + dx > n + 220 || b + dy < -220 || b + dy > n + 220) continue; for (let k = 0; k < 6; k++) { const t0 = k / 6, t1 = (k + 1) / 6, P = (t) => [a + dx + Math.sin(s) * l * t + c * t * t, b + dy - Math.cos(s) * l * t]; x.strokeStyle = `rgba(255,255,255,${(0.95 - t0 * 0.75) * (0.55 + 0.45 * ((i * 37) % 10) / 10)})`; x.lineWidth = 2.6 * (1 - t0 * 0.75); x.beginPath(); x.moveTo(...P(t0)); x.lineTo(...P(t1)); x.stroke(); } } } }, true);
-  const tinta = cv(2048, 1024, (x, w, h) => { const c = document.createElement('canvas'); c.width = c.height = h; desenho(c.getContext('2d'), h); x.drawImage(c, 0, 0); x.drawImage(c, h, 0); }, true);
-  return (T = { couro, pele, pano, pelos, tinta });
+  return (T = { couro, pele, pano, pelos });
 }
-// Tatuagem: ondas, farol e corda em volta do braço. Preto = tinta
-function desenho(x, n) {
-  x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.strokeStyle = x.fillStyle = '#000'; x.lineCap = x.lineJoin = 'round';
-  const faixa = (y, h) => { x.fillRect(0, y, n, h); }; faixa(70, 12); faixa(96, 34); faixa(144, 8); faixa(880, 8); faixa(902, 34); faixa(950, 12);
-  x.save(); x.fillStyle = '#fff'; for (let i = 0; i < 32; i++) for (const y of [113, 919]) { x.beginPath(); x.moveTo(i * 32 + 2, y); x.lineTo(i * 32 + 16, y - 11); x.lineTo(i * 32 + 30, y); x.lineTo(i * 32 + 16, y + 11); x.fill(); } x.restore();
-  const crista = (cx, cy, s, e) => { x.lineWidth = e; for (let k = 0; k < 4; k++) { x.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40, a = -0.4 + t * 5.4, r = s * (1 - t * 0.86) * (1 - k * 0.17); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.92); } x.stroke(); } };
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) crista(i * 205 + (j % 2) * 100 + 60, 560 + j * 118, 92, 9 - j);
-  for (let j = 0; j < 5; j++) { x.lineWidth = 7; x.beginPath(); for (let i = 0; i <= n; i += 8) x.lineTo(i, 470 - j * 13 + Math.sin(i / 34 + j) * 9); x.stroke(); }
-  // Sol nascendo atrás da onda
-  x.save(); x.beginPath(); x.rect(0, 160, n, 258); x.clip(); x.translate(512, 420); for (let i = 0; i < 25; i++) { x.save(); x.rotate(-Math.PI / 2 + ((i - 12) / 12) * 1.5); x.beginPath(); x.moveTo(118, -6); x.lineTo(i % 2 ? 190 : 246, 0); x.lineTo(118, 6); x.fill(); x.restore(); } x.lineWidth = 11; x.beginPath(); x.arc(0, 0, 98, 0, 7); x.stroke(); x.beginPath(); x.arc(0, 0, 74, 0, 7); x.fill(); x.restore();
-}
-
-/** Prepara a malha da mão: cor por vértice e o tipo de superfície de cada parte.
- *  tipo: 0 couro, 1 palma, 2 fita, 3 peça dura, 5 pele, 7 pano */
-const TIPO = { 0: 7, 2: 0, 7: 3, 8: 5, 13: 2, 14: 1 };
-export const PALMA = { value: new THREE.Color() };
-export function vesteMao(g, { couro, palma, pele, manga }) {
-  PALMA.value.set(palma);
-  const { mat, ao } = g.userData, n = mat.length, cor = new Float32Array(n * 3), tp = new Float32Array(n * 2), C = [couro, palma, '#1c1c1e', '#131416', '#000', pele, '#000', manga].map((c) => new THREE.Color(c)), o = new THREE.BufferGeometry();
-  for (let i = 0; i < n; i++) { const t = TIPO[mat[i]] ?? 0; C[t === 1 ? 0 : t].toArray(cor, i * 3); tp[i * 2] = t; tp[i * 2 + 1] = ao[i] / 255; }
-  for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); o.setAttribute('color', new THREE.BufferAttribute(cor, 3)); o.setAttribute('tipo', new THREE.BufferAttribute(tp, 2)); return o;
-}
-
 const RUIDO = `
 float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
 // Textura pelos três lados: devolve a inclinação no espaço da peça e guarda a altura
 float gH,gB;vec3 tres(sampler2D t,vec3 p,vec3 w,float k){vec4 a=texture2D(t,p.zy*k),b=texture2D(t,p.xz*k),c=texture2D(t,p.xy*k);gH=a.b*w.x+b.b*w.y+c.b*w.z;gB=a.a*w.x+b.a*w.y+c.a*w.z;a.rg=a.rg*2.-1.;b.rg=b.rg*2.-1.;c.rg=c.rg*2.-1.;return vec3(0.,a.g,a.r)*w.x+vec3(b.r,0.,b.g)*w.y+vec3(c.r,c.g,0.)*w.z;}
 `;
-export function materialMao(lado = 1) {
-  const t = texturas(), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+
+const VERT = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 plano,extra;varying vec4 vP,vE;varying vec3 vR,vN,vJ0,vJ1,vJ2;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  vP=plano;vE=extra;vR=position;vN=normal; mat3 J=mat3(modelViewMatrix);
+  #ifdef USE_SKINNING
+  J=J*mat3(skinMatrix);
+  #endif
+  vJ0=J[0];vJ1=J[1];vJ2=J[2];`); };
+const COMUM = `#include <common>
+  varying vec4 vP,vE;varying vec3 vR,vN,vJ0,vJ1,vJ2;uniform float lado;uniform vec4 quadro;${RUIDO}
+  float R,gA,oc,PE;vec3 gG;float linha(float d,float l){return exp(-d*d/(l*l));}`;
+// gG = inclinação do grão no espaço da mão; gA = altura contínua, em metros
+const RELEVO = `vec3 g=vJ0*gG.x+vJ1*gG.y+vJ2*gG.z; g/=max(length(vJ0),1e-5); g-=normal*dot(g,normal); normal=normalize(normal-g);
+  vec3 q=-vViewPosition,dx=dFdx(q),dy=dFdy(q),r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(gA)*r1+dFdy(gA)*r2));`;
+const OCLUI = '{reflectedLight.indirectDiffuse*=mix(vec3(oc),pow(vec3(oc),vec3(.62,1.02,1.16)),PE);reflectedLight.indirectSpecular*=oc*oc;}', SEM_BORRAO = '#include <dithering_fragment>\ngl_FragColor.a=2.;';
+
+// A luz do céu vem mais de cima e da esquerda de quem joga: um lado da mão clareia e o outro escurece, em qualquer mapa
+const CONTRASTE = `{ float k=dot(normal,normalize(vec3(-.42,.80,.42))),q=smoothstep(-.85,.95,k); reflectedLight.indirectDiffuse*=mix(.34,1.42,q)*mix(SOMBRA,LUZ,smoothstep(-.4,.5,k)); }`;
+
+// Como a luz bate na pele. O sol entra na carne e se espalha: o vermelho anda uns 3 mm, o verde 1, o azul quase nada. Por isso a virada
+// da sombra fica vermelha, o relevo fino some no vermelho e o dedo contra o sol acende. Por cima, dois brilhos: o fosco da pele e o fino do óleo
+const PELE_LUZ = `#include <lights_physical_pars_fragment>
+  vec3 gN;float gDedo,gUnha,gCav,gSom=1.;
+  float brilho(vec3 N,vec3 V,vec3 L,float r,float f0){ float a=r*r; vec3 H=normalize(V+L); float vh=saturate(dot(V,H)); return D_GGX(a,saturate(dot(N,H)))*V_GGX_SmithCorrelated(a,saturate(dot(N,L)),saturate(dot(N,V)))*(f0+(1.-f0)*pow(1.-vh,5.)); }
+  void RE_Pele(const in IncidentLight dl,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cc,const in PhysicalMaterial m,inout ReflectedLight r){
+    vec3 L=dl.direction,W=mix(vec3(.17,.065,.03),vec3(.50,.20,.09),gDedo)*(1.-gUnha*.7); float kn=dot(N,L),kg=dot(gN,L);
+    vec3 k=mix(vec3(kg),vec3(kn),vec3(.45,.75,.95)),f=pow(clamp((k+W)/(1.+W),0.,1.),1.+W)*(2.+W)/(2.+2.*W);
+    float s=mix(gSom,1.,smoothstep(.10,-.06,kg)*.75); vec3 S=pow(vec3(s),vec3(.55,.92,1.))*dl.color; // a borda da sombra da arma também sangra
+    r.directDiffuse+=S*f*m.diffuseContribution*RECIPROCAL_PI;
+    r.directDiffuse+=dl.color*mix(gSom,1.,.4)*pow(saturate(dot(V,-normalize(L+gN*.4))),3.)*gDedo*(1.-gUnha)*vec3(.20,.030,.010); // dedo contra a luz
+    float e=mix(brilho(N,V,L,m.roughness,.028)*.80+brilho(normalize(mix(gN,N,.7)),V,L,m.roughness*.56,.028)*.34,brilho(N,V,L,m.roughness,.045),gUnha);
+    r.directSpecular+=dl.color*gSom*saturate(kn)*e*gCav; }
+  #undef RE_Direct
+  #define RE_Direct RE_Pele`;
+const PELE_SOMBRA = THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap', 'gSom = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap');
+
+/** Tom da pele, multiplicado pela foto */
+export const TOM = { value: new THREE.Vector3(0.545, 0.5, 0.445) };
+/** Pele de verdade: cor e relevo de tools/mao_pele.py, poros e pelos por cima, unha com brilho e luz que entra na carne */
+export function materialPele(lado, { cor, relevo }, quadro) {
+  const t = texturas(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tCouro: { value: t.couro }, tPele: { value: t.pele }, tPano: { value: t.pano }, tPelos: { value: t.pelos }, tTinta: { value: t.tinta }, lado: { value: lado }, palma: PALMA });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 tipo;attribute vec4 extra;varying vec2 vT;varying vec3 vR,vN,vJ0,vJ1,vJ2;varying vec4 vE;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT=tipo;vR=position;vN=normal;vE=extra; mat3 J=mat3(modelViewMatrix);
-      #ifdef USE_SKINNING
-      J=J*mat3(skinMatrix);
-      #endif
-      vJ0=J[0];vJ1=J[1];vJ2=J[2];`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vT;varying vec3 vR,vN,vJ0,vJ1,vJ2;varying vec4 vE;uniform sampler2D tCouro,tPele,tPano,tPelos,tTinta;uniform float lado;uniform vec3 palma;${RUIDO}
-      float R,M,gA,PE;vec3 gG;
-      float linha(float d,float l){return exp(-d*d/(l*l));}`)
-      .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR,q=vec3(vR.x*lado,vR.yz);float tp=vT.x,ao=vT.y; vec3 C=vColor.rgb; gG=vec3(0.);gA=0.;M=0.;PE=0.;
-        float px=length(fwidth(p)),fino=1.-smoothstep(.00025,.0011,px);
-        if(tp<1.5){ // ---- couro e camurça
-          float lim=-.2-(vE.y*2.-1.),cam=smoothstep(-.05,.05,lim)*smoothstep(.0055,.0035,q.z),div=linha(lim,.13)*smoothstep(.0065,.0025,q.z);C=mix(C,palma,cam); vec3 g=tres(tCouro,p,w,46.);float h=gH,id=gB; vec3 g2=tres(tCouro,p.zxy+.013,w.zxy,17.).yzx;
-          float s1=nn(p*38.),s2=nn(p*120.);
-          float cur=vE.w*2.-1.,gasto=smoothstep(.15,.95,cur)*(.45+.55*s2),fundo=smoothstep(-.05,-.75,cur);
-          C*=.80+.42*s1; C*=.80+.34*h; C=mix(C,C*1.75+vec3(.020,.017,.013),gasto*.62*(1.-cam*.6)); C*=1.-.42*fundo;
-          R=mix(.62-.10*h+.16*s1,.95,cam); R=mix(R,.50,gasto*.5*(1.-cam));C*=1.-.30*div;gA-=div*.00030; gG=g*mix(.34,.12,cam)+g2*.16;
-          C*=mix(vec3(1.),vec3(1.10,1.05,.97)*(.86+.3*nn(p*900.)),cam);
-          // vincos finos nas juntas, do lado das costas
-          float c=vE.y*2.-1.,mm=(vE.x*255.-128.)/6.,ded=step(.012,vE.z)*step(.004,vE.x);
-          float jn=ded*exp(-mm*mm/22.)*smoothstep(-.1,.6,c); gA+=jn*.00022*(sin(mm*2.6+1.9*nn(p*210.))+.5*sin(mm*5.3+2.6*nn(p*330.)))*fino; C*=1.-.16*jn;
-          // costura dos lados do dedo
-          float d=c*.0098,S=vE.z*.12; float sulco=ded*linha(d,.00055),pt=ded*linha(abs(d)-.0013,.00033)*smoothstep(-.2,.35,sin(S*2420.));
-          gA+=(-sulco*.00042+pt*.00026); C*=1.-.55*sulco; C=mix(C,vec3(.085,.080,.072),pt*.75*fino);
-          // três pences levantadas nas costas da mão, com ponto atravessado
-          float kx=min(min(abs(q.x+.0170+(q.z+.052)*.10),abs(q.x-.0045)),abs(q.x-.0245+(q.z+.052)*.14)),cz=abs(q.z+.049)-.0235,cos0=smoothstep(.25,.6,n0.y)*step(-.095,q.z)*(1.-ded);
-          float pen=cos0*smoothstep(.0025,-.002,cz),cr=linha(kx,.0010),ba=linha(abs(kx)-.0019,.0006),ptx=smoothstep(.55,.85,sin(q.z*2600.))*smoothstep(.0015,.0010,kx);
-          gA+=pen*(cr*.00075-ba*.00028+ptx*.00030); C*=1.-pen*ba*.45; C=mix(C,vec3(.075,.070,.063),pen*ptx*.6*fino); R=mix(R,.62,pen*ptx);
-          // bainha do punho com pesponto
-          float bh=smoothstep(.0535,.0545,q.z)*step(q.z,.0575),bp=linha(q.z-.0556,.0004)*smoothstep(-.1,.4,sin(atan(q.y,q.x)*150.)); gA+=bp*.0003-linha(q.z-.0556,.0009)*.0002; C=mix(C,vec3(.09,.084,.075),bp*.75*fino); }
-        else if(tp<2.6){ vec3 g=tres(tPano,p,w,190.);gG=g*.30;C*=.62+.8*gH;R=.86;float bo=linha(abs(abs(q.z-.031)-.0068),.0004)*smoothstep(0.,.4,sin(q.x*2400.));C+=bo*.05*fino; }
-        else if(tp<4.){ float s=nn(p*140.);C*=.8+.4*s;R=.40+.14*nn(p*900.)+.1*s;C=mix(C,C*2.4+.01,smoothstep(.35,.9,vE.w*2.-1.)*.5); }
-        else if(tp<6.){ // ---- pele
-          float an=atan(q.y,q.x),dor=smoothstep(-.35,.55,n0.y); vec3 g=tres(tPele,p,w,34.);float h=gH,poro=gB;
-          float s1=nn(p*26.),s2=nn(p*75.),s3=nn(p*9.+4.);
-          C*=mix(vec3(.98,.89,.84),vec3(.80,.74,.70),dor*.8); // por baixo o braço é mais claro
-          C*=mix(vec3(1.06,1.02,1.),vec3(.86,.78,.74),smoothstep(.25,.75,nn(p*vec3(14.,14.,9.)+2.))); C=mix(C,C*vec3(1.02,.84,.80),smoothstep(.45,.95,nn(p*48.+7.))*.5);
-          C*=.86+.26*s1; C=mix(C,C*vec3(1.14,.86,.80),smoothstep(.45,.8,s2*.6+s3*.4)*.42); {float sa=smoothstep(.70,.78,nn(p*170.))*smoothstep(.35,.7,nn(p*21.+3.));C=mix(C,C*vec3(.70,.57,.52),min(1.,sa)*.4*fino);} // sardas e pintas
-          C*=.90+.14*h; C*=1.-.22*poro*fino;
-          float v=0.;for(int i=0;i<3;i++){vec4 k=i==0?vec4(1.15,1.6,34.,0.):i==1?vec4(2.2,-1.1,41.,3.):vec4(-2.5,1.3,37.,5.);float cc=k.x+(q.z-.14)*k.y+.16*sin(q.z*k.z+k.w)+.05*sin(q.z*97.+k.w),d=atan(sin(an-cc),cos(an-cc))*.036;v=max(v,linha(d,.0026));}
-          C=mix(C,C*vec3(.70,.86,.90),v*.55);
-          vec2 u=vec2(an*.036,q.z); float pl=texture2D(tPelos,u*vec2(19.,-19.)).r*mix(.12,1.,dor)*smoothstep(.062,.09,q.z)*(.5+.6*s1); gA+=pl*.00010*fino;
-          #ifdef TINTA
-          {vec2 tu=vec2(an/6.2832+.22,1.-(q.z-.112)/.104);float ti=1.-textureGrad(tTinta,tu,vec2(dFdx(q.x)+dFdx(q.y),dFdx(q.z)*9.6),vec2(dFdy(q.x)+dFdy(q.y),dFdy(q.z)*9.6)).r;ti*=step(0.,tu.y)*step(tu.y,1.);C=mix(C,C*vec3(.06,.085,.105)+.003,ti*(.84+.12*s2));}
-          #endif
-          C=mix(C,vec3(.022,.014,.010),clamp(pl,0.,1.)*.62); R=.50-.10*h+.18*s1; R=mix(R,.38,smoothstep(.6,.9,s2)*.35); gG=g*.20; PE=1.; }
-        else { vec3 g=tres(tPano,p,w,115.);float h=gH,f=gB;C*=.62+.55*h+.25*f;C*=.86+.28*nn(p*31.);R=.93;gG=g*.42;gA=nn(p*vec3(70.,70.,40.))*.0006; }
-        C*=mix(.30,1.,smoothstep(.05,.75,ao)); diffuseColor.rgb=C; gG*=fino; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=M;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 g=vJ0*gG.x+vJ1*gG.y+vJ2*gG.z; g/=max(length(vJ0),1e-5); g-=normal*dot(g,normal); normal=normalize(normal-g);
-        vec3 q=-vViewPosition,dx=dFdx(q),dy=dFdy(q),r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(gA)*r1+dFdy(gA)*r2)); }`)
+    Object.assign(s.uniforms, { tMao: { value: cor }, tRel: { value: relevo }, tPele: { value: t.pele }, tPelos: { value: t.pelos }, tom: TOM, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', COMUM + `
+      uniform sampler2D tMao,tRel,tPele,tPelos;uniform vec3 tom;vec2 dR;float UN;
+      float unha(vec2 p,vec2 c,vec2 r){vec2 d=(p-c)/r;return smoothstep(1.06,.94,length(d));}`)
+      .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR; float dor=smoothstep(-.28,.28,vE.x),k=step(0.,vE.x);
+        vec2 e=vec2(.5,1.)/quadro.zw,a=(vP.xy-quadro.xy)*e,b=(vP.zw-quadro.xy)*e+vec2(.5,0.),ax=dFdx(a),ay=dFdy(a),bx=dFdx(b),by=dFdy(b); vec3 C=mix(textureGrad(tMao,b,bx,by).rgb,textureGrad(tMao,a,ax,ay).rgb,dor);
+        vec2 u=mix(b,a,k),ux=mix(bx,ax,k),uy=mix(by,ay,k); float h0=textureGrad(tRel,u,ux,uy).r; dR=vec2(textureGrad(tRel,u+ux,ux,uy).r,textureGrad(tRel,u+uy,ux,uy).r)-h0; dR*=.0026*smoothstep(.0,.35,abs(vE.x)); // 1 = 3,4 mm de relevo
+        float px=length(fwidth(p)),fino=1.-smoothstep(.00025,.0011,px),braco=smoothstep(.02,.09,p.z); vec2 d=vP.xy;
+        UN=max(max(max(unha(d,vec2(-.0563,-.1660),vec2(.0062,.0068)),unha(d,vec2(-.0121,-.1826),vec2(.0064,.0070))),max(unha(d,vec2(.0254,-.1730),vec2(.0060,.0066)),unha(d,vec2(.0487,-.1394),vec2(.0050,.0056)))),unha(d,vec2(-.0915,-.0775),vec2(.0076,.0082)))*smoothstep(.2,.45,vE.x);
+        vec3 g=tres(tPele,p,w,34.);float h=gH,poro=gB,s1=nn(p*26.),s2=nn(p*75.),s3=nn(p*9.+4.);
+        C=mix(C,C*C*1.45,.45*(1.-UN*.6))*tom*mix(vec3(1.14,1.17,1.24),vec3(1.),dor*(.6+.4*braco)+(1.-dor)*braco*.45); // sol nas costas da mão, palma mais clara
+        C=mix(C,C*vec3(1.10,.86,.82),smoothstep(.45,.85,s2*.55+s3*.45)*.45*(1.-UN)); C*=.93+.14*s1; // sangue mais perto da superfície
+        C*=1.-(1.-h)*.16*(1.-UN); C*=1.-.24*poro*fino*(1.-UN); C*=mix(.80,1.06,smoothstep(.40,.66,h0)); // fundo dos vincos e dos poros
+        float pl=texture2D(tPelos,d*vec2(17.,-17.)+vec2(.37,.1)).r*dor*(smoothstep(.02,.10,p.z)*(.55+.6*s1)+.12*smoothstep(-.02,-.06,p.z)*step(-.13,p.z)); gA=pl*.00010*fino; C=mix(C,vec3(.040,.022,.014),clamp(pl,0.,1.)*.72);
+        oc=1.-smoothstep(.03,.40,vE.y)*.60; C*=mix(vec3(1.),vec3(.84,.62,.56),smoothstep(.05,.42,vE.y)); if(vE.z>-.02){float s=smoothstep(-.0065,0.,vE.z);C*=1.-.40*s;oc*=1.-.55*s;} // sombra na borda da luva
+        R=.47-.10*h+.16*s1+(.5-h0)*.5; R=mix(R,.36,smoothstep(.55,.9,s2)*.4*(1.-braco*.5)); R=mix(R,.20,UN); gG=g*mix(.27,.02,UN)*fino; PE=1.-UN*.5; diffuseColor.rgb=C; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{${RELEVO.replace('dFdx(gA)', '(dFdx(gA)+dR.x)').replace('dFdy(gA)', '(dFdy(gA)+dR.y)')}}`)
+      .replace('#include <lights_physical_pars_fragment>', PELE_LUZ).replace('#include <lights_fragment_begin>', 'gN=nonPerturbedNormal;gUnha=UN;gCav=oc;gDedo=max(smoothstep(-.085,-.115,vP.w),smoothstep(-.050,-.066,vP.x)*step(vP.y,-.02));\n' + PELE_SOMBRA)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        if(PE>.5){float k=dot(normal,directionalLights[0].direction);reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*vec3(.085,.026,.014)*smoothstep(-.45,.1,k)*smoothstep(.6,.0,k);} // a luz entra na pele e sai avermelhada
-        #endif`)
-      .replace('#include <aomap_fragment>', '{float o=smoothstep(.0,.9,vT.y);reflectedLight.indirectDiffuse*=mix(o,1.,PE*.25)*1.15;reflectedLight.indirectSpecular*=o*o*mix(1.,.7,PE);}')
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=2.;');
-    if (lado < 0) s.fragmentShader = '#define TINTA\n' + s.fragmentShader;
+        ${CONTRASTE.replace('SOMBRA', 'vec3(.96,.80,.76)').replace('LUZ', 'vec3(1.02,1.,.985)')}
+        { float fr=pow(1.-saturate(dot(normal,geometryViewDir)),3.5); reflectedLight.indirectSpecular+=reflectedLight.indirectDiffuse*fr*.55*(.4+.6*saturate(dot(normal,vec3(-.3,.9,.2))))*oc; } // óleo e penugem na contraluz`)
+      .replace('#include <aomap_fragment>', OCLUI).replace('#include <dithering_fragment>', SEM_BORRAO);
   };
-  m.customProgramCacheKey = () => 'mao' + lado;
-  return m;
+  m.customProgramCacheKey = () => 'pele4'; return m;
 }
 
-// Mostrador do relógio: a hora de verdade
+/** Luva: cor e relevo pintados em luvas.js, grão de pano ou couro por cima. `U` guarda as texturas, trocadas quando muda a luva */
+export function materialLuva(lado, U, quadro) {
+  const t = texturas(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { tCor: U.cor, tFino: U.fino, tCouro: { value: t.couro }, tPano: { value: t.pano }, lado: { value: lado }, quadro: { value: new THREE.Vector4(quadro.x0, quadro.z0, quadro.w, quadro.h) } }); VERT(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', COMUM + 'uniform sampler2D tCor,tFino,tCouro,tPano;vec2 uX,uY;vec4 F;')
+      .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR; float k=step(0.,vE.x),dor=smoothstep(-.07,.07,vE.x);
+        vec2 ax=dFdx(vP.xy),ay=dFdy(vP.xy),bx=dFdx(vP.zw),by=dFdy(vP.zw),e=vec2(.5,1.)/quadro.zw,a=(vP.xy-quadro.xy)*e,b=(vP.zw-quadro.xy)*e+vec2(.5,0.); uX=mix(bx,ax,k);uY=mix(by,ay,k);
+        vec3 C=mix(textureGrad(tCor,b,bx*e,by*e).rgb,textureGrad(tCor,a,ax*e,ay*e).rgb,dor); F=textureGrad(tFino,mix(b,a,k),uX*e,uY*e);
+        float px=length(fwidth(p)),fino=1.-smoothstep(.00025,.0011,px),s1=nn(p*34.),s2=nn(p*120.),gr=F.a,co=smoothstep(.55,.95,gr),pa=smoothstep(.45,.05,gr),ca=1.-co-pa;
+        vec3 g=tres(tCouro,p,w,46.);float h=gH; vec3 g2=tres(tPano,p,w,150.);float h2=gH,f2=gB; gA=0.;
+        gG=(g*(co*.20+ca*.07)+g2*pa*.34)*fino; C*=1.+(co*(h-.55)*.38+pa*(h2-.42)*.75+pa*(f2-.4)*.3+ca*(nn(p*850.)-.5)*.42)*mix(.35,1.,fino);
+        C*=.86+.26*s1; float fundo=smoothstep(.02,.36,vE.y),gasto=smoothstep(.10,.42,-vE.y)*(.35+.65*s2);
+        C=mix(C,C*1.35+vec3(.016,.014,.012),gasto*.42*(.4+co*.6)); C*=1.-.38*fundo; C=mix(C,C*vec3(.74,.68,.60),smoothstep(.55,.85,nn(p*17.+9.)*.7+s2*.3)*.35); // suor e poeira
+        R=F.b*(.90+.20*s1); R=mix(R,R*.80,gasto*co); float ba=smoothstep(.0009,0.,vE.z); oc=(1.-.45*fundo)*(1.-.55*ba); C*=1.-.35*ba; PE=0.; diffuseColor.rgb=C; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{${RELEVO}
+        vec3 a1=cross(dy,normal),a0=cross(normal,dx),T=a1*uX.x+a0*uY.x,B=a1*uX.y+a0*uY.y;float de=max(dot(T,T),dot(B,B));if(de>0.){vec2 i=(F.rg*2.-1.)*1.6;float z=inversesqrt(de);normal=normalize(normal-(T*i.x+B*i.y)*z);} }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        ${CONTRASTE.replace('SOMBRA', 'vec3(.92,.96,1.04)').replace('LUZ', 'vec3(1.)')}
+        { float fr=pow(1.-saturate(dot(normal,geometryViewDir)),4.); reflectedLight.indirectDiffuse*=1.+fr*(1.-smoothstep(.4,.9,F.a))*.9; } // penugem do pano na contraluz`)
+      .replace('#include <aomap_fragment>', OCLUI).replace('#include <dithering_fragment>', SEM_BORRAO);
+  };
+  m.customProgramCacheKey = () => 'luva2'; return m;
+}
+
+// Relógio do braço esquerdo: a pulseira segue a pele e o mostrador traz a hora de verdade
 let hora = null;
-export function mostrador() {
+export function relogio(pele) {
   if (hora) return hora;
-  const c = document.createElement('canvas'); c.width = 256; c.height = 216; const x = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; let antes = '';
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(0.0244, 0.0204), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.12, metalness: 0 }));
-  o.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=2.;'); }; o.material.customProgramCacheKey = () => 'hora';
-  o.rotation.set(-Math.PI / 2, 0, Math.PI / 2, 'YXZ'); o.position.set(0, 0.0327, 0.0865);
-  o.acerta = () => { const d = new Date(), s = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); if (s === antes) return; antes = s; x.fillStyle = '#8f9a86'; x.fillRect(0, 0, 256, 216); x.fillStyle = '#10140f'; x.fillRect(0, 0, 256, 34); x.fillStyle = '#b9c4ae'; x.font = "700 22px Arial"; x.textAlign = 'center'; x.fillText('MARÉ · 200 M', 128, 25); x.fillStyle = '#151a13'; x.font = "italic 800 88px 'Archivo Variable', Arial"; x.fillText(s, 128, 134); x.font = "700 30px Arial"; x.fillText(['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][d.getDay()] + '  ' + d.getDate() + '/' + (d.getMonth() + 1), 128, 188); t.needsUpdate = true; };
-  o.acerta(); return (hora = o);
+  const Z = 0.093, P = pele.pos, N = 72, raio = new Float32Array(N); let cx = 0, cy = 0, c = 0;
+  for (let i = 0; i < pele.n; i++) if (Math.abs(P[i * 3 + 2] - Z) < 0.012) { cx += P[i * 3]; cy += P[i * 3 + 1]; c++; } cx /= c; cy /= c;
+  for (let i = 0; i < pele.n; i++) if (Math.abs(P[i * 3 + 2] - Z) < 0.012) { const x = P[i * 3] - cx, y = P[i * 3 + 1] - cy, a = (Math.atan2(y, x) / (Math.PI * 2) + 1) * N, r = Math.hypot(x, y); for (let k = -4; k <= 4; k++) { const q = ((Math.round(a) + k) % N + N) % N; raio[q] = Math.max(raio[q], r * Math.cos((k / N) * 6.283)); } }
+  for (let k = 0; k < 3; k++) { const o = raio.slice(); for (let i = 0; i < N; i++) raio[i] = o[(i + N - 1) % N] * 0.25 + o[i] * 0.5 + o[(i + 1) % N] * 0.25; }
+  const perfil = [[-10, -0.6], [-10.6, 0.9], [-9.6, 2.2], [-4, 2.7], [4, 2.7], [9.6, 2.2], [10.6, 0.9], [10, -0.6]], pos = [], idx = [], M = perfil.length;
+  for (let i = 0; i < N; i++) for (const [z, r] of perfil) { const a = (i / N) * Math.PI * 2, R = raio[i] + r / 1000; pos.push(cx + Math.cos(a) * R, cy + Math.sin(a) * R, Z + z / 1000); }
+  for (let i = 0; i < N; i++) for (let k = 0; k < M - 1; k++) { const a = i * M + k, b = ((i + 1) % N) * M + k; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const fosco = (o) => { const f = o.onBeforeCompile; o.onBeforeCompile = (s, r) => { f?.call(o, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', SEM_BORRAO); }; return o; }, borracha = fosco(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.72, side: THREE.DoubleSide })), caixa = fosco(new THREE.MeshStandardMaterial({ color: 0x202226, roughness: 0.42 })), aco = fosco(new THREE.MeshStandardMaterial({ color: 0x8d9299, roughness: 0.3, metalness: 1 }));
+  const o = new THREE.Group(), grupo = new THREE.Group(), topo = cy + raio[(N * 3) / 4] + 0.0015, bloco = (w, h, d, r, mat, y) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat); m.position.set(cx, y, Z); o.add(m); return m; }; grupo.add(new THREE.Mesh(g, borracha), o); 
+  bloco(0.036, 0.0085, 0.04, 0.0036, caixa, topo + 0.003); bloco(0.0315, 0.0024, 0.0335, 0.0011, aco, topo + 0.0076); for (const [x, z] of [[1, 0.011], [1, -0.011], [-1, 0.011], [-1, -0.011]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.003, 16).rotateZ(Math.PI / 2), aco); b.position.set(cx + x * 0.0184, topo + 0.0032, Z + z); o.add(b); }
+  const tela = document.createElement('canvas'); tela.width = 256; tela.height = 216; const x = tela.getContext('2d'), tx = new THREE.CanvasTexture(tela); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; let antes = '';
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(0.0268, 0.0226), fosco(new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.12, metalness: 0 }))); f.rotation.set(-Math.PI / 2, 0, Math.PI / 2, 'YXZ'); f.position.set(cx, topo + 0.0089, Z); o.add(f);
+  o.acerta = () => { const d = new Date(), s = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); if (s === antes) return; antes = s; x.fillStyle = '#8f9a86'; x.fillRect(0, 0, 256, 216); x.fillStyle = '#10140f'; x.fillRect(0, 0, 256, 34); x.fillStyle = '#b9c4ae'; x.font = "700 22px Arial"; x.textAlign = 'center'; x.fillText('MARÉ · 200 M', 128, 25); x.fillStyle = '#151a13'; x.font = "italic 800 88px 'Archivo Variable', Arial"; x.fillText(s, 128, 134); x.font = "700 30px Arial"; x.fillText(['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][d.getDay()] + '  ' + d.getDate() + '/' + (d.getMonth() + 1), 128, 188); tx.needsUpdate = true; };
+  o.position.set(cx * 2, cy * 2, 0); o.rotation.z = Math.PI; // visor do lado de dentro do pulso, como quem usa arma longa
+  grupo.acerta = o.acerta; o.acerta(); return (hora = grupo);
 }

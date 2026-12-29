@@ -17,7 +17,7 @@ export class Brain {
   buy() {
     const f = this.f, pay = (n) => f.money >= n && ((f.money -= n), true);
     if (!f.guns[1]) {
-      const pick = f.money >= 6200 && Math.random() < 0.35 ? 'arpao' : f.money >= 3700 ? (Math.random() < 0.5 ? 'falcao' : 'marreta') : f.money >= 2000 ? 'brisa' : null;
+      const um = (...l) => l[Math.floor(Math.random() * l.length)], pick = f.money >= 6200 && Math.random() < 0.4 ? um('arpao', 'arpao', 'muralha') : f.money >= 4200 ? um('falcao', 'marreta', 'sombra', 'lince') : f.money >= 3700 ? um('falcao', 'marreta') : f.money >= 2000 ? um('brisa', 'marimbondo', 'tranco', 'agulha') : null;
       if (pick && pay(WEAPONS[pick].price)) { f.guns[1] = newGun(pick); f.slot = 1; }
     }
     if (!f.helmet && pay(GEAR.capacete.price)) { f.armor = 100; f.helmet = true; } else if (f.armor < 60 && pay(GEAR.colete.price)) f.armor = 100;

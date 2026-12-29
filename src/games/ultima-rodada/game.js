@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { Brain, LEVELS } from './bot.js';
 import { Fighter } from './fighter.js';
-import { GEAR, WEAPONS, newGun, recoilStep } from './weapons.js';
+import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
@@ -54,7 +54,7 @@ export class Game {
       for (const e of this.fighters) { if (e === f || !e.alive) continue; const r = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); s = Math.min(s, this.map.clear(o, e.eye(q)) ? r * 0.4 : r); }
       if (s > bs) { bs = s; best = p; }
     }
-    if (!f.isPlayer) { const g = ['falcao', 'marreta', 'brisa', 'falcao', 'marreta', 'arpao'][Math.floor(Math.random() * 6)]; f.guns[1] = newGun(g); f.granada = Math.random() < 0.4 ? 1 : 0; }
+    if (!f.isPlayer) { const l = ['falcao', 'marreta', 'falcao', 'marreta', 'sombra', 'lince', 'brisa', 'marimbondo', 'tranco', 'agulha', 'arpao', 'muralha'], g = l[Math.floor(Math.random() * l.length)]; f.guns[1] = newGun(g); f.granada = Math.random() < 0.4 ? 1 : 0; }
     f.respawn(best, this.map.spawnYaw(best));
     f.armor = 100; f.helmet = true; f.safe = RULES.safe;
     this.brain(f)?.reset('A');
@@ -113,13 +113,14 @@ export class Game {
   reload(f) {
     const g = f.gun, w = f.weapon;
     if (w.melee || f.reloading || g.ammo >= w.mag || g.reserve <= 0) return;
-    f.reloading = w.reload; f.scoped = false;
+    f.rec = recarga(w, g); f.reloading = f.rec.t; f.scoped = false;
     this.emit('reload', f);
   }
 
   // Pode atirar agora? Se sim, já conta o intervalo até o próximo tiro
   gatilho(f, heavy) {
     const w = f.weapon, g = f.gun;
+    if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
     f.cool = heavy ? 1.05 : 60 / w.rpm;
@@ -144,6 +145,7 @@ export class Game {
     if (!this.gatilho(f, heavy)) return false;
     const w = f.weapon;
     f.eye(o);
+    if (w.chumbos) return this.chumbos(f, w);
     this.direcao(f, w.melee ? 0 : f.inaccuracy(), d);
     const max = w.melee ? 1.9 : 150, wall = this.map.ray(o, d, max);
     let best = null, who = null;
@@ -163,6 +165,20 @@ export class Game {
       if (w.melee && Math.cos(who.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
       this.damage(who, dmg, f, best.part, w.pen ?? 0.8, w.name);
     }
+    return true;
+  }
+  // Tiro de escopeta: cada chumbo tem seu caminho; o dano de quem levou vários é somado
+  chumbos(f, w) {
+    const soma = new Map(), abre = f.inaccuracy() + w.cone * (1 - 0.35 * f.ads), saidas = [];
+    for (let k = 0; k < w.chumbos; k++) {
+      this.direcao(f, abre, d); const wall = this.map.ray(o, d, 150); let best = null, who = null;
+      for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
+      if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
+      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito]);
+    }
+    this.coice(f); f.sinceShot = 0;
+    this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
+    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name);
     return true;
   }
   damage(t, dmg, by, part, pen, how) {
@@ -284,6 +300,10 @@ export class Game {
       if (calm) f.shots = Math.max(0, f.shots - dt * 22);
       const k = Math.exp(-(calm ? 9 : 1.6) * dt);
       f.punch.x *= k; f.punch.y *= k;
+      if (f.reloading > 0 && f.weapon.bomba) { // cartucho a cartucho
+        const R = f.rec, i = clamp(Math.floor(((R.t - f.reloading) / R.k - BOMBA.entra) / BOMBA.cada + 0.24), 0, R.n);
+        if (i > R.postos) { const n = Math.min(f.gun.reserve, Math.floor((i * R.falta) / R.n) - Math.floor((R.postos * R.falta) / R.n)); f.gun.ammo += n; f.gun.reserve -= n; R.postos = i; this.emit('cartucho', f); }
+      }
       if (f.reloading > 0 && (f.reloading -= dt) <= 0) {
         const g = f.gun, n = Math.min(f.weapon.mag - g.ammo, g.reserve);
         g.ammo += n; g.reserve -= n; f.reloading = 0;

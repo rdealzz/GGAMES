@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { store } from '../../shared/store.js';
+import { inv } from './skins.js';
 import { WEAPONS } from './weapons.js';
 
 // Controles de toque. O polegar esquerdo anda numa alavanca que nasce onde ele encosta; o resto da tela olha.
@@ -38,7 +39,7 @@ export class Toque {
     const el = (this.el = document.createElement('div')); el.className = 't-tela';
     el.innerHTML = `<div class="t-anda" aria-hidden="true"><div class="t-pau"><i></i></div></div>
       <div class="t-cima"><button type="button" class="t-loja" data-b="loja">Comprar</button>${botao('placar', 'Placar')}${botao('pausa', 'Pausar')}</div>
-      <div class="t-armas">${[1, 2, 3].map((n) => `<button type="button" data-g="${n}"><b></b><span></span></button>`).join('')}</div>
+      <div class="t-armas">${[1, 2, 3].map((n) => `<button type="button" data-g="${n}"><i class="u-sil"></i><span></span></button>`).join('')}</div>
       <button type="button" class="t-usar" data-b="usar" hidden></button>
       <div class="t-lado">${botao('fumaca', 'Fumaça')}${botao('faca', 'Facada')}${botao('mirar', 'Mirar')}${botao('granada', 'Granada')}${botao('tiro', 'Atirar')}${botao('recarga', 'Recarregar')}${botao('baixar', 'Agachar')}${botao('pular', 'Pular')}</div>`;
     this.q = Object.fromEntries([...el.querySelectorAll('[data-b]')].map((b) => [b.dataset.b, b]));
@@ -138,6 +139,6 @@ export class Toque {
     some(q.granada, !p.granada); some(q.fumaca, !p.fumaca); some(q.faca, !facada || p.slot === 3); some(q.recarga, !!w.melee);
     const faca = !!w.melee; if (faca !== this.faca) { this.faca = faca; q.mirar.querySelector('svg').innerHTML = faca ? ICO.golpe : ICO.mirar; q.mirar.ariaLabel = q.mirar.lastChild.textContent = faca ? 'Golpe forte' : 'Mirar'; }
     q.mirar.classList.toggle('usa', p.mira); q.baixar.classList.toggle('usa', this.baixo); q.placar.classList.toggle('usa', this.input.keys.has('Tab')); q.recarga.classList.toggle('pede', !faca && !p.reloading && g.ammo <= w.mag * 0.25 && g.reserve > 0);
-    this.armas.forEach((b, i) => { const a = p.guns[i + 1], na = p.slot === i + 1; some(b, !a); if (!a) return; diz(b.children[0], WEAPONS[a.id].name); diz(b.children[1], a.ammo === undefined ? '' : `${a.ammo} / ${a.reserve}`); b.classList.toggle('usa', na); });
+    this.armas.forEach((b, i) => { const a = p.guns[i + 1], na = p.slot === i + 1; some(b, !a); if (!a) return; const s = 'u-sil sil-' + (a.id === 'faca' ? inv.knife : a.id); if (b.children[0].className !== s) { b.children[0].className = s; b.ariaLabel = WEAPONS[a.id].name; } diz(b.children[1], a.ammo === undefined ? '' : `${a.ammo} / ${a.reserve}`); b.classList.toggle('usa', na); });
   }
 }

@@ -32,7 +32,7 @@ Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospi
 Também aceita controle (gamepad) e botões na tela do celular.
 
 ### Última Rodada: FPS tático contra bots
-Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um modo zumbis em mapa próprio, com inventário de skins, facas e luvas. O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
+Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um modo zumbis em mapa próprio, com inventário de skins, facas e luvas. São treze armas de fogo na loja (Glock-18, Desert Eagle, USP-S, MP7, UMP-45, Nova, M4A4, AK-47, M4A1-S, AUG, SSG 08, M249 e AWP) e mais duas só nos zumbis (AA-12 e Vaga-lume). O lobby é uma cena 3D: operador, maquete do mapa e armas são os modelos do jogo, e as teclas aceitam mouse, toque e setas do teclado.
 
 | Tecla | Ação |
 | --- | --- |
@@ -40,6 +40,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
+| B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
@@ -58,7 +59,7 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 
 A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
 
-A imagem nunca tem menos de 1080 linhas, em qualquer janela e qualquer qualidade; em janelas menores que isso ela é desenhada maior e reduzida. A qualidade sobe e desce sozinha mirando 60 quadros por segundo e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Em Ajustes dá para fixar a qualidade:
+A imagem nunca tem menos de 1080 linhas, em qualquer janela e qualquer qualidade; em janelas menores que isso ela é desenhada maior e reduzida. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
 
 | Qualidade | Resolução | Efeitos |
 | --- | --- | --- |
@@ -102,7 +103,9 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
-- `src/games/ultima-rodada/weapons.js` e `skins.js`: armas, recuo e skins
+- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
+- `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
+- `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela

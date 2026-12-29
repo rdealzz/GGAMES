@@ -1,22 +1,12 @@
-// Esqueleto da mão direita, em metros: pulso na origem, dedos para -Z, palma para -Y, polegar para -X.
-// Usado pela escultura (tools/mao.mjs) e pelo jogo (maos.js). A mão esquerda é o espelho.
-export const OSSOS = ['braco', 'palma', 'ind1', 'ind2', 'ind3', 'med1', 'med2', 'med3', 'ane1', 'ane2', 'ane3', 'min1', 'min2', 'min3', 'pol1', 'pol2', 'pol3'];
-const G = Math.PI / 180;
-// Dobra em que a malha foi esculpida: meio fechada, para não amassar nem aberta nem em punho
-export const DOBRA = [20 * G, 28 * G, 18 * G];
-// [base do dedo, abertura lateral, comprimentos das três partes, raio com luva]
-const D = [[[-0.0275, 0.003, -0.0915], 6 * G, [0.0455, 0.0275, 0.0215], 0.0099], [[-0.0055, 0.006, -0.0955], 0.5 * G, [0.05, 0.0315, 0.0225], 0.0102], [[0.0165, 0.0035, -0.0895], -5 * G, [0.0465, 0.0295, 0.0225], 0.0097], [[0.0355, -0.003, -0.0795], -12 * G, [0.0365, 0.0215, 0.02], 0.0087]];
-export const RAIOS = [...D.map((d) => d[3]), 0.0118];
-/** Cadeia de pontos de cada dedo na pose de escultura, e o eixo em que ele dobra (ângulo positivo fecha) */
-export const DEDOS = D.map(([b, ab, l]) => {
-  const c = Math.cos(ab), s = Math.sin(ab), pts = [b]; let a = 0;
-  l.forEach((m, i) => { a += DOBRA[i]; const p = pts[i], h = Math.cos(a) * m; pts.push([p[0] - s * h, p[1] - Math.sin(a) * m, p[2] - c * h]); });
-  return { pts, eixo: [-c, 0, s] };
-});
-export const POLEGAR = { pts: [[-0.0195, -0.0105, -0.021], [-0.0445, -0.021, -0.0545], [-0.0585, -0.0265, -0.0855], [-0.0655, -0.031, -0.1115]], eixo: null };
-{ // o polegar dobra para dentro da palma
-  const [, a, , b] = POLEGAR.pts, d = b.map((v, i) => v - a[i]), L = Math.hypot(...d); d.forEach((v, i) => { d[i] = v / L; }); const q = [0.72, -0.62, -0.1], k = q[0] * d[0] + q[1] * d[1] + q[2] * d[2], n = q.map((v, i) => v - d[i] * k), l = Math.hypot(...n); n.forEach((v, i) => { n[i] = v / l; });
-  POLEGAR.eixo = [d[1] * n[2] - d[2] * n[1], d[2] * n[0] - d[0] * n[2], d[0] * n[1] - d[1] * n[0]];
-}
-export const CADEIAS = [...DEDOS, POLEGAR];
-export const COTOVELO = [0, 0, 0.275];
+// Feito por `npm run mao` (tools/mao.mjs). Mão direita, em metros: pulso na origem, dedos para -Z, palma para -Y, polegar para -X.
+// A mão esquerda é o espelho. Ordem dos dedos: indicador, médio, anelar, mínimo, polegar.
+export const OSSOS = ["braco","palma","ind1","ind2","ind3","med1","med2","med3","ane1","ane2","ane3","min1","min2","min3","pol1","pol2","pol3"];
+/** Juntas de cada dedo, eixo em que ele dobra (ângulo positivo fecha), dobra com que a malha nasce, comprimentos e raio */
+export const CADEIAS = [
+  { pts: [[-0.04148,-0.00585,-0.09721],[-0.04838,-0.01448,-0.12507],[-0.05309,-0.02731,-0.14832],[-0.05805,-0.04513,-0.17274]], eixo: [-0.98154,0.09815,0.16417], rep: [0.31476,0.19825,0.12456], L: [0.02997,0.02697,0.03064] },
+  { pts: [[-0.01151,-0.0003,-0.09958],[-0.00974,-0.01401,-0.13623],[-0.01023,-0.02786,-0.16458],[-0.00973,-0.04492,-0.19048]], eixo: [-0.99937,0.01999,-0.02931], rep: [0.35683,0.09779,0.12731], L: [0.03917,0.03156,0.03102] },
+  { pts: [[0.01151,0.0003,-0.09484],[0.01892,-0.01078,-0.1266],[0.02267,-0.02277,-0.15238],[0.02858,-0.03902,-0.17773]], eixo: [-0.96485,0.09648,-0.24446], rep: [0.30315,0.11224,0.1176], L: [0.03444,0.02869,0.03068] },
+  { pts: [[0.03388,-0.00585,-0.08572],[0.0417,-0.01516,-0.10703],[0.04621,-0.02444,-0.12185],[0.05245,-0.03654,-0.14031]], eixo: [-0.89627,0.17925,-0.40567], rep: [0.31492,0.15715,0.0105], L: [0.02453,0.01806,0.02294] },
+  { pts: [[-0.03226,-0.00383,-0.02203],[-0.05598,-0.02846,-0.03242],[-0.08124,-0.0494,-0.05899],[-0.0915,-0.06704,-0.08353]], eixo: [-0.37262,-0.44369,0.81504], rep: [0,0,0], L: [0.03574,0.04223,0.03191] },
+];
+export const DOBRA = CADEIAS.map((c) => c.rep), COTOVELO = [0, 0, 0.30176];

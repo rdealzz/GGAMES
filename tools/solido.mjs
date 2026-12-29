@@ -77,7 +77,7 @@ export const casca = (f, e) => com((x, y, z) => max(f(x, y, z), -f(x, y, z) - e)
 export const relevo = (f, g, m = 1.5) => com((x, y, z) => { const d = f(x, y, z); return abs(d) < 4 ? d - g(x, y, z) : d; }, f.bb.map((v, i) => (i < 3 ? v - m : v + m)));
 
 // ---- da peça para a malha: guarda também onde gasta (quina) e onde junta sujeira (canto)
-export function malha(f, cel, todas) {
+export function malha(f, cel, todas, cobre = todas) {
   const M = cel * 2.2, lo = f.bb.slice(0, 3).map((v) => v - M), n = [0, 1, 2].map((i) => Math.ceil((f.bb[i + 3] + M - lo[i]) / cel) + 2), [nx, ny, nz] = n, g = new Float32Array(nx * ny * nz).fill(1), id = (i, j, k) => i + nx * (j + ny * k), B = 4;
   for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
     const c = f(lo[0] + (i + 1.5) * cel, lo[1] + (j + 1.5) * cel, lo[2] + (k + 1.5) * cel), longe = abs(c) > cel * B * 1.15 + 1;
@@ -103,7 +103,7 @@ export function malha(f, cel, todas) {
     if (a !== g[id(i, j + 1, k)] < 0) quad(vid[id(i - 1, j, k - 1)], vid[id(i - 1, j, k)], vid[id(i, j, k)], vid[id(i, j, k - 1)], !a);
     if (a !== g[id(i, j, k + 1)] < 0) quad(vid[id(i - 1, j - 1, k)], vid[id(i, j - 1, k)], vid[id(i, j, k)], vid[id(i - 1, j, k)], !a);
   }
-  const outras = todas.filter((q) => q !== f), dentro = new Uint8Array(pos.length / 3); for (let i = 0; i < dentro.length; i++) if (ao[i] < 0.3) { const [x, y, z] = pos.slice(i * 3, i * 3 + 3); for (const q of outras) if (fora(q.bb, x, y, z) < 0 && q(x, y, z) < -0.5) { dentro[i] = 1; break; } }
+  const outras = cobre.filter((q) => q !== f), dentro = new Uint8Array(pos.length / 3); for (let i = 0; i < dentro.length; i++) if (ao[i] < 0.3) { const [x, y, z] = pos.slice(i * 3, i * 3 + 3); for (const q of outras) if (fora(q.bb, x, y, z) < 0 && q(x, y, z) < -0.5) { dentro[i] = 1; break; } }
   const vis = []; for (let i = 0; i < idx.length; i += 3) if (!(dentro[idx[i]] && dentro[idx[i + 1]] && dentro[idx[i + 2]])) vis.push(idx[i], idx[i + 1], idx[i + 2]);
   return { pos: pos.map((v) => v / 1000), normal, idx: vis, mat, ao, si: [] };
 }

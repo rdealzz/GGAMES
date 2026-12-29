@@ -4,13 +4,13 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
 import './sol.js'; // troca o filtro de sombra antes de qualquer material nascer
-import { opt } from './opcoes.js';
+import { opt, tela } from './opcoes.js';
 import { store } from './store.js';
 
 // Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer degrau e qualquer janela.
 // O teto de pixels só segura janelas muito compridas e finas.
 const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os três degraus de baixo podem ir até 720 linhas: a tela é pequena e a placa também
-// Degraus de qualidade. O jogo sobe e desce sozinho para segurar 60 quadros por segundo. Descer nunca
+// Degraus de qualidade. O jogo sobe e desce sozinho para segurar o alvo de Ajustes (75 quadros por segundo) ou o que o monitor mostrar, o que for menor. Descer nunca
 // passa do piso de 1080p: o que sai de cena são os efeitos.
 // scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
 // perto: até onde carros e pessoas usam o modelo pesado
@@ -148,29 +148,32 @@ export class Shell {
     const g = this.gov;
     if (raw > 0.4) return; // aba em segundo plano
     g.t += raw; g.n++;
-    if (raw > 0.0195) g.late++;
+    const A = this.alvo; if (raw > 1.17 / A) g.late++;
     if (g.t < 0.5) return;
     const fps = g.n / g.t, bad = g.late / g.n;
-    this.fps = fps;
+    this.fps = fps; tela.vista(fps);
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS · ${this.linhas}p`;
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0; g.desde += 0.5;
     if (this.lisa) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(false); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
     if (bad < 0.05 && ++g.firme === 40) store.set('nivel', this.level); else if (bad >= 0.05) g.firme = 0;
     this.fix(); if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') return;
-    if (g.antes && fps < 57 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
+    if (g.antes && fps < A * 0.95 && fps < g.antes * 1.06 && ++g.inutil >= 2) { // baixar não ajudou (tela de 30/50 Hz ou processador no limite): devolve a imagem boa
       g.piso = g.antes * 0.85; this.level = Math.min(this.max, g.nivel); g.antes = g.inutil = 0; g.wait = 5; // e não tenta de novo enquanto ficar nesse ritmo
       this.applyLevel(); return;
     }
     // Trocar de nível recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num nível que já não segurou
-    if (fps < 57 && bad > 0.12) {
+    // Acima de 60 vale trocar efeito por fluidez, mas não a imagem inteira: aí ele para no degrau 2
+    if (fps < A * 0.95 && bad > 0.12 && (fps < 57 || this.level > 2)) {
       if (g.piso && fps > g.piso) return;
-      if (fps > 38 && ++g.ruim < 3) return; g.ruim = 0; if (g.desde < 30) g.teto = Math.min(g.teto, this.level - 1);
+      if (fps > A * 0.63 && ++g.ruim < 3) return; g.ruim = 0; if (g.desde < 30) g.teto = Math.min(g.teto, this.level - 1);
       if (!g.antes) { g.antes = fps; g.nivel = this.level; g.inutil = 0; }
-      if (this.level > 0) { this.level = Math.max(0, this.level - (fps < 38 ? 2 : 1)); this.applyLevel(); }
+      if (this.level > 0) { this.level = Math.max(0, this.level - (fps < A * 0.63 && this.level !== 3 ? 2 : 1)); this.applyLevel(); }
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
     } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > 8 + g.up && this.level < Math.min(this.max, g.teto)) { this.level++; g.good = g.desde = 0; g.wait = 1.5; this.applyLevel(); }
   }
+  /** Quadros por segundo que o jogo tenta segurar: o monitor é o teto, passar dele não muda o que se vê */
+  get alvo() { return Math.min(tela.hz, opt.alvo); }
   /** Degrau pedido em Ajustes, ou null no automático */
   get pedido() { return opt.quality === 'auto' ? null : Math.min(this.max, { baixa: 1, media: 3, alta: 5 }[opt.quality] ?? this.max); }
   fix() { const want = this.pedido ?? this.level; if (want === this.level && this.feito === opt.quality) return; this.level = want; this.feito = opt.quality; this.applyLevel(); }

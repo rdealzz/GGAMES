@@ -6,8 +6,9 @@ import { LEVELS } from './bot.js';
 import { Operador } from './equipa.js';
 import { MODES } from './game.js';
 import { MAPS } from './maps.js';
-import { TILT, buildGun, luva } from './models.js';
-import { GLOVES, KNIVES, SKINS, art, inv } from './skins.js';
+import { estampa } from './luvas.js';
+import { TILT, buildGun, maosNaVitrine } from './models.js';
+import { GLOVES, KNIVES, SKINS, amostra, inv } from './skins.js';
 import { WEAPONS } from './weapons.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -85,7 +86,7 @@ class Bandeja {
   }
 }
 
-const PECAS = ['falcao', 'marreta', 'arpao', 'brisa', 'vento', 'trovao', 'faca', 'luvas'];
+const PECAS = ['marreta', 'falcao', 'sombra', 'lince', 'arpao', 'agulha', 'marimbondo', 'brisa', 'tranco', 'muralha', 'vento', 'cochicho', 'trovao', 'faca', 'luvas'];
 const nome = (id) => ({ faca: 'Faca', luvas: 'Luvas' })[id] || WEAPONS[id].name;
 const pintura = (id) => (id === 'luvas' ? GLOVES[inv.glove].name : SKINS[inv.skin(id)].name);
 const X = { base: 0, partida: 12, arsenal: -12 };
@@ -144,10 +145,8 @@ export class Lobby {
   exposta(id) {
     const g = new THREE.Group();
     if (id === 'luvas') {
-      const { geo, mat } = luva(), P = geo.attributes.position, d = new THREE.Vector3(), q = new THREE.Vector3(); let n = 0; for (let i = 0; i < P.count; i += 3) { q.fromBufferAttribute(P, i); if (q.length() > 0.2) { d.add(q.normalize()); n++; } } d.normalize();
-      const I = geo.index?.array, fim = 0.185, J = []; const longe = (i) => q.fromBufferAttribute(P, i).dot(d) > fim; for (let i = 0; i < (I ? I.length : P.count); i += 3) { const a = I ? [I[i], I[i + 1], I[i + 2]] : [i, i + 1, i + 2]; if (!a.some(longe)) J.push(...a); } const corte = (geo.userData.corte ??= geo.clone()); corte.setIndex(J); corte.clearGroups();
-      for (const s of [-1, 1]) { const h = new THREE.Group(), m = new THREE.Mesh(corte, mat); m.castShadow = true; m.quaternion.setFromUnitVectors(d, new THREE.Vector3(0, -1, 0)); h.add(m); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.033, 0.05, 32).translate(0, -fim - 0.012, 0), mats().haste); st.castShadow = true; h.add(st); h.scale.x = s; h.position.set(s * 0.085, 0.07, 0); h.rotation.y = s * 0.5; g.add(h); }
-      return { g, w: 0.34, a: 0.54 };
+      g.add(maosNaVitrine()); for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.035, 40).translate(s * 0.088, -0.152, 0), mats().haste); st.castShadow = true; g.add(st); }
+      g.children.forEach((c) => { c.position.y += 0.022; }); return { g, w: 0.34, a: 0.42 };
     }
     const o = buildGun(id, true, { skin: inv.skin(id), knife: inv.knife }), b = o.userData.box, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); o.position.copy(c).negate(); if (id !== 'faca') { g.add(o); return { g, w: s.z, a: s.y }; }
     const q = new THREE.Group(); q.add(o); q.rotation.x = -TILT + Math.PI / 2 - 0.02; g.add(q); return { g, w: 0.3, a: 0.09 };
@@ -205,9 +204,9 @@ export class Lobby {
     const dm = em ? clamp(5 / a, 5.6, 12) : clamp(8 / a, 4.4, 6.4), par = (P.partida = [[X.partida, dm * 0.62, dm * 0.86], [X.partida, 0, em ? 0.115 * dm : 0.09]]); { const l = this.nomeMapa.userData.l || 3, s = Math.min(0.5, 2.3 / l); this.nomeMapa.scale.setScalar(s); this.nomeMapa.position.set(X.partida, 0, -1.12); }
     if (em) { [this.bModo, this.bMapa, this.bNivel].forEach((b, i) => this.frente(par, 0, -0.24 - i * 0.15, 2, b, { larg: 0.88, alt: 0.066, tomba: 0.1 })); this.frente(par, 0, -0.76, 2, this.bAcao, { larg: 0.86, alt: 0.1 }); } else { const B = [this.bModo, this.bMapa, this.bNivel], vao = 0.05, W = B.reduce((s, b) => s + b.w, 0) + vao * 2, H = tg * 2, s = Math.min((0.74 * 2 * H * a) / W, (0.095 * 2 * H) / B[0].h); let x = -W / 2; for (const b of B) { this.frente(par, ((x + b.w / 2) * s) / (H * a), -0.54, 2, b, { tomba: 0.2 }); b.g.scale.setScalar(s); x += b.w + vao; } this.frente(par, 0, -0.8, 2, this.bAcao, { larg: 0.6, alt: 0.15 }); }
     // Inventário: linha de produtos na parede; aberta, a peça vem para a frente
-    const col = em ? 2 : 4, lin = 8 / col, cw = 0.76, ch = em ? 0.62 : 0.62, da = Math.max((col * cw) / (2 * tg * a * 0.92), (lin * ch) / (2 * tg * (em ? 0.74 : 0.72))), Y = 1.4; P.lista = [[X.arsenal, Y - (em ? 0.18 : 0.14) * da * tg * 1.0, da], [X.arsenal, Y - (em ? 0.18 : 0.14) * da * tg, 0]]; P.peca = [[X.arsenal, 1.5, em ? 4.6 : 3.7], [X.arsenal, em ? 1.3 : 1.26, 0]]; P.arsenal = this.aberta ? P.peca : P.lista; this.cel = [cw * 0.94, ch * 0.96];
+    const col = em ? 3 : 5, lin = PECAS.length / col, cw = 0.76, ch = em ? 0.62 : 0.52, da = Math.max((col * cw) / (2 * tg * a * 0.92), (lin * ch) / (2 * tg * (em ? 0.74 : 0.72))), Y = 1.4; P.lista = [[X.arsenal, Y - (em ? 0.18 : 0.14) * da * tg * 1.0, da], [X.arsenal, Y - (em ? 0.18 : 0.14) * da * tg, 0]]; P.peca = [[X.arsenal, 1.5, em ? 4.6 : 3.7], [X.arsenal, em ? 1.3 : 1.26, 0]]; P.arsenal = this.aberta ? P.peca : P.lista; this.cel = [cw * 0.94, ch * 0.96];
     this.peg.forEach((p, i) => { p.p.position.set(X.arsenal + ((i % col) - (col - 1) / 2) * cw, Y + ((lin - 1) / 2 - Math.floor(i / col)) * ch + 0.07, 0); p.e = Math.min((cw * 0.84) / p.w, (ch * 0.52) / p.a, 1.5); p.lugar = new THREE.Matrix4().makeTranslation(p.p.position.x, p.p.position.y - 0.07, 0); });
-    if (this.aberta) { const m = tg * (P.peca[0][2] + 1.1) * a, l = this.nomeArma.userData.l, s = Math.min(0.58, (m * 1.8) / l); this.nomeArma.scale.setScalar(s); this.nomeArma.position.set(X.arsenal, em ? 1.98 : 1.56, -1.1); this.vit.position.set(X.arsenal, em ? 1.62 : 1.45, 0); const faca = this.slot === 'faca'; this.bInv.arruma([this.slot === 'luvas' ? [this.kVolta] : [this.kVolta, this.kLeva]]); this.frente(P.peca, 0, em ? -0.865 : -0.81, 2, this.bInv, { larg: em ? 0.86 : 0.6, alt: em ? 0.085 : 0.13 }); const n = this.kCor.length, m2 = em && n > 7 ? 6 : n; this.bCor.arruma(Array.from({ length: Math.ceil(n / m2) }, (_, i) => this.kCor.slice(i * m2, i * m2 + m2))); this.frente(P.peca, 0, em ? -0.63 : -0.54, 2, this.bCor, { larg: em ? 0.9 : 0.76, alt: em ? 0.17 : 0.125, tomba: 0.2 }); this.frente(P.peca, 0, em ? -0.42 : -0.335, 2, this.bFaca, { larg: em ? 0.9 : 0.6, alt: em ? 0.085 : 0.068, tomba: 0.15 }); this.fichaY = em ? (faca ? 0.33 : 0.3) : faca ? 0.39 : 0.35; } else { this.bInv.arruma([[this.kVolta]]); this.frente(P.lista, 0, em ? -0.88 : -0.82, 2, this.bInv, { larg: 0.5, alt: em ? 0.08 : 0.125 }); }
+    if (this.aberta) { const m = tg * (P.peca[0][2] + 1.1) * a, l = this.nomeArma.userData.l, s = Math.min(0.58, (m * 1.8) / l); this.nomeArma.scale.setScalar(s); this.nomeArma.position.set(X.arsenal, em ? 1.98 : 1.56, -1.1); this.vit.position.set(X.arsenal, em ? 1.62 : 1.45, 0); const faca = this.slot === 'faca'; this.bInv.arruma([this.slot === 'luvas' ? [this.kVolta] : [this.kVolta, this.kLeva]]); this.frente(P.peca, 0, em ? -0.865 : -0.81, 2, this.bInv, { larg: em ? 0.86 : 0.6, alt: em ? 0.085 : 0.13 }); const n = this.kCor.length, m2 = em && n > 7 ? (n > 14 ? 7 : 6) : n > 14 ? Math.ceil(n / 2) : n; this.bCor.arruma(Array.from({ length: Math.ceil(n / m2) }, (_, i) => this.kCor.slice(i * m2, i * m2 + m2))); this.frente(P.peca, 0, em ? -0.63 : -0.54, 2, this.bCor, { larg: em ? 0.9 : 0.76, alt: em ? 0.17 : 0.125, tomba: 0.2 }); this.frente(P.peca, 0, em ? -0.42 : -0.335, 2, this.bFaca, { larg: em ? 0.9 : 0.6, alt: em ? 0.085 : 0.068, tomba: 0.15 }); this.fichaY = em ? (faca ? 0.33 : 0.3) : faca ? 0.39 : 0.35; } else { this.bInv.arruma([[this.kVolta]]); this.frente(P.lista, 0, em ? -0.88 : -0.82, 2, this.bInv, { larg: 0.5, alt: em ? 0.08 : 0.125 }); }
     this.bCor.g.visible = !!this.aberta; this.bFaca.g.visible = !!this.aberta && this.slot === 'faca'; this.kLeva.g.visible = !!this.aberta && this.slot !== 'luvas'; this.caixa?.parentElement.style.setProperty('--ficha', `${(this.fichaY || 0.3) * 100}%`); if (calmo.matches) this.corte = true;
   }
   update(dt, w, h) {
@@ -224,5 +223,5 @@ export class Lobby {
   dispose() { this.env.dispose(); this.op.dispose(); }
 }
 const v = new THREE.Vector3(), q0 = new THREE.Quaternion(), EIXO = new THREE.Vector3(1, 0, 0), mini = {};
-function miniatura(id) { return (mini[id] ??= canvasTexture(160, 160, (x) => { if (id !== 'original') { x.drawImage(art(id), 600, 180, 640, 640, 0, 0, 160, 160); return; } const g = x.createLinearGradient(0, 0, 160, 160); g.addColorStop(0, '#74787d'); g.addColorStop(1, '#2b2e32'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); speckle(x, 160, 160, 1500, 0.08, 2, 2); }, false)); }
-function luvaTex(k) { const c = GLOVES[k].c; return (mini['l' + k] ??= canvasTexture(160, 160, (x) => { x.fillStyle = c[0]; x.fillRect(0, 0, 160, 160); x.fillStyle = c[1]; x.beginPath(); x.moveTo(160, 0); x.lineTo(160, 160); x.lineTo(0, 160); x.fill(); }, false)); }
+function miniatura(id) { return (mini[id] ??= canvasTexture(160, 160, (x) => { if (id !== 'original') { amostra(id, x, 160); return; } const g = x.createLinearGradient(0, 0, 160, 160); g.addColorStop(0, '#74787d'); g.addColorStop(1, '#2b2e32'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); speckle(x, 160, 160, 1500, 0.08, 2, 2); }, false)); }
+function luvaTex(k) { return (mini['l' + k] ??= canvasTexture(160, 160, (x) => { if (!GLOVES[k].c) { const g = x.createLinearGradient(0, 0, 160, 160); g.addColorStop(0, '#e0ab8a'); g.addColorStop(1, '#a8694c'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); return; } const t = estampa(k, 1.4), n = Math.min(t.width, t.height) * 0.7; x.drawImage(t, (t.width - n) / 2, (t.height - n) / 2, n, n, 0, 0, 160, 160); }, false)); }

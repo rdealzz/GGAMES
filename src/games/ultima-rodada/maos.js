@@ -27,24 +27,28 @@ export function espelha(g) {
   return o;
 }
 
+const UM = new THREE.Quaternion();
 export class Mao {
-  constructor(geo, mat, esquerda = false) {
-    const e = (this.e = esquerda ? -1 : 1), B = (this.ossos = OSSOS.map(() => new THREE.Bone()));
+  /** `pecas`: [[geometria, material], ...] (pele, luva), todas presas aos mesmos ossos */
+  constructor(pecas, esquerda = false) {
+    // 17 ossos e, em cada junta, um osso de meia dobra: a pele da junta gira só metade e o dedo não afina ao fechar
+    const e = (this.e = esquerda ? -1 : 1), B = (this.ossos = Array.from({ length: OSSOS.length + 15 }, () => new THREE.Bone()));
     this.raiz = B[1]; this.raiz.add(B[0]); this.eixos = [];
     CADEIAS.forEach((c, d) => {
       this.eixos.push(new THREE.Vector3(c.eixo[0], c.eixo[1] * e, c.eixo[2] * e).normalize()); // espelhar inverte o giro
-      for (let k = 0; k < 3; k++) { const o = B[2 + d * 3 + k], p = c.pts[k], a = k ? c.pts[k - 1] : [0, 0, 0]; o.position.set((p[0] - a[0]) * e, p[1] - a[1], p[2] - a[2]); (k ? B[1 + d * 3 + k] : this.raiz).add(o); }
+      for (let k = 0; k < 3; k++) { const o = B[2 + d * 3 + k], m = B[17 + d * 3 + k], p = c.pts[k], a = k ? c.pts[k - 1] : [0, 0, 0], pai = k ? B[1 + d * 3 + k] : this.raiz; o.position.set((p[0] - a[0]) * e, p[1] - a[1], p[2] - a[2]); m.position.copy(o.position); pai.add(o, m); }
     });
-    this.raiz.updateMatrixWorld(true);
-    this.malha = new THREE.SkinnedMesh(geo, mat); this.malha.bind(new THREE.Skeleton(B), new THREE.Matrix4()); this.malha.frustumCulled = false; this.malha.castShadow = this.malha.receiveShadow = true;
-    this.g = new THREE.Group(); this.g.add(this.raiz, this.malha);
+    this.raiz.updateMatrixWorld(true); const S = new THREE.Skeleton(B);
+    this.malhas = pecas.map(([geo, mat]) => { const m = new THREE.SkinnedMesh(geo, mat); m.bind(S, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; });
+    this.g = new THREE.Group(); this.g.add(this.raiz, ...this.malhas);
   }
-  /** Relógio: malha presa no osso do braço, e o mostrador por cima */
-  prende(geo, mat, face) { const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.ossos[0].add(o, face); this.face = face; }
+  /** Relógio: preso no osso do braço */
+  prende(o) { o.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); this.ossos[0].add(o); }
+  junta(i, q) { this.ossos[i].quaternion.copy(q); this.ossos[i + 15].quaternion.copy(q).slerp(UM, 0.5); }
   dedo(d, abre, a, b, c) {
-    const B = this.ossos, i = 2 + d * 3, x = this.eixos[d], r = d === 4 ? [0, 0, 0] : DOBRA;
-    B[i].quaternion.setFromAxisAngle(CIMA, abre * this.e).multiply(Q.setFromAxisAngle(x, a - r[0]));
-    B[i + 1].quaternion.setFromAxisAngle(x, b - r[1]); B[i + 2].quaternion.setFromAxisAngle(x, c - r[2]);
+    const i = 2 + d * 3, x = this.eixos[d], r = DOBRA[d];
+    this.junta(i, Q3.setFromAxisAngle(CIMA, abre * this.e).multiply(Q.setFromAxisAngle(x, a - r[0])));
+    this.junta(i + 1, Q3.setFromAxisAngle(x, b - r[1])); this.junta(i + 2, Q3.setFromAxisAngle(x, c - r[2]));
   }
   /** `cotovelo` (opcional) fica no mesmo espaço da pose: o braço aponta para ele e o pulso dobra */
   aplica(P, cotovelo, limite = 0.95) {
