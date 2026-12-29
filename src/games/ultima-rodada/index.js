@@ -541,7 +541,7 @@ export async function start(root, exit) {
     capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
-    if (arms && shell.lados) { const some = shell.level < 3 ? [...[...bodies.values()].map((b) => b.root), ...map.miudos].filter((o) => o.visible) : []; for (const o of some) o.visible = false; /* no reflexo do nível baixo não se vê gente nem miudeza */ map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados); map.disco.value = 1; for (const o of some) o.visible = true; } else if (!shell.lados) MAO.sondaK.value.x = 0;
+    if (arms && shell.lados) { const some = shell.level < 3 ? [...[...bodies.values()].map((b) => b.root), ...map.miudos].filter((o) => o.visible) : []; for (const o of some) o.visible = false; /* no reflexo do nível baixo não se vê gente nem miudeza */ map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados, [], map.sun); map.disco.value = 1; for (const o of some) o.visible = true; } else if (!shell.lados) MAO.sondaK.value.x = 0;
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null);
   });
 
