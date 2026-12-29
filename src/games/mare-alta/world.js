@@ -55,11 +55,12 @@ export class World extends Mapa {
           float mol=smoothstep(.95,.18,vW.y+(b.g-.5)*.25);areia*=mix(vec3(1.),vec3(.50,.47,.45),mol);
           vec3 mato=mix(vec3(.055,.115,.022),vec3(.20,.235,.055),smoothstep(.25,.72,c.r*.62+b.r*.42))*(.55+.45*a.r+.25*a.g);mato=mix(mato,mato*vec3(.42,.55,.5),vMa);mato=mix(mato,vec3(.21,.17,.07)*(.6+.6*a.g),smoothstep(.6,.78,b.g*.5+c.r*.5)*.5*(1.-vMa));
           vec3 gCor;vec2 gInc;gramado(vW.xz,b.g*.5+a.g*.5,gCor,gInc);mato*=gCor;
-          vec3 terra=mix(vec3(.20,.105,.06),vec3(.34,.21,.13),b.r)*(.7+.45*a.g+.2*f.b*pt);
+          float su=texture2D(ruido,vec2((vW.x+vW.z)*.045,vW.y*.012)).r,s2=texture2D(ruido,vec2((vW.x-vW.z)*.16,vW.y*.03)).g,ing=smoothstep(.06,.30,1.-normalize(cross(dFdx(vW),dFdy(vW))).y); // sulcos que a chuva abre no barranco
+          vec3 terra=mix(vec3(.17,.085,.05),vec3(.36,.215,.13),b.r*.6+su*.4)*(.62+.45*a.g+.24*f.b*pt)*mix(1.,.62+.75*smoothstep(.25,.7,su*.6+s2*.4),ing);terra=mix(terra,mato*.8,smoothstep(.60,.72,c.g*.35+a.r*.65)*.55);
           float esc=texture2D(ruido,vec2((vW.x+vW.z)*.031,vW.y*.0035)).r;
           vec3 rocha=mix(vec3(.12,.105,.095),vec3(.36,.32,.28),smoothstep(.3,.68,esc*.75+a.r*.3))*(.72+.4*a.g+.16*f.b*pt);rocha=mix(rocha,vec3(.10,.14,.04),smoothstep(.62,.75,c.g*.5+b.r*.5)*.6);
           diffuseColor.rgb=areia*w.x+mato*w.y+terra*w.z+rocha*w.w;
-          float AL=(on*.012*w.x*(1.-mol)+a.r*.03*w.y+a.r*.22*w.w)*pt+(b.r*.55*(w.w+w.y*.5))*md;
+          float AL=(on*.012*w.x*(1.-mol)+a.r*.03*w.y+a.r*.22*w.w+(su*.30+s2*.09)*ing*w.z)*pt+(b.r*.55*(w.w+w.y*.5))*md;
           vec4 dF=texture2D(incl,vW.xz*2.6)*2.-1.,dA=texture2D(incl,vW.xz*.55)*2.-1.;vec2 GR=dF.zw*(.20*w.x*(1.-mol)+.35*w.z)+gInc*.8*w.y+dA.xy*(.25*w.x*(1.-mol)+.8*w.z+1.1*w.w);float RG=mix(1.,.28,mol*w.x);`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90=mix(.22,1.,mol*w.x);') // grão e folha não têm brilho rasante: sem isto o chão desbota contra o sol
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=RG;')

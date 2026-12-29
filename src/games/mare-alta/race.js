@@ -137,11 +137,11 @@ export class Race {
     b.boost = rv.base * rv.skill * clamp(1 + gap * 0.0007, 0.9, 1.1);
     const ctl = { steer: clamp(diff * 3.2, -1, 1), throttle: sp < limit ? 1 : 0, brake: sp > limit + 2 ? 1 : 0, hand: false };
     b.step(dt, ctl);
-    rv.stuck = sp < 2 ? rv.stuck + dt : 0;
-    if (rv.stuck > 2.5) {
-      const p = r.at(rv.d);
-      b.place(p.x, p.z, r.heading(rv.d));
-      rv.stuck = 0;
+    // Preso é quem não avança na pista: parado ou roçando a mureta com as rodas girando. Volta ao traçado onde houver vaga
+    if (rv.d - (rv.marca ?? -99) > 6) { rv.marca = rv.d; rv.stuck = 0; } else rv.stuck += dt * (sp < 2 ? 1.6 : 1);
+    if (rv.stuck > 4 && !rv.done) {
+      let d = rv.d, p = r.at(d); for (let i = 0; i < 6 && this.pista.some((o) => o !== b && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 6); i++) p = r.at((d -= 7));
+      b.place(p.x, p.z, r.heading(d)); rv.stuck = 0; rv.passa = 0;
     }
   }
   step(dt) {
