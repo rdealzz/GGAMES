@@ -139,7 +139,7 @@ export class Horda extends Game {
   begin() {
     const p = this.player, I = this.map.zones.I;
     p.bebidas = new Set(); p.strip(); p.respawn(I[0].clone().lerp(I[I.length - 1], 0.5), -Math.PI / 2); // de frente para um portão e uma janela
-    p.guns = { 2: arma('vento'), 3: arma('faca') }; p.slot = 2; p.last = 3; p.money = this.ganhos = Z.inicio; p.granada = 2; p.vidaMax = Z.vida; p.ferido = 9; p.safe = 0;
+    p.guns = { 2: arma('vento'), 3: arma('faca') }; p.slot = 2; p.last = 3; p.money = this.ganhos = Z.inicio; p.granada = 2; p.vidaMax = Z.vida; p.ferido = 9; p.safe = 0; p.arranque = 1.18; // a corrida aqui rende menos: escapar da horda não pode ser de graça
     this.phase = 'live'; this.attack = ''; this.time = 0; this.pausa = 4;
     this.map.miraEm(p.pos); this.emit('round');
   }

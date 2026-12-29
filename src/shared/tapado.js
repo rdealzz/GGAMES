@@ -19,6 +19,10 @@ export class Tapado {
   /** Coisa que anda (carro, pessoa): grupo, onde está, raio e altura */
   movel(grupo, pos, raio, alto) { const l = []; grupo.traverse((o) => { if (o.isMesh) l.push(this.vigia(o)); }); const p = { grupo, pos, raio, alto, l, m: null, d: 0, movel: true, estava: false }; this.moveis.push(p); return p; }
 
+  /** Coisa que saiu de cena. E tudo de uma vez, para trocar de mapa */
+  tira(grupo) { this.moveis = this.moveis.filter((q) => q.grupo !== grupo); }
+  zera() { this.muros = []; this.pecas = []; this.moveis = []; }
+
   passo(cam) {
     const e = this.olho.setFromMatrixPosition(cam.matrixWorld), H = this.H.fill(-1e9), M = this.M, P = this.P, W = cam.matrixWorld.elements, ex = e.x, ez = e.z; M.length = P.length = 0;
     // Só interessa o que está na frente: meia abertura na diagonal, com folga. Olhando muito para cima ou para baixo, vale tudo
@@ -26,7 +30,7 @@ export class Tapado {
     const naFrente = (dx, dz, d, r) => d < r * 1.5 || dx * fx + dz * fz > corte * d - r * 1.2;
     for (const o of this.muros) { const dx = o.x - ex, dz = o.z - ez, d2 = dx * dx + dz * dz; if (d2 > ALCANCE * ALCANCE) continue; const d = Math.sqrt(d2); if (o.R / d < 0.02 || !naFrente(dx, dz, d, o.R)) continue; o.longe = d + o.R; M.push(o); }
     M.sort((a, b) => a.longe - b.longe);
-    const entra = (q) => { const dx = (q.x0 + q.x1) / 2 - ex, dz = (q.z0 + q.z1) / 2 - ez, r = Math.max(q.x1 - q.x0, q.z1 - q.z0) * 0.71; if (!naFrente(dx, dz, Math.hypot(dx, dz), r)) return; const a = Math.max(q.x0 - ex, 0, ex - q.x1), b = Math.max(q.z0 - ez, 0, ez - q.z1); q.d = Math.hypot(a, b); P.push(q); };
+    const entra = (q) => { const dx = (q.x0 + q.x1) / 2 - ex, dz = (q.z0 + q.z1) / 2 - ez, r = Math.max(q.x1 - q.x0, q.z1 - q.z0) * 0.71; if (!naFrente(dx, dz, Math.hypot(dx, dz), r)) { if (q.movel) { if (q.estava) { q.estava = false; for (const m of q.l) m.tapado = false; } } else q.m.tapado = false; return; } /* fora da vista quem decide é o quadro da câmera */ const a = Math.max(q.x0 - ex, 0, ex - q.x1), b = Math.max(q.z0 - ez, 0, ez - q.z1); q.d = Math.hypot(a, b); P.push(q); };
     for (const q of this.moveis) { if (!q.grupo.visible) continue; q.x0 = q.pos.x - q.raio; q.x1 = q.pos.x + q.raio; q.z0 = q.pos.z - q.raio; q.z1 = q.pos.z + q.raio; q.y1 = q.pos.y + q.alto; entra(q); }
     for (const q of this.pecas) if (q.m.visible) entra(q);
     P.sort((a, b) => a.d - b.d); let k = 0; this.escondidas = 0;

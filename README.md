@@ -36,7 +36,11 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 
 | Tecla | Ação |
 | --- | --- |
-| W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
+| W A S D, C, Espaço | andar, agachar, pular (Ctrl também agacha em tela cheia) |
+| Shift | correr, com a arma baixa; mirar ou atirar interrompe |
+| C correndo | rasteira |
+| Espaço andando para uma caixa ou mureta | subir com as mãos |
+| X ou Alt | andar em silêncio |
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
@@ -107,5 +111,8 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
+- `src/games/ultima-rodada/fighter.js`: física do movimento; velocidades, rasteira e escalada ficam em `ANDA`, no começo do arquivo
+- `src/games/ultima-rodada/corpo.js`: como o corpo se mexe (passos, peso, corrida, rasteira, escalada, queda)
+- `src/shared/tapado.js`: não desenha o que está atrás de prédio (Maré Alta e Última Rodada). Em Última Rodada, `tapa` em `map.js` diz quais prédios tapam e o que pode ser escondido
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela

@@ -89,10 +89,12 @@ export class Visao {
   update(dt, f, dx, dy, camera, light) {
     this.set(f.gun.id, f.gun.pintura ? { skin: f.gun.pintura } : f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
     const S = this.S, w = f.weapon, info = this.info, U = this.view.userData, sp = Math.hypot(f.vel.x, f.vel.z), run = clamp(sp / 5.2, 0, 1), hold = info.hold, melee = hold === 'knife', pist = hold === 'pistol';
-    this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt;
+    this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02 || f.corre > 0.2 || f.escala) this.look = 99; this.idle += dt;
     if (f.ground) this.bob += sp * dt * 1.8;
     this.amp = damp(this.amp || 0, f.ground ? run : run * 0.15, 10, dt);
-    const a = this.amp * (1 - f.crouch * 0.4), b = this.bob, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c;
+    // Corrida: a arma desce e cruza o peito, com um balanço maior. Recarregar no meio traz ela de volta. Escalando, sai da frente
+    this.corre = damp(this.corre || 0, f.reloading || this.gesto.startsWith('golpe') ? 0 : f.corre, 13, dt); this.deita = damp(this.deita || 0, f.deita, 12, dt); this.sobe = damp(this.sobe || 0, f.escala ? 1 : 0, 13, dt);
+    const a = this.amp * (1 - f.crouch * 0.4) * (1 - this.deita), b = this.bob, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c;
     const kick = S.kick.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
     const R = REST[w.scope ? 'sniper' : hold], n = this.idle, breathe = Math.sin(n * 1.7) * 0.0015 + Math.sin(n * 0.73 + 1) * 0.0008, vago = (Math.sin(n * 0.61) + Math.sin(n * 1.13 + 2)) * 0.0022, T = this.shot, passo = (1 - Math.cos(b * 2)) / 2;
 
@@ -108,6 +110,14 @@ export class Visao {
     const P = this.root.position, A = this.root.rotation;
     P.set(R[0] + Math.cos(b) * 0.0085 * a + sx * 0.32 - side * 0.0012 + F[0], R[1] - passo * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 - f.crouch * 0.008 + F[1], R[2] + kick * 0.62 + push + F[2]);
     A.set(kick * 0.62 + sy * 0.9 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + breathe * 1.6 - (melee ? 0.2 : 0) + F[3], (melee ? 0.62 : 0.045) + sx * 0.85 + Math.cos(b) * 0.007 * a + vago + F[4], roll * 0.5 - tilt * 1.5 + sx * 0.7 + (melee ? 0.2 : 0) + Math.cos(b) * 0.012 * a + vago * 1.4 + F[5], 'YXZ');
+    const cr = sua(this.corre) * (1 - e);
+    if (cr > 0.001) {
+      const x = Math.cos(b), y = Math.sin(b * 2);
+      if (pist || melee) { P.x += cr * (-0.015 + x * 0.02); P.y += cr * (-0.055 + y * 0.012); P.z += cr * (0.05 + x * 0.018); A.x += cr * (0.42 + y * 0.03); A.y += cr * (0.12 + x * 0.05); A.z += cr * (0.1 + x * 0.05); }
+      else { P.x += cr * (-0.03 + x * 0.024); P.y += cr * (-0.075 + y * 0.012); P.z += cr * 0.045; A.x += cr * (-0.2 + y * 0.03); A.y += cr * (0.62 + x * 0.06); A.z += cr * (0.24 + x * 0.05); }
+    }
+    if (this.deita > 0.001) { const k = this.deita * (1 - e); P.x -= k * 0.02; P.y += k * 0.012; A.z += k * 0.26; }
+    if (this.sobe > 0.001) { P.y -= this.sobe * 0.2; P.z += this.sobe * 0.03; A.x -= this.sobe * 0.5; A.z += this.sobe * 0.25; }
     if (e > 0 && !melee) { // arma no olho: a mira fica no centro exato da tela
       const M = MIRA[this.id], arco = Math.sin(e * Math.PI), pesa = 1 - e;
       P.set(lerp(P.x, Math.cos(b) * 0.0009 * a, e), lerp(P.y, -M.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
@@ -222,9 +232,10 @@ export class Visao {
     const giro = turn + phi + psi, vel = Math.abs(giro - (this.giro ?? giro)) / Math.max(dt, 1e-3); this.giro = giro; this.abre = damp(this.abre, clamp(vel / 9, 0, 1), 14, dt);
   }
   /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
-  leve(sim) { const s = this.sun.shadow; if (s.autoUpdate !== sim) return; s.autoUpdate = !sim; s.intensity = sim ? 0 : 1; }
+  leve(sim) { this.semSombra = sim; this.sun.shadow.intensity = sim ? 0 : 1; }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
+    const sh = this.sun.shadow; sh.autoUpdate = !sh.map || (this.capricha && !this.semSombra); if (!sh.autoUpdate && !this.semSombra && (this.vezSombra = !this.vezSombra)) sh.needsUpdate = true; // a sombra da arma nela mesma: quadro sim, quadro não
     r.render(this.scene, this.cam);
     r.getContext().depthRange(0, 1);
   }
