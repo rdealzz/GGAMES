@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
-import { Boneco, montar } from '../../shared/boneco.js';
+import { Boneco, USO, montar } from '../../shared/boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
 import { buildGun, GUN_INFO } from './models.js';
 
@@ -16,13 +16,13 @@ const ELENCO = {
   ],
   brasa: [
     { look: { tom: 0.4, etnia: [0.65, 0.3, 0.05], idade: 0.25, forte: 0.5, barba: 'rala', fio: 0.7, corCabelo: '#1a1512', olhos: '#5d6b4a', tracos: { mandibula: 0.5, serio: 0.35 }, corBlusa: '#7a2f27', corBlusa2: '#211d1e', estampa: 6, corBaixo: '#4a4639', corPes: '#4b3826', cabeca: 'balaclava', corCabeca: '#222426', altura: 1 }, kit: BRASA },
-    { look: { tom: 0.78, etnia: [0.25, 0.75, 0], idade: 0.2, forte: 0.55, barba: 'nada', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { serio: 0.3 }, blusa: 'jaqueta', manga: 0, corBlusa: '#4a3323', corBlusa2: '#8b8577', corBaixo: '#3f4145', corPes: '#2b2521', bandana: '#8c3420', cabeca: 'boneTras', corCabeca: '#24221f', altura: 1.02 }, kit: { ...BRASA, colete: '#4a453d', fita: '#3a362f', bolsos: 2 } },
+    { look: { tom: 0.78, etnia: [0.25, 0.75, 0], idade: 0.2, forte: 0.55, barba: 'nada', fio: 0.4, corCabelo: '#100d0c', olhos: '#3a2416', tracos: { serio: 0.3 }, blusa: 'jaqueta', couro: true, manga: 0, corBlusa: '#4a3323', corBlusa2: '#8b8577', corBaixo: '#3f4145', corPes: '#2b2521', bandana: '#8c3420', cabeca: 'boneTras', corCabeca: '#24221f', altura: 1.02 }, kit: { ...BRASA, colete: '#4a453d', fita: '#3a362f', bolsos: 2 } },
     { look: { tom: 0.22, etnia: [0.95, 0.05, 0], idade: 0.4, forte: 0.45, barba: 'nada', fio: 0.4, corCabelo: '#54371f', olhos: '#4c7186', tracos: { mandibula: 0.4, serio: 0.4 }, corBlusa: '#a08a5c', corBlusa2: '#43382a', estampa: 6, corBaixo: '#57503f', corPes: '#5a452f', cabeca: 'balaclava', furos: 1, corCabeca: '#4a3b2c', altura: 0.985 }, kit: { ...BRASA, colete: '#6b5a40', fita: '#584931' } },
   ],
 };
 const prontos = {};
 export function loadBodies() {
-  if (prontos.mare) return;
+  USO.value = 1; if (prontos.mare) return;
   for (const t of ['mare', 'brasa']) prontos[t] = ELENCO[t].map((e) => { const look = { ...BASE, ...e.look }; return { look, corpo: montar(look), veste: { ...e.kit, calca: look.corBaixo }, kit: null }; });
 }
 export function soltarCorpos() { for (const l of Object.values(prontos)) for (const p of l) { for (const g of [p.corpo.perto, p.corpo.longe, ...(p.kit || [])]) g?.dispose(); p.kit = null; } delete prontos.mare; delete prontos.brasa; }
@@ -144,7 +144,7 @@ export class Corpo extends Boneco {
     this.root.rotation.y = f.yaw + Math.PI;
     this.setGun(f.gun.id);
     const k = f.alive ? 1 : 0;
-    this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / f.weapon.reload : 0, since: f.sinceShot });
+    this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0, since: f.sinceShot });
     const longe = cam.distanceTo(f.pos) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
   }
   dispose() { this.gun.clear(); super.dispose(); }
