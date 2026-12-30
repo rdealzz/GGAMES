@@ -44,22 +44,27 @@ export class ViewModel {
   /** Facada rápida: a faca aparece já no golpe, sem ser sacada */
   facada(look) { this.set('faca', look); this.controle.pronta(); }
   inspect() { this.controle.inspeciona(); }
-  fire(w, forte) {
+  /** Um golpe de faca, ou um disparo. n: quantos tiros a rajada já tem */
+  fire(w, forte, n = 0) {
     if (w.melee) { this.controle.golpeia(forte); return; }
-    this.controle.dispara(); this.camadas.uma.atraso.empurra(this.camadas.uma.recuo.dispara(w.kick, this.impulsos.tiro)); this.arma.dispara(w.mudo);
+    const { recuo, queda } = this.camadas.uma, p = this.impulsos.tiro; this.controle.dispara(); queda.empurra(p.queda * recuo.dispara(w, n, p)); this.arma.dispara(w.fogo, this.estado.mira);
   }
   /** v: a força do pouso (Fighter.landed) */
-  land(v) { const p = this.impulsos.pouso; this.sente(-Math.min(p.maxQueda, v * p.queda), (Math.random() < 0.5 ? -1 : 1) * Math.min(p.maxTorce, v * p.torce)); }
+  land(v) { const p = this.impulsos.pouso; this.camadas.uma.queda.empurra(-Math.min(p.max, v * p.queda)); }
   jump() { this.camadas.uma.queda.empurra(this.impulsos.pulo); }
   get impulsos() { return (this.perfil || perfil('faca', 'knife')).impulsos; } // antes do primeiro quadro ainda não há arma na mão
+  /** Onde a boca do cano e a janela da cápsula aparecem no mundo. Pela luneta a arma não aparece: valem lugares fixos */
+  boca(camera, out) { return this.visivel ? this.noMundo(this.arma.boca(out, -0.02), camera) : out.set(0.05, -0.09, -0.7).applyMatrix4(camera.matrixWorld); }
+  janela(camera, out) { return this.visivel ? this.noMundo(out.fromArray(this.arma.info.eject), camera) : out.set(0.1, -0.09, -0.4).applyMatrix4(camera.matrixWorld); }
+  noMundo(p, camera) { this.arma.raiz.updateMatrix(); return this.lente.noMundo(p.applyMatrix4(this.arma.raiz.matrix), camera); }
 
   // ── Quadro a quadro
-  /** f: de quem são os olhos. dx, dy: o mouse. A câmera do jogo só interessa à luz */
-  update(dt, f, dx, dy, camera, bateSol) {
-    const { controle: C, camadas: K, arma, luz } = this, E = this.estado.le(f, dt, dx, dy); this.set(E.id, E.look);
+  /** f: de quem são os olhos. A câmera do jogo só interessa à luz */
+  update(dt, f, camera, bateSol) {
+    const { controle: C, camadas: K, arma, luz } = this, E = this.estado.le(f, dt); this.set(E.id, E.look); arma.fogo.passo(dt);
     const p = (this.perfil = perfil(E.id, E.classe)); K.liga(p); K.passo(dt, E); C.passo(dt, E, p, this.sente);
     this.postura.poe(p, K, C.desvio, E.mira); this.lente.ajusta(p, E.mira); arma.mexe(C, p, E.faca); this.giro.passo(dt, arma.pecas, E.faca, arma.knife, C.saque, C.olhar);
-    const m = this.molas; m.x = K.uma.atraso.X.x; m.y = K.uma.atraso.Y.x; m.tranco = K.uma.recuo.Z.x; this.bracos.passo(dt, E, C, arma, p, this.giro.abre, m); this.bracos.mostra(this.visivel, E.faca);
+    const m = this.molas; m.x = K.uma.atraso.X.x; m.y = K.uma.atraso.Y.x; m.tranco = K.uma.recuo.T.x; this.bracos.passo(dt, E, C, arma, p, this.giro.abre, m); this.bracos.mostra(this.visivel, E.faca);
     luz.passo(dt, camera, bateSol, BOCA.set(0, 0.06, E.info.muzzle - 0.05).add(arma.raiz.position), E.faca ? SEM_CLARAO : C.tiro, arma.brilho);
   }
   get visivel() { return this.arma.raiz.visible; }
@@ -69,7 +74,6 @@ export class ViewModel {
   // ── Desenho
   get cam() { return this.lente.cam; }
   get views() { return this.arma.vistas; }
-  get flashMat() { return this.arma.clarao.material; }
   get sunDir() { return this.luz.direcao; }
   aquece(r) { this.desenho.aquece(r); }
   comTudo(faz) { return this.desenho.comTudo(faz); }
@@ -77,6 +81,7 @@ export class ViewModel {
   filtro(r, nivel) { this.desenho.filtro(r, nivel); }
   marca(r) { this.desenho.marca(r); }
   render(r) { this.desenho.render(r); }
+  dispose() { this.arma.fogo.dispose(); }
   /** capricha: sombra da arma refeita todo quadro. vez: nos níveis baixos, se este quadro já fez a sombra do mapa */
   sombra(capricha, vez) { this.desenho.capricha = capricha; this.desenho.vezSombra = vez; }
 }

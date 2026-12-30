@@ -49,6 +49,8 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
+O tiro segue a escola do Counter-Strike: cada arma automática tem um desenho de recuo fixo, que dá para aprender e compensar. Parado ou agachado a bala sai certa; correndo ou no ar, não. Madeira, chapa e muretas finas não seguram fuzil, e bala de raspão no metal ou no concreto ricocheteia. Sangue e marca de acerto podem ser desligados em Ajustes.
+
 #### Movimento
 No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida.
 
@@ -145,13 +147,16 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto; a legenda das letras (escada, rampa, porta, objetos soltos) fica no começo do arquivo
+- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: números das armas (dano, recuo, precisão, peso), skins e o desenho de cada pintura
+- `src/games/ultima-rodada/coice.js` e `tranco.js`: desenho do recuo, recuperação e precisão; tranco da câmera a cada tiro. O peso da arma na mão está em `viewmodel/`
+- `src/games/ultima-rodada/materiais.js` e `balistica.js`: do que as coisas são feitas (quanto seguram a bala, como quebram, que som fazem); travessia de parede e ricochete
+- `src/games/ultima-rodada/efeitos.js`, `clarao.js` e `som.js`: poeira, lascas, faíscas, sangue, furos, cápsulas e riscos; fogo da boca do cano; som de tiro e batida, eco e ressonância do lugar
 - `src/games/ultima-rodada/fisica/`: física, sem nada de tela. `materiais.js` tem gravidade, atrito e quique; `convexo.js` e `colisao.js`, as formas e o encontro com o mapa; `andar.js`, quem anda; `corpos.js`, caixas e portas; `ragdoll.js`, corpos caídos; `arremesso.js`, granadas; `planta.js`, medidas de escadas, rampas e portas; `mundo.js` junta tudo e guarda peso e tamanho dos objetos. Roda em passos fixos (1/128 s para pessoas, 1/64 s para objetos) e a imagem mostra o ponto entre dois passos
 - `src/games/ultima-rodada/soltos.js`: modelos do que se move (caixas, portas, granadas)
 - `testes/`: conferem a física, os mapas e a arma em primeira pessoa sem navegador (`npm test`); `bancada.mjs` é a régua da arma
 - `src/games/ultima-rodada/medidas.js`: medidas das armas (cano, mira, janela da cápsula), só números; as regras e o desenho leem daqui
 - `src/games/ultima-rodada/viewmodel/`: a arma em primeira pessoa. O jogo só conhece `viewmodel.js`. `perfis.js` tem todos os números do movimento, por arma (atraso, inércia, balanço, respiração, recuo, repouso, mira); `estado.js` lê o jogador; `camadas.js` e `recuo.js` calculam o movimento; `controle.js` e `cartuchos.js`, qual gesto está em curso; `postura.js` junta tudo; `arma.js`, `faca.js` e `bracos.js` movem as peças e as mãos; `lente.js`, `luz.js` e `desenho.js` cuidam da imagem. Só a luz sabe para onde a câmera aponta
 - `gestos.js`, ao lado: curvas de sacar, recarregar, inspecionar e golpear
-- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera

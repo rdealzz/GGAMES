@@ -3,6 +3,7 @@ import { clamp, damp } from '../../shared/util.js';
 import { MOV, acelera, aceleraNoAr, anda as passos, freia, limita } from './movimento.js';
 import { WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './medidas.js';
+import { imprecisao, zera } from './coice.js';
 import { anda, desloca } from './fisica/andar.js';
 import { Colisao } from './fisica/colisao.js';
 import { G, materia } from './fisica/materiais.js';
@@ -24,7 +25,7 @@ export class Fighter {
     this.kills = this.deaths = 0;
     this.yaw = this.pitch = 0;
     this.guns = {};
-    this.punch = { x: 0, y: 0 };
+    this.punch = { x: 0, y: 0, vx: 0, vy: 0 }; // para onde o recuo levou a mira, e com que pressa
     this.rastro = { x: 0, z: 0 }; // a velocidade de instantes atrás: a diferença para a de agora é o tranco que câmera, arma e tronco sentem
     this.strip();
   }
@@ -37,8 +38,8 @@ export class Fighter {
     this.pos.copy(p); this.vel.set(0, 0, 0); this.antes.copy(p); this.vis.copy(p); this.deg = this.degAntes = this.caiu = this.tombo = 0; this.chaoN.x = this.chaoN.z = 0; this.chaoN.y = 1; this.chaoS = null; this.escorrega = false; this.apoiou = false;
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
-    this.crouch = this.abaixa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.use = 0; this.slow = 0; this.cansaco = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.crouch = this.abaixa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.sinceShot = 9; zera(this); this.manso = false;
+    this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.use = 0; this.slow = 0; this.cansaco = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
     this.passada = 0.5; this.pisou = this.landed = 0; this.hopped = false; this.sola = 'chao'; this.rastro.x = this.rastro.z = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
@@ -67,7 +68,7 @@ export class Fighter {
 
   /** Um passo: a vontade de andar é movimento.js, o encontro com o mundo é fisica/andar.js. wish = para onde quer ir (qualquer tamanho) */
   move(dt, wishX, wishZ, { walk = false, duck = false } = {}) {
-    this.duck = duck;
+    this.duck = duck; this.manso = walk || duck;
     this.agacha(dt, duck);
     this.slow = Math.max(0, this.slow - dt * 2.2); this.cansaco = Math.max(0, this.cansaco - dt * MOV.recupera);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
@@ -112,7 +113,7 @@ export class Fighter {
     const b = this.chaoS?.corpo, k = v * 1.8; if (b) b.impulso(0, -v * this.massa * 0.3, 0, this.pos.x, b.max.y, this.pos.z); if (v < 1.7) return;
     // k: o tranco que corpo, câmera e som sentem. Um pulo no plano pousa a 3,6 m/s e vale 6,5
     this.landed = k; this.passada = Math.round(this.passada) + 0.02; // os dois pés acabaram de bater
-    this.cansaco = Math.max(this.cansaco, Math.min(MOV.cansaMax, k * MOV.cansa));
+    this.cansaco = Math.max(this.cansaco, Math.min(MOV.cansaMax, k * MOV.cansa)); this.susto = Math.max(this.susto, Math.min(0.06, k * 0.007)); // e bater no chão sacode a mira (coice.js)
     if (k > 8) { const q = 1 - Math.min(0.35, (k - 8) / 12); this.vel.x *= q; this.vel.z *= q; } // queda alta também come o embalo
     if (v > 7.6) this.tombo = v;
   }
@@ -120,14 +121,7 @@ export class Fighter {
   inerte(dt) { const v = this.vel, k = Math.exp(-(this.ground ? 5 : 0.2) * dt); v.x *= k; v.z *= k; anda(this.map.col, this, dt, RADIUS); }
   desloca(x, z) { desloca(this.map.col, this, x, z, RADIUS); }
 
-  inaccuracy() {
-    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / MOV.corrida;
-    let s = w.scope && this.scoped ? w.scoped : w.spread;
-    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? this.cansaco * 0.06 : 0.09); // logo depois do pouso a mira ainda balança
-    s += Math.min(this.shots, 12) * w.spread * 0.14;
-    if (!w.scope) s *= 1 - 0.68 * this.ads; // pela mira o tiro sai bem mais junto
-    return s * (1 - this.crouch * 0.25);
-  }
+  inaccuracy() { return imprecisao(this); }
 
   // Teste do tiro contra cabeça (esfera), tronco e pernas.
   hit(o, d, max) {

@@ -1,8 +1,9 @@
-import { Spring, clamp, damp } from '../../../shared/util.js';
+import { clamp, damp } from '../../../shared/util.js';
+import { Mola } from '../mola.js';
 import { Recuo } from './recuo.js';
 
 export const EIXOS = ['x', 'y', 'z', 'gx', 'gy', 'gz'];
-export const afina = (m, [k, c]) => { m.k = k; m.c = c; };
+const afina = (m, [w, z]) => { m.w = w; m.z = z; }, nova = () => new Mola(1, 0.5);
 const onda = (l, t) => { let v = 0; for (const [w, a, k] of l) v += Math.sin(t * w + a) * k; return v; };
 
 // Cada camada olha o estado e escreve os seus sinais em `s`, na ordem de `sinais`. Não sabe onde a arma está nem quanto vai movê-la:
@@ -11,20 +12,20 @@ const onda = (l, t) => { let v = 0; for (const [w, a, k] of l) v += Math.sin(t *
 
 /** A vista vira e a arma chega depois */
 class Atraso {
-  sinais = ['x', 'y']; X = new Spring(0, 0); Y = new Spring(0, 0);
-  liga(p) { afina(this.X, p.mola); afina(this.Y, p.mola); }
-  empurra(v) { this.X.v += v; }
+  sinais = ['x', 'y', 'rola']; X = nova(); Y = nova(); R = nova();
+  liga(p) { afina(this.X, p.molaX); afina(this.Y, p.molaY); afina(this.R, p.molaRola); }
   passo(dt, E, p, s) {
-    const q = Math.max(dt * 60, 0.3), solta = 1 - E.mira * p.cai;
-    s[0] = this.X.step(dt, clamp((E.dx * p.porX) / q, -p.maxX, p.maxX)) * solta; s[1] = this.Y.step(dt, clamp((E.dy * p.porY) / q, -p.maxY, p.maxY)) * solta;
+    const solta = 1 - E.mira * p.cai, x = clamp(clamp(E.girou, -9, 9) * p.porGiro, -p.maxX, p.maxX), y = clamp(-clamp(E.inclinou, -7, 7) * p.porGiro * p.vertical, -p.maxY, p.maxY);
+    s[0] = this.X.passo(dt, x) * solta; s[1] = this.Y.passo(dt, y) * solta; s[2] = this.R.passo(dt, x) * solta;
   }
 }
-/** O corpo anda, arranca e freia, e a arma tem massa */
+/** O corpo anda, arranca e freia, e a arma tem massa: arrancar joga a arma para trás, frear joga para a frente */
 class Embalo {
-  sinais = ['lado', 'frente', 'tomba']; L = new Spring(0, 0); F = new Spring(0, 0); T = new Spring(0, 0);
-  liga(p) { afina(this.L, p.lado.mola); afina(this.F, p.frente.mola); afina(this.T, p.tomba.mola); }
-  passo(dt, E, { lado: l, frente: f, tomba: t }, s) {
-    s[0] = this.L.step(dt, clamp(E.lado * l.v + E.trancoLado * l.t, -l.max, l.max)); s[1] = this.F.step(dt, clamp(E.frente * f.v + E.trancoFrente * f.t, -f.max, f.max)); s[2] = this.T.step(dt, clamp(E.lado * t.v + E.trancoLado * t.t, -t.max, t.max));
+  sinais = ['lado', 'frente']; L = nova(); F = nova();
+  liga(p) { afina(this.L, p.lado.mola); afina(this.F, p.frente.mola); }
+  passo(dt, E, { lado: l, frente: f }, s) {
+    this.L.bate(clamp(-E.arrancoLado, -1.2, 1.2) * l.arranco); this.F.bate(clamp(-E.arrancoFrente, -1.2, 1.2) * f.arranco);
+    s[0] = this.L.passo(dt, clamp(E.lado * l.v, -l.max, l.max)); s[1] = this.F.passo(dt, clamp(E.frente * f.v, -f.max, f.max));
   }
 }
 /** Balanço de andar, no mesmo passo da câmera e do som */
@@ -35,17 +36,19 @@ class Passo {
     s[0] = Math.sin(b) * a; s[1] = ((1 + Math.cos(b * 2)) / 2) * a; s[2] = Math.sin(b * 2) * a;
   }
 }
-class Folego { sinais = ['ar']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t); } }
-class Tremor { sinais = ['mao']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t); } }
+class Folego { sinais = ['ar']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * (1 - E.agachado * p.agachado); } }
+class Tremor { sinais = ['mao']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * (1 - E.agachado * p.agachado); } }
 class Queda {
-  sinais = ['v']; V = new Spring(0, 0);
+  sinais = ['v']; V = nova();
   liga(p) { afina(this.V, p.mola); }
-  empurra(v) { this.V.v += v; }
-  passo(dt, E, p, s) { s[0] = this.V.step(dt, E.chao ? 0 : clamp(E.velY * p.porV, -p.max, p.max)); }
+  empurra(v) { this.V.bate(v); }
+  passo(dt, E, p, s) { s[0] = this.V.passo(dt, E.chao ? 0 : clamp(E.velY * p.porV, -p.max, p.max)); }
 }
+/** A câmera acompanha só parte do recuo; o resto a arma mostra, apontando para onde a bala vai */
+class Rumo { sinais = ['lado', 'cima']; passo(dt, E, p, s) { const k = E.faca ? 0 : (1 - E.mira) * p.sobra; s[0] = E.desvioX * k; s[1] = E.desvioY * k; } }
 class Agachado { sinais = ['a']; passo(dt, E, p, s) { s[0] = E.agachado; } }
 
-const CAMADAS = { atraso: Atraso, embalo: Embalo, passo: Passo, folego: Folego, tremor: Tremor, queda: Queda, agachado: Agachado, recuo: Recuo };
+const CAMADAS = { atraso: Atraso, embalo: Embalo, passo: Passo, folego: Folego, tremor: Tremor, queda: Queda, agachado: Agachado, recuo: Recuo, rumo: Rumo };
 
 /** Tabela { sinal: { eixo: ganho } } em números corridos: 6 por sinal. Nome errado para aqui, e não numa arma que não se mexe */
 function corridos(nome, sinais, tabela) {

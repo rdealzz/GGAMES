@@ -10,6 +10,7 @@ import { montaCenario } from './cenario.js';
 import { Pecas } from './pecas.js';
 import { Soltos } from './soltos.js';
 import { Rebate, vesteRebate } from './rebate.js';
+import { DA_TEXTURA, MATERIAL } from './materiais.js';
 import { Colisao } from './fisica/colisao.js';
 import { Mundo } from './fisica/mundo.js';
 import { ALTO, LAJE, ergue, lePlanta } from './fisica/planta.js';
@@ -17,7 +18,8 @@ import { ALTO, LAJE, ergue, lePlanta } from './fisica/planta.js';
 export const CELL = 2;
 const HEIGHT = { C: ALTO.C, E: ALTO.E, c: 1.1, w: 1.05 };
 export const FEITOS = { porto: { tablado: 'concreto', escada: 'concreto', rampa: 'madeira' }, vila: { tablado: 'pedra', escada: 'pedra', rampa: 'pedra' }, estacao: { tablado: 'concreto', escada: 'concreto', rampa: 'concreto' }, quarentena: { tablado: 'concreto', escada: 'concreto', rampa: 'madeira' } };
-const RD = new THREE.Vector3();
+const PISOS = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' }; // do que é o chão de cada mapa
+const RD = new THREE.Vector3(), PERTO = [];
 const VIZ = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]], CHAO = { t: 0, x: 0, y: 0, z: 0, s: null }; // VIZ: na ordem dos bits de `vai`
 const MOLHA = { porto: 0.1, vila: 0.06, estacao: 0.62, quarentena: 0.34 }; // poças no chão
 
@@ -50,6 +52,7 @@ export class GameMap {
     this.buildNav();
     this.mundo = new Mundo(this.col, this.planta); if (renderer !== null) this.vistos = new Soltos(this); // o que a física move, e o que se vê disso
   }
+  get chao() { return PISOS[this.id]; }
   cell(i, j) { return new THREE.Vector3((i + 0.5) * CELL - this.w2, 0, (j + 0.5) * CELL - this.d2); }
   inSite(p) {
     for (const k in this.bounds) { const b = this.bounds[k]; if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return k; }
@@ -122,7 +125,7 @@ export class GameMap {
   colide() {
     const T = this.theme, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
     const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', BLOCO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
-    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE);
+    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE).parede = true;
     for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1, false, BLOCO);
     for (const r of this.rects('c')) for (let x = r.x0 + 1; x < r.x1; x += CELL) for (let z = r.z0 + 1; z < r.z1; z += CELL) this.solid(x - 0.72, 0, z - 0.72, x + 0.72, HEIGHT.c, z + 0.72, false, BAIXO);
     for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
@@ -137,7 +140,7 @@ export class GameMap {
     const sc = this.scene, T = this.theme, { w2, d2 } = this;
     abreSuperficies(renderer, lado);
     const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
-    sc.add(...c.malhas, ...c.longe);
+    sc.add(...c.malhas, ...c.longe); this.guardaParedes(c.paredes);
     // Só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada. Friso, grade e cano ficam de fora: são muitos triângulos e não tapam nada
     const tapam = (g) => { const a = g.attributes.position.array; let s = 0; for (let i = 0; i < a.length; i += 9) { const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2], vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; } return s / (a.length / 9) > 0.1; }; // metros quadrados por triângulo
     for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra' && tapam(m.geometry)) { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
@@ -236,7 +239,38 @@ export class GameMap {
 
   // ── Colisão e linha de visão ──
   // Devolve a distância até a primeira coisa (ou `max`), com a normal da face, o material e o corpo solto acertado, se for um
-  ray(o, d, max = 200, soltos = true) { const r = this.col.raio(o, d, max, CHAO, soltos); return { dist: r.t, normal: r.s ? new THREE.Vector3(r.x, r.y, r.z) : null, feito: r.s?.feito, corpo: r.s?.corpo ?? null }; }
+  ray(o, d, max = 200, soltos = true) { const r = this.col.raio(o, d, max, CHAO, soltos); return { dist: r.t, normal: r.s ? new THREE.Vector3(r.x, r.y, r.z) : null, feito: r.s?.feito, corpo: r.s?.corpo ?? null, parede: !!r.s?.parede }; }
+  // Fachadas separadas pelo plano em que estão: achar a certa é olhar três ou quatro, não o mapa inteiro
+  guardaParedes(l) {
+    this.paredes = new Map();
+    for (const { f, m, y0, y1 } of l) { const eixo = f.n[0] ? 0 : 2, o = f.P(0, 0, 0), k = `${eixo}|${o[eixo].toFixed(1)}`; if (!this.paredes.has(k)) this.paredes.set(k, []); this.paredes.get(k).push({ s: f.n[eixo], ini: o[2 - eixo], len: f.len, y0, y1, m: DA_TEXTURA[m] || m, vaos: f.vaos, relevos: f.relevos || [] }); }
+  }
+  feitoEm(p, h) { return this.pele(p, h)[0]; }
+  /** O que se vê no ponto `p` da batida `h`: [material, quanto salta da parede]. Porta de aço, vidraça, coluna e batente contam, não só o prédio */
+  pele(p, h) {
+    if (h.feito === 'chao') return [this.chao, 0]; if (!h.parede || Math.abs(h.normal.y) > 0.5) return [DA_TEXTURA[h.feito] || h.feito, 0];
+    const eixo = Math.abs(h.normal.x) > 0.5 ? 0 : 2, s = Math.sign(h.normal.getComponent(eixo)), l = this.paredes?.get(`${eixo}|${p.getComponent(eixo).toFixed(1)}`), a = p.getComponent(2 - eixo);
+    if (l) for (const q of l) { const u = a - q.ini; if (q.s !== s || u < 0 || u > q.len || p.y < q.y0 || p.y > q.y1) continue; const v = q.vaos.find((v) => u > v[0] && u < v[1] && p.y > v[2] && p.y < v[3]); let feito = v?.[4] || q.m, sai = v ? -0.12 : 0;
+      for (const r of q.relevos) if (r[4] > sai && u > r[0] && u < r[1] && p.y > r[2] && p.y < r[3]) { sai = r[4]; const m = DA_TEXTURA[r[5]] || r[5]; if (MATERIAL[m]) feito = m; } return [feito, sai]; }
+    return [h.feito, 0];
+  }
+  /** O bloco em volta de um ponto, se houver. `soltos`: conta também caixas e portas */
+  blocoEm(x, y, z, soltos = true) {
+    const L = this.col.perto(x - 1e-3, y - 1e-3, z - 1e-3, x + 1e-3, y + 1e-3, z + 1e-3, PERTO, soltos);
+    fora: for (const s of L) { if (s.vaza || s === this.col.terra) continue; const { WN, WD, forma } = s.p; for (let f = 0; f < forma.nf; f++) if (WN[f * 3] * x + WN[f * 3 + 1] * y + WN[f * 3 + 2] * z > WD[f]) continue fora; return s; }
+    return null;
+  }
+  /** A bala está em `p`, na pele de um bloco. Diz por onde ela sai e a que distância, juntando blocos encostados; null se há mais de `max` metros de miolo */
+  atravessa(p, v, max) {
+    let t = 1e-3, ultimo = null; const n = new THREE.Vector3();
+    for (let k = 0; k < 8; k++) {
+      const x = p.x + v.x * t, y = p.y + v.y * t, z = p.z + v.z * t; if (t > max || y < 0) return null;
+      const s = this.blocoEm(x, y, z); if (!s) return ultimo && { dist: t, normal: n, feito: ultimo.feito, parede: !!ultimo.parede, corpo: ultimo.corpo ?? null };
+      const { WN, WD, forma } = s.p; let sai = 1e9; for (let f = 0; f < forma.nf; f++) { const a = WN[f * 3], b = WN[f * 3 + 1], c = WN[f * 3 + 2], d = a * v.x + b * v.y + c * v.z; if (d < 1e-9) continue; const q = (WD[f] - a * p.x - b * p.y - c * p.z) / d; if (q < sai) { sai = q; n.set(a, b, c); } }
+      t = sai + 1e-3; ultimo = s;
+    }
+    return null;
+  }
   /** `soltos`: caixas e portas também tapam a vista */
   clear(a, b, soltos = true) {
     RD.subVectors(b, a); const l = RD.length(); return this.col.raio(a, RD.divideScalar(l || 1), l, CHAO, soltos).t >= l - 0.01;

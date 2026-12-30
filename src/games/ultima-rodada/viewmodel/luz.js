@@ -4,7 +4,7 @@ import { MAO } from '../models.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];
 const ALTO = new THREE.Vector3(-0.75, 0.1, 0.35), CHAVE = 1.55, AMBIENTE = 0.5; // de onde vem o céu aberto, na sombra; luz dele e do ambiente na mão e na arma
-const DURA_CLARAO = 0.06;
+const DURA_CLARAO = 0.07;
 
 // A luz do mapa chegando à arma e às mãos. É o único lugar desta pasta que sabe para onde a vista aponta, porque o sol
 // não gira com ela. Nada do movimento passa por aqui.
@@ -33,7 +33,7 @@ export class Luz {
     sol.position.copy(V.set(0, 1, 0).applyQuaternion(Q).add(ALTO).normalize().lerp(V2.copy(this.direcao).applyQuaternion(Q), k).normalize()).multiplyScalar(3).add(sol.target.position);
     // O reflexo do mapa chega girado para a vista
     MAO.sondaQ.value.setFromMatrix4(M4.makeRotationFromQuaternion(camera.quaternion)); MAO.sondaC.value.copy(camera.position); this.cena.environmentRotation.setFromQuaternion(Q);
-    this.clarao.position.copy(boca); this.clarao.intensity = tiro < DURA_CLARAO ? 1.1 * brilho * (1 - tiro / DURA_CLARAO) : 0;
+    this.clarao.position.copy(boca); this.clarao.intensity = tiro < DURA_CLARAO ? 1.5 * brilho * (1 - tiro / DURA_CLARAO) ** 2 : 0; // a luz do gás cai depressa
     const L = mapa.lampadas; if (!L.length) { for (const p of this.postes) p.intensity = 0; return; }
     L.sort((a, b) => a.position.distanceToSquared(camera.position) - b.position.distanceToSquared(camera.position)); this.postes.forEach((p, i) => { p.intensity = L[i].intensity; p.color.copy(L[i].color); p.position.copy(L[i].position).sub(camera.position).applyQuaternion(Q); });
   }

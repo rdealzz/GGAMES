@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { Brain, LEVELS } from './bot.js';
 import { Fighter } from './fighter.js';
+import { atingidos, percorre } from './balistica.js';
+import { direcao, dispara, recupera } from './coice.js';
 import { voa } from './fisica/arremesso.js';
 import { PASSO } from './fisica/materiais.js';
-import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from './weapons.js';
+import { BOMBA, GEAR, WEAPONS, newGun, recarga } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
@@ -134,58 +136,42 @@ export class Game {
     f.safe = 0;
     return true;
   }
-  // Direção de um tiro, já com a imprecisão
-  direcao(f, spread, d) {
-    const r = Math.sqrt(Math.random()) * spread, a = Math.random() * 6.283, pitch = f.pitch + f.punch.y + Math.sin(a) * r, yaw = f.yaw + f.punch.x + Math.cos(a) * r;
-    return d.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  }
-  // Bala a menos e coice
+  // Bala a menos e recuo
   coice(f) {
-    const w = f.weapon;
-    f.gun.ammo--;
-    if (f.isPlayer) { const k = recoilStep(w, f.shots), q = 1 - 0.2 * f.ads; f.punch.y += k.up * q; f.punch.x += k.side * q; }
-    f.shots++;
+    const w = f.weapon; f.gun.ammo--; f.sinceShot = 0; dispara(f, w, f.ads);
     if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = -0.55; } // sai da luneta para puxar o ferrolho e volta sozinho
   }
   fire(f, heavy = false) {
     if (!this.gatilho(f, heavy)) return false;
     const w = f.weapon;
-    f.eye(o);
-    if (w.chumbos) return this.chumbos(f, w);
-    this.direcao(f, w.melee ? 0 : f.inaccuracy(), d);
-    const max = w.melee ? 1.9 : 150, wall = this.map.ray(o, d, max);
-    let best = null, who = null;
-    for (const t of this.fighters) {
-      if (t === f || !t.alive || !this.enemy(f, t)) continue;
-      const h = t.hit(o, d, best ? best.dist : wall.dist);
-      if (h) { best = h; who = t; }
-    }
-    if (!w.melee) this.coice(f);
-    f.sinceShot = 0;
-    const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
-    this.emit('shot', f, end, best ? null : wall.normal, wall.feito, wall.corpo);
-    if (!best && wall.corpo) this.mundo.tiro(wall.corpo, end, d, empurra(w, heavy));
-    if (who) {
-      let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
-      if (best.part === 'head') dmg *= w.head || 1.6;
-      if (best.part === 'legs') dmg *= 0.75;
-      if (w.melee && Math.cos(who.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
-      this.damage(who, dmg, f, best.part, w.pen ?? 0.8, w.name, golpe(end, d, empurra(w, heavy)));
-    }
+    if (w.melee) return this.golpe(f, w, heavy);
+    const soma = new Map(), tiros = this.balas(f, w, soma);
+    this.emit('shot', f, tiros);
+    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name, s.fim);
     return true;
   }
-  // Tiro de escopeta: cada chumbo tem seu caminho; o dano de quem levou vários é somado
-  chumbos(f, w) {
-    const soma = new Map(), abre = f.inaccuracy() + w.cone * (1 - 0.35 * f.ads), saidas = [];
-    for (let k = 0; k < w.chumbos; k++) {
-      this.direcao(f, abre, d); const wall = this.map.ray(o, d, 150); let best = null, who = null;
-      for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
-      if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.fim = golpe(o.clone().addScaledVector(d, best.dist), d, empurra(w) * ((s.n = (s.n || 0) + 1))); s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
-      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito, wall.corpo]); if (!best && wall.corpo) this.mundo.tiro(wall.corpo, saidas.at(-1)[0], d, empurra(w));
-    }
-    this.coice(f); f.sinceShot = 0;
-    this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
-    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name, s.fim);
+  /** As balas de um disparo, com o caminho de cada uma. Quem levou várias tem o dano somado em `soma` */
+  balas(f, w, soma) {
+    const tiros = []; f.eye(o);
+    for (let k = 0; k < (w.chumbos || 1); k++) tiros.push(percorre(this.map, o, direcao(f, w, d), w, (b, max) => this.alvos(f, w, b, max, soma)));
+    for (const t of tiros) for (const m of t.marcas) if (m.corpo && m.tipo !== 'sai') this.mundo.tiro(m.corpo, m.p, m.v, empurra(w) * m.forca); // caixa e porta levam o embalo da bala
+    this.coice(f); return tiros;
+  }
+  alvos(f, w, b, max, soma) {
+    return atingidos(b, max, this.fighters, (t) => t !== f && t.alive && this.enemy(f, t), (t, h, b) => this.soma(soma, t, h, w, b.forca * Math.pow(w.falloff, (b.andou + h.dist) / 1.4), b), () => 0.45 / w.passa); // fuzil passa por uma pessoa, pistola não
+  }
+  /** `fim`: de onde veio o golpe e com que embalo, para o corpo cair para o lado certo */
+  soma(soma, t, h, w, k, b) {
+    let s = soma.get(t); if (!s) soma.set(t, (s = { dano: 0, part: h.part, n: 0 }));
+    s.fim = golpe(b.p.clone().addScaledVector(b.v, h.dist), b.v, empurra(w) * (s.n += b.forca));
+    s.dano += w.dmg * k * (h.part === 'head' ? w.head : h.part === 'legs' ? 0.75 : 1); if (h.part === 'head') s.part = 'head';
+  }
+  golpe(f, w, heavy) {
+    f.eye(o); f.sinceShot = 0; direcao(f, w, d);
+    const wall = this.map.ray(o, d, 1.9); let best = null, who = null;
+    for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
+    this.emit('golpe', f, who ? null : wall.normal && o.clone().addScaledVector(d, wall.dist), wall); if (!who && wall.corpo) this.mundo.tiro(wall.corpo, q.copy(o).addScaledVector(d, wall.dist), d, empurra(w, heavy));
+    if (who) this.damage(who, w.dmg * (heavy ? 1.45 : 1) * (best.part === 'head' ? 1.6 : best.part === 'legs' ? 0.75 : 1) * (Math.cos(who.yaw - f.yaw) > 0.4 ? 3 : 1), f, best.part, 0.8, w.name, golpe(o.clone().addScaledVector(d, best.dist), d, empurra(w, heavy))); // golpe pelas costas vale o triplo
     return true;
   }
   /** `fim`: ponto, direção e força do golpe; é o que joga o corpo para trás */
@@ -309,10 +295,7 @@ export class Game {
     for (const f of this.fighters) {
       f.safe -= dt;
       f.cool -= dt; f.sinceShot += dt;
-      const calm = f.sinceShot > 60 / (f.weapon.rpm || 600) + 0.06;
-      if (calm) f.shots = Math.max(0, f.shots - dt * 22);
-      const k = Math.exp(-(calm ? 9 : 1.6) * dt);
-      f.punch.x *= k; f.punch.y *= k;
+      recupera(f, dt);
       if (f.reloading > 0 && f.weapon.bomba) { // cartucho a cartucho
         const R = f.rec, i = clamp(Math.floor(((R.t - f.reloading) / R.k - BOMBA.entra) / BOMBA.cada + 0.24), 0, R.n);
         if (i > R.postos) { const n = Math.min(f.gun.reserve, Math.floor((i * R.falta) / R.n) - Math.floor((R.postos * R.falta) / R.n)); f.gun.ammo += n; f.gun.reserve -= n; R.postos = i; this.emit('cartucho', f); }

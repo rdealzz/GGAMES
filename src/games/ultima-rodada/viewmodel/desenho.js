@@ -15,10 +15,10 @@ export class Desenho {
   aquece(r) { this.comTudo(() => { this.marca(r); this.render(r); }); }
   /** Põe todas as armas em cena só enquanto `faz` roda */
   comTudo(faz) {
-    const { raiz, clarao: F, vistas } = this.arma, l = [...raiz.children]; for (const v of Object.values(vistas)) raiz.add(v); const vis = F.visible; F.visible = true; F.frustumCulled = false; raiz.add(F);
+    const { raiz, fogo, vistas } = this.arma, l = [...raiz.children]; for (const v of Object.values(vistas)) raiz.add(v); fogo.amostra(); raiz.add(fogo.mesh);
     const fora = []; this.cena.traverse((o) => { if (o.isMesh && (o.frustumCulled || !o.visible)) { fora.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); // lente e relógio ficam fora do quadro e só subiam no meio da partida
     const res = faz(); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
-    F.visible = vis; raiz.clear(); for (const o of l) raiz.add(o); return res;
+    fogo.apaga(); raiz.clear(); for (const o of l) raiz.add(o); return res;
   }
   /** Texturas de lado: mais leituras na placa boa, menos na fraca */
   filtro(r, nivel) {
