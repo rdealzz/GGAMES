@@ -9,6 +9,8 @@ import { NP, junto, mistura } from './maos.js';
 import { PEGADAS } from './pegadas.js';
 import { inv } from './skins.js';
 import { BOMBA } from './weapons.js';
+import { magra } from './magra.js';
+import { LEVE } from '../../shared/leve.js';
 
 // Mola amortecida: dá peso à arma
 class Spring {
@@ -51,7 +53,7 @@ export class Visao {
     this.flash = new THREE.Sprite(this.flashMat);
   }
   // Monta tudo antes da partida para não travar na primeira troca
-  prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
+  prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); this.maos.afinada = null; if (LEVE.on) for (const v of Object.values(this.views)) this.afina(v, true); }
   aquece(r) { this.comTudo(() => { this.marca(r); this.render(r); }); }
   /** Põe todas as armas em cena só enquanto `faz` roda */
   comTudo(faz) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
@@ -241,8 +243,12 @@ export class Visao {
     const a = nivel > 3 ? 4 : nivel > 1 ? 2 : 1, v = this.root.children[0], F = (this.filtrado ??= []); if (F[0] === a && F[1] === v && F[2] === this.maos) return;
     this.filtrado = [a, v, this.maos]; filtraTudo(r, this.scene, a);
   }
-  /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
-  leve(sim) { this.semSombra = sim; this.sun.shadow.intensity = sim ? 0 : 1; }
+  /** Placa fraca: sem a sombra da mão na arma, e com malhas de um quinto dos triângulos. As outras armas se afinam uma por vez, com o jogo andando */
+  leve(sim) {
+    this.semSombra = sim; this.sun.shadow.intensity = sim ? 0 : 1; const v = this.view; if (v && (v.afinada !== sim || this.maos.afinada !== sim)) { this.afina(v, sim); this.afina(this.maos, sim, this.maos.d.g, this.maos.e.g); }
+    if (sim && (this.espera = (this.espera || 0) + 1) > 40) { this.espera = 0; const o = Object.values(this.views).find((x) => !x.afinada); if (o) this.afina(o, true); }
+  }
+  afina(dono, sim, ...raizes) { dono.afinada = sim; for (const r of raizes.length ? raizes : [dono]) r.traverse((o) => { if (o.isMesh) o.geometry = sim ? magra((o.userData.cheia ??= o.geometry)) : o.userData.cheia || o.geometry; }); }
   /** Só a profundidade de braços e arma, antes do cenário (ver post.js) */
   marca(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;

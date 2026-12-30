@@ -188,8 +188,10 @@ const LUZ = `#include <lights_physical_pars_fragment>
     vec3 W=vec3(.13,.065,.035),k=mix(vec3(dot(gN,L)),vec3(dot(N,L)),vec3(.55,.85,1.)),f=pow(clamp((k+W)/(1.+W),0.,1.),1.+W)*(2.+W)/(2.+2.*W);
     r.directDiffuse+=dl.color*f*m.diffuseContribution*RECIPROCAL_PI;
     r.directSpecular+=dl.color*saturate(dot(N,L))*(brG(N,V,L,m.roughness,.028)*.80+brG(normalize(mix(gN,N,.8)),V,L,m.roughness*.62,.028)*.20);}
+  #ifndef LEVE
   #undef RE_Direct
-  #define RE_Direct RE_Gente`;
+  #define RE_Direct RE_Gente
+  #endif`;
 
 export function materialGente() {
   if (MAT) return MAT;

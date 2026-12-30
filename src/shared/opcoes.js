@@ -8,7 +8,7 @@ export const opt = {
   get alvo() { return store.get('alvo', 75); }, set alvo(v) { store.set('alvo', v); },
   get quality() { return store.get('quality', 'auto'); }, set quality(v) { store.set('quality', v); },
 };
-const Q = { auto: 'Automática (mais fluida)', baixa: 'Baixa (1080p)', media: 'Média (1080p)', alta: 'Alta', ultra: 'Ultra' };
+const Q = { auto: 'Automática (mais fluida)', baixa: 'Baixa (para placa fraca)', media: 'Média (1080p)', alta: 'Alta', ultra: 'Ultra' };
 const ALVOS = { 60: '60 FPS, imagem mais bonita', 75: '75 FPS', 120: '120 FPS', 999: 'Máxima do monitor' };
 export const displaySettings = () => `<label>Desfoque de movimento<input name="blur" type="range" min="0" max="1" step="0.1" value="${opt.blur}"></label><label>Qualidade<select name="quality">${Object.entries(Q).map(([k, n]) => `<option value="${k}" ${k === opt.quality ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>Fluidez<select name="alvo">${Object.entries(ALVOS).map(([k, n]) => `<option value="${k}" ${+k === opt.alvo ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${document.fullscreenEnabled ? `<label>Tela cheia na partida<input name="cheia" type="checkbox" ${opt.cheia ? 'checked' : ''}></label>` : ''}<label>Mostrar FPS<input name="fps" type="checkbox" ${opt.fps ? 'checked' : ''}></label>${tela.gargalo() ? `<small class="gargalo">${tela.gargalo()}</small>` : ''}`;
 export function bindDisplay(root, on) {

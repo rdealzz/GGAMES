@@ -43,13 +43,13 @@ vec4 sondaRaio(vec3 d,float nivel){
   float t=mix(sondaK.z,500.,smoothstep(.4,.85,d.y)); if(d.y<0.)t=min(t,max(w.y-sondaK.w,.02)/-d.y);
   vec3 o=w-sondaP[f]; float longe=1.-smoothstep(14.,30.,length(o)); return vec4(clamp(textureLod(sonda,o+d*t,nivel).rgb,vec3(0.),vec3(40.)),longe*sondaK.x); }
 `;
-const lugar = (s) => s.replace('#include <envmap_physical_pars_fragment>', LER + THREE.ShaderChunk.envmap_physical_pars_fragment
+const lugar = (s) => s.replace('#include <envmap_physical_pars_fragment>', '#ifdef LEVE\n' + THREE.ShaderChunk.envmap_physical_pars_fragment + '\n#else\n' + LER + THREE.ShaderChunk.envmap_physical_pars_fragment
   .replace('return PI * envMapColor.rgb * envMapIntensity;', `
     vec3 lt=normalize(cross(worldNormal,abs(worldNormal.y)<.9?vec3(0,1,0):vec3(1,0,0))),lb=cross(worldNormal,lt); float ln=sondaK.y-2.; vec4 q=sondaRaio(worldNormal,ln)*.32; for(int i=0;i<4;i++){vec3 v=i<2?lt:lb;q+=sondaRaio(normalize(worldNormal+v*(i%2==0?1.1:-1.1)),ln)*.17;}
     return PI*mix(envMapColor.rgb,q.rgb,q.a)*envMapIntensity;`)
   .replace('return envMapColor.rgb * envMapIntensity;', `
     float nv=clamp(sondaK.y+1.2*log2(max(roughness*roughness,.0008))*.62,0.,sondaK.y-1.); vec4 q=sondaRaio(reflectVec,nv);
-    return mix(envMapColor.rgb,q.rgb,q.a)*envMapIntensity;`));
+    return mix(envMapColor.rgb,q.rgb,q.a)*envMapIntensity;`) + '\n#endif'); // placa fraca: só o céu do mapa, sem a foto da rua
 /** Faz um material (com brilho físico) refletir a sonda */
 export function refletir(m, u) {
   const antes = m.onBeforeCompile, chave = m.customProgramCacheKey.bind(m);

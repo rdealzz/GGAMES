@@ -12,9 +12,11 @@ import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadArmas, buildGun, loadHands } from './models.js';
+import { GUN_INFO, MIRA, afinaArmas, brass, loadArmas, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { desliga, religa, vesteRebate } from './rebate.js';
+import { LEVE, Troca } from '../../shared/leve.js';
+import { prontaMagra } from './magra.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from './superficies.js';
 import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
@@ -35,8 +37,9 @@ const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
-  await Promise.all([loadHands(), loadArmas(), loadGente()]); loadBodies();
-  const shell = new Shell(root, 'rodada'); shell.sombraAlterna = true;
+  await Promise.all([loadHands(), loadArmas(), loadGente(), prontaMagra]); loadBodies();
+  const shell = new Shell(root, 'rodada'); shell.sombraAlterna = shell.temLeve = true;
+  LEVE.on = shell.level < 2; shell.post.poeLeve(LEVE.on); if (LEVE.on) await afinaArmas();
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
   let map = null, scene = null, radarImg = null, bodies = new Map(), palco = null, painel = null, mortos = new Map(), quadro = 0;
@@ -56,6 +59,8 @@ export async function start(root, exit) {
   const foto = { p: new THREE.Vector3(1e9, 0, 0), t: 0, falta: 0 }; // reflexo na arma: de onde e quando foi tirado, e quantos lados faltam refazer
   const sonda = new Sonda(renderer, MAO, { lado: 128, longe: 140, perto: 0.1, rua: 7 }), luz = shell.post.luz;
   Object.assign(luz.som, { ao: 1, contato: 0.8, ar: 0.28, raio: 0.7, longe: 60, nevoa: 0.014 });
+  // Qualidade baixa usa a versão leve dos materiais (shared/leve.js): cenário, gente, armas na mão e lobby
+  const leveza = () => shell.level < 2, armas = new THREE.Group(), troca = new Troca(renderer, () => { armas.children = Object.values(vm.views); return [[scene, camera, scene], ...[...bodies.values(), ...mortos.values()].map((b) => [b.root, camera, scene]), [vm.scene, vm.cam, vm.scene], [armas, vm.cam, vm.scene], [lobby.cena, lobby.cam, lobby.cena]]; });
   shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
   shell.resize();
 
@@ -325,7 +330,7 @@ export async function start(root, exit) {
     document.activeElement?.blur(); if (kind !== 'rodadas') input.lock(); shell.telaCheia(true); // o navegador só prende o mouse logo depois do clique. Rodadas começa pela loja, com o mouse solto
     if (await passo(0.04)) return; drop(); clearFx(); await poeMapa(mapaDaVez()); if (shell.abort.signal.aborted) return; tema(map.sun, map.theme.look); telaLobby.hidden = true;
     if (await passo(0.2)) return; const some = await (kind === 'zumbis' ? novaHorda() : novaPartida()); if (!some) return; // saiu do jogo no meio
-    const [limpa, extra] = some; await shell.compila((r) => [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))], (k) => { abre.lastChild.firstChild.style.scale = `${0.5 + k * 0.4} 1`; });
+    const [limpa, extra] = some; troca.agora(leveza()); shell.post.poeLeve(LEVE.on); await shell.compila((r) => [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))], (k) => { abre.lastChild.firstChild.style.scale = `${0.5 + k * 0.4} 1`; });
     if (await passo(0.92)) return; shell.enviar(scene, camera, [(r) => vm.aquece(r)]); extra.removeFromParent(); ef.limpa(); limpa?.();
     abre.hidden = true; shell.carregando = false; if (kind === 'rodadas') toggleBuy(true); resume();
   }
@@ -590,23 +595,24 @@ export async function start(root, exit) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
+    if (scene && !shell.parado) troca.passo(leveza(), shell.post.main, dt); shell.post.poeLeve(LEVE.on); shell.trocando = LEVE.on !== leveza();
     if (mode === 'menu') { fumo.U.n.value = 0; luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     religa();
-    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(shell.level < 1); if (arms) vm.filtro(renderer, shell.level);
+    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(LEVE.on); if (arms) vm.filtro(renderer, shell.level);
     capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
     // Reflexo do mapa na arma: refaz depois de andar um pouco ou de um tempo parado. Gente não entra; miudeza, só nos níveis altos
-    if (arms && shell.lados) {
+    if (arms && shell.lados && !LEVE.on) {
       if ((foto.t += dt) > 1.2 || foto.p.distanceToSquared(camera.position) > 0.5) { foto.t = 0; foto.p.copy(camera.position); foto.falta = 10; }
       const lados = sonda.cheia ? Math.min(foto.falta, shell.lados, shell.level < 5 ? 0.34 : 0.5) : 1; foto.falta -= lados;
       if (lados > 0) { const some = [...[...bodies.values(), ...mortos.values()].map((b) => b.root), ...(shell.level < 5 ? map.miudos : [])].filter((o) => o.visible); map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, lados, some, map.sun); map.disco.value = 1; }
-    } else if (!shell.lados) MAO.sondaK.value.x = 0;
+    } else if (!shell.lados || LEVE.on) MAO.sondaK.value.x = 0;
     vm.vezSombra = !!shell.par; // nos níveis baixos a sombra do sol se refaz num quadro e a da arma no outro
     vm.capricha = shell.level > 5; if (!olhou) { camera.updateMatrixWorld(); tapado.passo(camera); } olhou = false; tapado.ligado = true; try { shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null); } finally { tapado.ligado = false; }
   });
 
-  if (import.meta.env.DEV) window.__game = { tapado, mortos, emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
-  const fim = () => { clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); tapado.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
+  if (import.meta.env.DEV) window.__game = { troca, LEVE, tapado, mortos, emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
+  const fim = () => { LEVE.on = false; clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); tapado.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

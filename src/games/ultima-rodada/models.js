@@ -8,6 +8,7 @@ import { materialLuva, materialPele, relogio } from './couro.js';
 import { LUVAS, costura } from './luvas.js';
 import { QPELE, QUADRO, calca, lerMao, peleNua } from './malhaMao.js';
 import { Mao, espelha } from './maos.js';
+import { magra } from './magra.js';
 import handsUrl from '../../assets/malhas/mao.bin?url';
 import peleUrl from '../../assets/gente/mao.webp?url';
 import relevoUrl from '../../assets/gente/mao_relevo.webp?url';
@@ -18,6 +19,9 @@ export const loadArmas = () => Promise.all(Object.entries(ARMAS).map(async ([k, 
   const l = await loadMeshes(url); for (const g of Object.values(l)) { const { mat, ao } = g.userData, q = new Uint8Array(mat.length * 2); for (let i = 0; i < mat.length; i++) { q[i * 2] = mat[i]; q[i * 2 + 1] = ao[i]; } g.setAttribute('gasto', new THREE.BufferAttribute(q, 2, true)); g.userData = {}; }
   feitas[k.match(/arma-(\w+)/)[1]] = l;
 }));
+
+/** Placa fraca: deixa pronta a versão de um quinto dos triângulos, uma arma por vez para a página não parar */
+export async function afinaArmas() { for (const l of Object.values(feitas)) { for (const n in l) if (!n.endsWith('~')) magra(l[n]); await new Promise((ok) => setTimeout(ok)); } }
 
 // Armas fictícias. Cano em -Z, punho na origem, medidas em metros.
 // Peças que se mexem ficam separadas: `mag` (carregador) e `bolt` (ferrolho).
