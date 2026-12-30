@@ -57,6 +57,7 @@ export const detalhe = { perto: 1 };
 export const parado = () => { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.updateMatrixWorld = () => {}; return g; };
 // Malha que só existe no mapa de sombra: na tela ela nem entra na fila (ver o constructor de Shell)
 export const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); SO_SOMBRA.visible = false;
+export const SO_SOMBRA_DUPLA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }); SO_SOMBRA_DUPLA.visible = false; // folha e pano: os dois lados
 // Grava só a profundidade, antes de tudo: o que vai ficar escondido não chega a ser pintado. Fica um fio atrás da malha de verdade para nunca tapar ela
 export const PROFUNDIDADE = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 // O three troca de programa toda vez que o mesmo material passa de uma malha com ossos para uma sem, e refaz a chave do programa (um texto enorme) a cada troca.
@@ -84,7 +85,7 @@ export class Shell {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    const sombra = this.renderer.shadowMap, faz = sombra.render; sombra.render = (...a) => { SO_SOMBRA.visible = true; try { faz.apply(sombra, a); } finally { SO_SOMBRA.visible = false; this.post?.depoisDaSombra(); } };
+    const sombra = this.renderer.shadowMap, faz = sombra.render; sombra.render = (...a) => { SO_SOMBRA.visible = SO_SOMBRA_DUPLA.visible = true; try { faz.apply(sombra, a); } finally { SO_SOMBRA.visible = SO_SOMBRA_DUPLA.visible = false; this.post?.depoisDaSombra(); } };
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // a cor final é feita em post.js
     this.renderer.domElement.tabIndex = -1;

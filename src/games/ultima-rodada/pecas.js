@@ -65,18 +65,36 @@ export class Pecas {
       this.tri(L, V(-1, 0), n0, V(0, 1), n0, V(1, 0), n0, K, this.aux); this.tri(L, V(-1, 0), n0, V(1, 0), n0, V(0, -1), n0, K, this.aux);
     }
   }
-  /** Uma malha por material e por pedaço do mapa: o que está fora da vista nem é desenhado */
+  /** Uma malha por material, partida em pedaços de `lado` metros. Serve para peça solta e para o fundo; o cenário inteiro passa por vista.js */
   malhas(material, lado = 30) {
     const out = []; for (const [nome, L] of Object.entries(this.m)) {
       const m = nome.split('|')[0], some = nome.endsWith('~'), n = L.p.length / 9, G = new Map(), junto = n < 5000 && !some; for (let t = 0; t < n; t++) { const o = t * 9, k = junto ? 0 : Math.floor((L.p[o] + L.p[o + 3] + L.p[o + 6]) / 3 / lado + 0.5) * 1000 + Math.floor((L.p[o + 2] + L.p[o + 5] + L.p[o + 8]) / 3 / lado + 0.5); let g = G.get(k); if (!g) G.set(k, (g = [])); g.push(t); }
-      for (const T of G.values()) {
-        const g = new THREE.BufferGeometry(), N = T.length * 3, p = new Float32Array(N * 3), no = new Int8Array(N * 4), c = new Uint16Array(N * 4), a = new Float32Array(N * 4), u = L.u && new Float32Array(N * 2), claro = m === 'luz', cf = claro && new Float32Array(N * 3); let i = 0;
-        for (const t of T) for (let v = t * 3; v < t * 3 + 3; v++, i++) { for (let q = 0; q < 3; q++) { p[i * 3 + q] = L.p[v * 3 + q]; no[i * 4 + q] = Math.round(L.n[v * 3 + q] * 127); if (claro) cf[i * 3 + q] = L.c[v * 3 + q]; else c[i * 4 + q] = Math.round(Math.min(1, L.c[v * 3 + q]) * 65535); } c[i * 4 + 3] = 65535; for (let q = 0; q < 4; q++) a[i * 4 + q] = L.a[v * 4 + q]; if (u) { u[i * 2] = L.u[v * 2]; u[i * 2 + 1] = L.u[v * 2 + 1]; } }
-        g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 4, true)); g.setAttribute('color', claro ? new THREE.BufferAttribute(cf, 3) : new THREE.BufferAttribute(c, 4, true)); g.setAttribute('aux', new THREE.Float16BufferAttribute(a, 4)); if (u) g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
-        const o = new THREE.Mesh(g, material(m)); o.castShadow = !nome.includes('|') && !['luz', 'vidro', 'letra', 'pintura', 'agua', 'jato', 'mato'].includes(m) && !m.startsWith('piso_'); o.receiveShadow = m !== 'luz'; o.name = m; if (some) { g.computeBoundingSphere(); o.userData.perto = true; } out.push(o);
-      }
+      for (const T of G.values()) { const o = new THREE.Mesh(geometria(L, T, m === 'luz'), material(m)); o.castShadow = fazSombra(nome); o.receiveShadow = m !== 'luz'; o.name = m; out.push(o); }
     } return out;
   }
+}
+const SEM_SOMBRA = ['luz', 'vidro', 'letra', 'pintura', 'agua', 'jato', 'mato'];
+export const fazSombra = (nome) => { const m = nome.split('|')[0]; return !nome.includes('|') && !SEM_SOMBRA.includes(m) && !m.startsWith('piso_'); };
+
+// O que já está na placa de vídeo não precisa de cópia na memória do jogo
+export const solta = (a) => a.onUpload(function () { this.array = null; });
+const F16 = typeof Float16Array === 'undefined' ? null : Float16Array;
+/** Junta os triângulos `T` da lista `L`, nessa ordem, numa geometria com índice: canto igual em tudo (lugar, normal, cor e desgaste) entra uma vez só */
+export function geometria(L, T, claro = false) {
+  const N = T.length * 3, larg = 8 + (claro ? 2 : 0) + (L.u ? 2 : 0), buf = new ArrayBuffer(N * larg * 4), K = new Uint32Array(buf), F = new Float32Array(buf), I8 = new Int8Array(buf), U16 = new Uint16Array(buf), H16 = F16 && new F16(buf), idx = new Uint32Array(N), tab = new Int32Array(1 << Math.ceil(Math.log2(N * 1.6 + 2))).fill(-1), masc = tab.length - 1;
+  let n = 0, k = 0; // cada canto vira uma linha de números em K; a tabela `tab` diz se já existe uma igual
+  for (const t of T) for (let v = t * 3; v < t * 3 + 3; v++) {
+    const o = n * larg; K.fill(0, o, o + larg); for (let q = 0; q < 3; q++) { F[o + q] = L.p[v * 3 + q] || 0; I8[(o + 3) * 4 + q] = Math.round(L.n[v * 3 + q] * 127); }
+    let e = o + 4; if (claro) for (let q = 0; q < 3; q++) F[e + q] = L.c[v * 3 + q]; else { for (let q = 0; q < 3; q++) U16[e * 2 + q] = Math.round(Math.min(1, L.c[v * 3 + q]) * 65535); U16[e * 2 + 3] = 65535; } e += claro ? 4 : 2;
+    if (H16) for (let q = 0; q < 4; q++) H16[e * 2 + q] = L.a[v * 4 + q]; else for (let q = 0; q < 2; q++) { U16[e * 2 + q * 2] = THREE.DataUtils.toHalfFloat(L.a[v * 4 + q * 2]); U16[e * 2 + q * 2 + 1] = THREE.DataUtils.toHalfFloat(L.a[v * 4 + q * 2 + 1]); } e += 2;
+    if (L.u) { F[e] = L.u[v * 2]; F[e + 1] = L.u[v * 2 + 1]; }
+    let h = 2166136261; for (let q = 0; q < larg; q++) h = Math.imul(h ^ K[o + q], 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h = (h ^ (h >>> 13)) & masc;
+    for (;;) { const j = tab[h]; if (j < 0) { tab[h] = n; idx[k++] = n++; break; } let q = 0; while (q < larg && K[j * larg + q] === K[o + q]) q++; if (q === larg) { idx[k++] = j; break; } h = (h + 1) & masc; }
+  }
+  const p = new Float32Array(n * 3), no = new Int8Array(n * 4), c = claro ? new Float32Array(n * 3) : new Uint16Array(n * 4), a = F16 ? new F16(n * 4) : new Float32Array(n * 4), u = L.u && new Float32Array(n * 2), de = 4 + (claro ? 4 : 2);
+  for (let i = 0; i < n; i++) { const o = i * larg; for (let q = 0; q < 3; q++) p[i * 3 + q] = F[o + q]; for (let q = 0; q < 3; q++) no[i * 4 + q] = I8[(o + 3) * 4 + q]; if (claro) for (let q = 0; q < 3; q++) c[i * 3 + q] = F[o + 4 + q]; else for (let q = 0; q < 4; q++) c[i * 4 + q] = U16[(o + 4) * 2 + q]; for (let q = 0; q < 4; q++) a[i * 4 + q] = F16 ? H16[(o + de) * 2 + q] : THREE.DataUtils.fromHalfFloat(U16[(o + de) * 2 + q]); if (u) { u[i * 2] = F[o + de + 2]; u[i * 2 + 1] = F[o + de + 3]; } }
+  const g = new THREE.BufferGeometry(), hf = new THREE.BufferAttribute(a, 4); hf.isFloat16BufferAttribute = !!F16; g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(c, claro ? 3 : 4, !claro)); g.setAttribute('aux', hf); if (u) g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? idx : Uint16Array.from(idx), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); Object.values(g.attributes).forEach(solta); solta(g.index); return g;
 }
 /** Régua de uma fachada: a = ao longo da parede, y = altura, t = para fora */
 export const regua = (fx, fz, base, ini) => { const P = (a, y, t) => (fx ? [base + fx * t, y, ini + a] : [ini + a, y, base + fz * t]); return { P, n: [fx, 0, fz], lado: [fx ? 0 : 1, 0, fx ? 1 : 0] }; };

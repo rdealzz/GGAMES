@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Pecas } from './pecas.js';
 import { Fachada } from './fachadas.js';
 import { fundo } from './fundo.js';
+import { Vista } from './vista.js';
 
 // Monta o que se vê de cada mapa. A colisão continua em map.js: aqui nada muda onde se anda nem onde a bala para.
 const C = 2, HDR = (r, g, b) => new THREE.Color(r, g, b), escolhe = (R, a) => a[Math.floor(R() * a.length)];
@@ -14,7 +15,7 @@ const PALETA = {
 const VIVO = ['#3f6f7a', '#7d3f30', '#47663f', '#a9782f', '#2f4a63'], CONT = ['#8f3626', '#235a63', '#a3762a', '#2c4570', '#566b36', '#8b8f8d', '#6d2c33'], MARCA = ['MARUJO', 'ATLÂNTICA', 'SUL CARGO', 'ONDA LOG'];
 
 class Cenario {
-  constructor(map) { this.map = map; this.R = map.random; this.id = map.id; this.p = new Pecas(); this.cor = new Array(map.cols * map.rows).fill(null); this.H = new Float32Array(map.cols * map.rows); }
+  constructor(map, muros) { this.map = map; this.muros = muros; this.R = map.random; this.id = map.id; this.p = new Pecas(); this.cor = new Array(map.cols * map.rows).fill(null); this.H = new Float32Array(map.cols * map.rows); }
   livre(i, j) { const { cols, rows, plan } = this.map; return i >= 0 && j >= 0 && i < cols && j < rows && plan[j][i] !== '#'; }
   marca(r, h, c) { const { cols, w2, d2 } = this.map, k = new THREE.Color(c), v = [k.r, k.g, k.b]; for (let j = Math.round((r.z0 + d2) / C); j < Math.round((r.z1 + d2) / C); j++) for (let i = Math.round((r.x0 + w2) / C); i < Math.round((r.x1 + w2) / C); i++) { this.H[j * cols + i] = h; this.cor[j * cols + i] = v; } }
 
@@ -22,6 +23,7 @@ class Cenario {
   predio(r, k) {
     const { map, p, R, id } = this, { w2, d2 } = map, edge = r.x0 <= -w2 || r.x1 >= w2 || r.z0 <= -d2 || r.z1 >= d2, H = 5.2 + (edge ? 1.4 : (k % 3) * 0.6) + (id === 'vila' ? (k % 2) * 0.7 : 0), P = PALETA[id], c0 = P[(k * 3 + 1) % P.length];
     this.marca(r, H, this.mat() === 'tijolo' ? '#7d4a3a' : c0); p.em(H, k * 7.3, id === 'vila' ? 0.6 : 0.85);
+    this.muros.push([r.x0 + 0.17, r.z0 + 0.17, r.x1 - 0.17, r.z1 - 0.17, H - 0.03]); // maciço: é o que tapa a vista (ver vista.js)
     p.caixa('miolo', r.x0 + 0.17, 0, r.z0 + 0.17, r.x1 - 0.17, H - 0.03, r.z1 - 0.17, '#000000');
     for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
       const base = fx ? (fx > 0 ? r.x1 : r.x0) : fz > 0 ? r.z1 : r.z0, ini = fx ? r.z0 : r.x0, n = Math.round((fx ? r.z1 - r.z0 : r.x1 - r.x0) / C); if (Math.abs(base) >= (fx ? w2 : d2) - 0.01) { new Fachada(p, R, fx, fz, base, ini, n * C).parede(this.mat(k), c0, H); continue; } // só a maquete do lobby vê por fora
@@ -234,8 +236,9 @@ class Cenario {
   }
 }
 
-export function montaCenario(map, material, adesivos) {
-  const c = new Cenario(map), { p } = c, T = map.theme; c.adesivos = adesivos; p.semSombra(() => c.piso());
+export function montaCenario(map, material, adesivos, renderer) {
+  const muros = [];
+  const c = new Cenario(map, muros), { p } = c, T = map.theme; c.adesivos = adesivos; p.semSombra(() => c.piso());
   map.rects('#').forEach((r, k) => c.predio(r, k));
   map.rects('C').forEach((r, k) => { c.marca(r, 2.6, T.tall === 'conteiner' ? CONT[k % CONT.length] : T.tall === 'vagao' ? '#6b5a48' : '#a08058'); if (T.tall === 'vagao') return c.vagao(r, k); if (T.tall === 'barraca') return c.barraca(r, k); const w = r.x1 - r.x0, d = r.z1 - r.z0, n = Math.round(Math.min(w, d) / 2); for (let i = 0; i < n; i++) if (w >= d) c.conteiner(r.x0, r.z0 + (d * i) / n, r.x1, r.z0 + (d * (i + 1)) / n, k * 2 + i); else c.conteiner(r.x0 + (w * i) / n, r.z0, r.x0 + (w * (i + 1)) / n, r.z1, k * 2 + i); });
   map.rects('c').forEach((r) => { c.marca(r, 0.8, T.low === 'caixote' ? '#a58358' : '#58703f'); for (let x = r.x0; x < r.x1; x += C) for (let z = r.z0; z < r.z1; z += C) T.low === 'caixote' ? c.caixote(x + 1, z + 1) : c.canteiro(x + 1, z + 1); });
@@ -243,5 +246,6 @@ export function montaCenario(map, material, adesivos) {
   if (T.wall === 'casario') c.chafariz(map.rects('p')[0]); else map.rects('p').forEach((r, i) => (map.horda ? c.poste(r, i) : c.coluna(r, i))); map.janelas.forEach((J, i) => c.janela(J, i));
   c.alto(); for (const k in map.sites) c.terminal(map.sites[k]);
   const f = new Pecas(); fundo[map.id](f, map, map.random);
-  return { malhas: p.malhas(material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor };
+  const vista = new Vista(muros, new THREE.Vector3(...T.sun).normalize(), renderer);
+  return { vista, malhas: vista.monta(p, material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor };
 }

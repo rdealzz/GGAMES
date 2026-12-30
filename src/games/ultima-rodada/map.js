@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { Sol } from '../../shared/sol.js';
-import { PROFUNDIDADE } from '../../shared/shell.js';
 import { rng } from '../../shared/util.js';
 import { canvasTexture, speckle } from '../../shared/textures.js';
 import { MAPS } from './maps.js';
@@ -122,11 +121,8 @@ export class GameMap {
     for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
     if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65, false, 'concreto'); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45, false, 'concreto'); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32, false, T.wall === 'tijolo' ? 'metal' : 'concreto'); }
     abreSuperficies(renderer, lado);
-    const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
+    const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO, renderer)); this.vista = c.vista; sc.onBeforeRender = (r, s, cam) => this.vista.quadro(cam);
     sc.add(...c.malhas, ...c.longe);
-    // Só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada
-    for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra') { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
-    this.miudos = c.malhas.filter((m) => m.userData.perto);
     if (this.horda) this.montaHorda();
     if (this.id !== 'vila') { const out = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1 })); sc.add(out); }
     // Sombra de contato: escurece o chão perto das paredes
@@ -140,7 +136,7 @@ export class GameMap {
     this.buildSites(sc);
   }
   /** Detalhe pequeno demais para se ver de longe não é desenhado */
-  poda(p, ate) { for (const m of this.miudos) { const b = m.geometry.boundingSphere; m.visible = p.distanceTo(b.center) - b.radius < ate; } }
+  poda(ate) { this.vista.ate = ate; }
   // Luz rebatida: céu, sol e postes, com a planta fazendo sombra
   rebater() {
     const T = this.theme, L = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, [a, b] = T.sky.map(L), sc = L(T.sunColor), g = L(T.ground), s = new THREE.Vector3(...T.sun).normalize(), nt = T.night ? 1 : 0, M = (x, y, t) => x + (y - x) * t, am = T.ambient;
