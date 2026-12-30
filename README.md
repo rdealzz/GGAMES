@@ -43,7 +43,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | --- | --- |
 | W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
-| R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
+| R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar (de novo, no meio: conferir o carregador) |
 | 4 ou G / 5 | sacar granada / fumaça: segurar o botão esquerdo puxa o pino, soltar arremessa; o direito joga perto; a mesma tecla guarda |
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
@@ -52,12 +52,13 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 O tiro segue a escola do Counter-Strike: cada arma automática tem um desenho de recuo fixo, que dá para aprender e compensar. Parado ou agachado a bala sai certa; correndo ou no ar, não. Madeira, chapa e muretas finas não seguram fuzil, e bala de raspão no metal ou no concreto ricocheteia. Sangue e marca de acerto podem ser desligados em Ajustes.
 
 #### Movimento
-No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida.
+No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida: correndo de frente por um instante a arma baixa sozinha, só na imagem, e o primeiro tiro sai na hora.
 
 - **No ar** a tecla quase não empurra; A ou D junto com o mouse para o mesmo lado curva o pulo.
 - **Bunny hop**: um toque no Espaço por pulo, na hora de pousar. Ganha no máximo 22% sobre a corrida da arma. Segurar a tecla não emenda.
 - **Pouso**: cansa as pernas por um quarto de segundo, e a mira abre junto.
-- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira.
+- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira. "Suavizar o mouse" vem desligado, porque atrasa um pouco a resposta.
+- Em Ajustes, "Arma na tela" muda o campo de visão, a posição e o giro da arma. Na pausa, a mudança aparece na hora. Com a mira no olho os ajustes não valem.
 
 #### Física
 A mesma física vale para você, os bots, os zumbis, as granadas e os objetos, em metros, quilos e segundos (gravidade de 9,81 m/s²).
@@ -148,7 +149,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto; a legenda das letras (escada, rampa, porta, objetos soltos) fica no começo do arquivo
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: números das armas (dano, recuo, precisão, peso), skins e o desenho de cada pintura
-- `src/games/ultima-rodada/coice.js` e `manejo.js`: desenho do recuo, recuperação e precisão; peso da arma na mão e tranco da câmera
+- `src/games/ultima-rodada/coice.js`: desenho do recuo, recuperação e precisão. O peso da arma na mão e o tranco da câmera estão em `vista/`
 - `src/games/ultima-rodada/materiais.js` e `balistica.js`: do que as coisas são feitas (quanto seguram a bala, como quebram, que som fazem); travessia de parede e ricochete
 - `src/games/ultima-rodada/efeitos.js`, `clarao.js` e `som.js`: poeira, lascas, faíscas, sangue, furos, cápsulas e riscos; fogo da boca do cano; som de tiro e batida, eco e ressonância do lugar
 - `src/games/ultima-rodada/fisica/`: física, sem nada de tela. `materiais.js` tem gravidade, atrito e quique; `convexo.js` e `colisao.js`, as formas e o encontro com o mapa; `andar.js`, quem anda; `corpos.js`, caixas e portas; `ragdoll.js`, corpos caídos; `arremesso.js`, granadas; `planta.js`, medidas de escadas, rampas e portas; `mundo.js` junta tudo e guarda peso e tamanho dos objetos. Roda em passos fixos (1/128 s para pessoas, 1/64 s para objetos) e a imagem mostra o ponto entre dois passos
@@ -156,7 +157,13 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `testes/`: conferem a física e os mapas sem navegador (`npm test`)
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
-- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera
+- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: câmera (passo, respiração, inércia, pouso, tremor e campo de visão)
+- `src/games/ultima-rodada/visao.js`: cena da arma em primeira pessoa. O movimento fica em `vista/`, um arquivo por assunto:
+  - `sinais.js`: o que se sabe de quem joga (velocidade, giro, passo, fôlego). Só ele lê o combatente
+  - `perfil.js`: posição, coice e atraso de cada arma, a partir do peso em `weapons.js`, e os ajustes de quem joga
+  - `animacao.js` e `arvore.js`: ciclos, posturas e gestos, e como se misturam; os gestos em si estão em `gestos.js`
+  - `procedural.js` e `molas.js`: atraso, inércia, passo e coice; `tranco.js`: o soco do tiro na câmera
+  - `arma.js`, `bracos.js` e `manga.js`: peças que se mexem, dedos, punhos, cotovelos e manga
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
 - `src/shared/tapado.js`: não desenha o que está atrás de prédio (Maré Alta e Última Rodada). Em Última Rodada, `tapa` em `map.js` diz quais prédios tapam e o que pode ser escondido
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo

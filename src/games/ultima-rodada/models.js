@@ -7,7 +7,8 @@ import { FORJADAS, SKINS, inv, skinTexture } from './skins.js';
 import { materialLuva, materialPele, relogio } from './couro.js';
 import { LUVAS, costura } from './luvas.js';
 import { QPELE, QUADRO, calca, lerMao, peleNua } from './malhaMao.js';
-import { Mao, espelha } from './maos.js';
+import { Mao, espelha, torce } from './maos.js';
+import { manga, materialManga } from './vista/manga.js';
 import { magra } from './magra.js';
 import handsUrl from '../../assets/malhas/mao.bin?url';
 import peleUrl from '../../assets/gente/mao.webp?url';
@@ -209,7 +210,7 @@ export function buildGun(id, shadow = false, look = {}) {
 }
 
 // ── Mãos: a pele é sempre a mesma; a luva escolhida é cortada e costurada em cima dela na hora ──
-let cru = null, vestida = null, par = null; const matMao = {}, U = { cor: { value: null }, fino: { value: null } };
+let cru = null, vestida = null, par = null, mangas = null; const matMao = {}, U = { cor: { value: null }, fino: { value: null } };
 const PEQUENA = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // no celular a pintura da luva vem na metade do tamanho
 export async function loadHands() {
   const T = new THREE.TextureLoader(), [m, cor, relevo] = await Promise.all([lerMao(handsUrl), T.loadAsync(peleUrl), T.loadAsync(relevoUrl)]), foto = { cor, relevo }; cor.colorSpace = THREE.SRGBColorSpace; for (const t of [cor, relevo]) { t.flipY = false; t.anisotropy = 8; } cru = m;
@@ -220,12 +221,14 @@ export function dressHands() {
   if (vestida?.id === inv.glove) return; par = null;
   const id = inv.glove, L = costura(id, PEQUENA ? 2.5 : 5), g = L ? calca(cru, L.corte, L.altura) : { pele: peleNua(cru), luva: null };
   if (L) { U.cor.value?.dispose(); U.fino.value?.dispose(); const c = (U.cor.value = new THREE.CanvasTexture(L.cor)), f = (U.fino.value = new THREE.DataTexture(L.fino, L.w, L.h)); c.colorSpace = THREE.SRGBColorSpace; c.flipY = false; f.minFilter = THREE.LinearMipmapLinearFilter; f.magFilter = THREE.LinearFilter; f.generateMipmaps = true; c.anisotropy = f.anisotropy = 8; f.needsUpdate = true; }
+  torce(g.pele); if (g.luva) torce(g.luva, 9);
   if (vestida) for (const m of [vestida.d, vestida.e]) { m.pele.dispose(); m.luva?.dispose(); for (const c of [m.corte]) c?.forEach((x) => x.dispose()); }
   vestida = { id, d: g, e: { pele: espelha(g.pele), luva: g.luva && espelha(g.luva) } };
 }
 /** As duas mãos em primeira pessoa, com ossos: { d, e } */
 export function maos() {
-  dressHands(); if (par) return par; const um = (k) => new Mao([[vestida[k].pele, matMao[k]], ...(vestida[k].luva ? [[vestida[k].luva, matMao['l' + k]]] : [])], k === 'e');
+  dressHands(); if (par) return par; if (!mangas) { const g = manga(cru); mangas = { d: g, e: espelha(g) }; matMao.manga = noBlur(refletir(materialManga(), MAO)); }
+  const um = (k) => new Mao([[vestida[k].pele, matMao[k]], ...(vestida[k].luva ? [[vestida[k].luva, matMao['l' + k]]] : []), [mangas[k], matMao.manga]], k === 'e');
   par = { d: um('d'), e: um('e') }; par.e.prende(relogio(cru)); return par;
 }
 /** As duas mãos com a luva vestida, de pé e à vontade, para o inventário: uma mostra as costas, a outra a palma */
