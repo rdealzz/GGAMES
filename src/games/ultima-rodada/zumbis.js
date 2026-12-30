@@ -71,7 +71,7 @@ export class Zumbi extends Fighter {
     Object.assign(this, { tipo, esc: T.esc, passo, janela: J, estado: 'brota', t: 0, golpe: -1, atonta: 0, preso: 0, semente: Math.random(), voz: tipo === 'bruto' ? 58 : 78 + Math.random() * 46, alive: true, crouch: 0, ground: true, fall: 0, lado, cabeca: null, morto: 0 });
     this.hp = this.vida = Math.round(vida * T.vida);
     this.pos.copy(J.toca).addScaledVector(J.n, (Math.random() - 0.5) * 0.8); this.pos.x += J.n.z * lado * 2.4; this.pos.z += J.n.x * lado * 2.4; this.pos.y = -1.9;
-    this.massa = 75 * T.esc ** 3; this.forca = tipo === 'bruto' ? 1500 : 480; this.pousou = 9; this.salta = 0; this.antes.copy(this.pos); this.vis.copy(this.pos);
+    this.massa = 75 * T.esc ** 3; this.forca = tipo === 'bruto' ? 1500 : 480; this.salta = 0; this.antes.copy(this.pos); this.vis.copy(this.pos);
     this.yaw = Math.atan2(-J.n.x, -J.n.z);
   }
   /** Cabeça na posição que o corpo desenhado está; tronco e pernas num cilindro */
@@ -110,7 +110,7 @@ export class Zumbi extends Fighter {
         if (J.tabuas > 0) { if (this.golpe < 0 && (this.puxa = (this.puxa ?? 0.8) - dt) <= 0) { this.puxa = g.puxada; const n = this.tipo === 'bruto' ? 3 : 1; for (let i = 0; i < n && J.tabuas > 0; i++) { J.tabuas--; g.emit('z-tabua', J, -1); } } }
         else if (J.livre <= 0 && this.golpe < 0) { J.livre = 0.75; this.salto = clamp(2.1 - this.passo * 0.3, 0.85, 1.6); this.troca('pula'); }
       } else { const v = Math.min(this.passo, 2.6); this.vira(ax, az, dt); this.vel.set((ax / l) * v, 0, (az / l) * v); this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; }
-      this.step += Math.hypot(this.vel.x, this.vel.z) * dt; return;
+      return;
     }
     // Caçada: segue a rota comum; perto e com caminho livre, vai direto
     bate();
@@ -118,7 +118,7 @@ export class Zumbi extends Fighter {
     if (dist > 2.4 || !this.livreAte(p)) { const n = this.map.rumo(this.pos, alvo); if (n && this.map.longe(this.pos) > 1.1) { x = alvo.x - this.pos.x; z = alvo.z - this.pos.z; } }
     const l = Math.hypot(x, z) || 1, lento = this.golpe >= 0 ? 0.3 : this.atonta > 0 ? 0.35 : 1, v = p.alive && dist < 0.75 * this.esc ? 0 : this.passo * lento;
     const pega = this.ground ? 9 : 1.2; this.vel.x = damp(this.vel.x, (x / l) * v, pega, dt); this.vel.z = damp(this.vel.z, (z / l) * v, pega, dt); if (this.golpe < 0) this.vira(x, z, dt);
-    const ax = this.pos.x, az = this.pos.z; 
+    const ax = this.pos.x, az = this.pos.z;
     // Você lá no alto e nenhum caminho por perto: ele se atira para cima, agarrando a beirada
     const sobe = p.pos.y - this.pos.y; if (p.alive && this.ground && this.salta <= 0 && sobe > 1 && sobe < 3.4 && dist < 1.9 && this.map.longe(this.pos) > 3) { this.salta = 1.6 + this.semente; this.vel.y = Math.sqrt(2 * G * (sobe + 0.25)); this.ground = false; this.vel.x = (dx / (dist || 1)) * 1.6; this.vel.z = (dz / (dist || 1)) * 1.6; }
     anda(this.map.col, this, dt, RADIUS); this.tombo = 0; this.step += Math.hypot(this.pos.x - ax, this.pos.z - az) * dt;

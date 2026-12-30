@@ -29,7 +29,7 @@ export class Transito {
   preparar() { const f = this.fila.shift(); f?.(); return this.fila.length; }
 
   marcarVagas() {
-    const w = this.world, out = [], R = rng(9), casas = Object.values(w.lugares.casas).flatMap((c) => [c.vaga, c.rua]);
+    const w = this.world, out = [], R = rng(9), casas = Object.values(w.lugares.casas).flatMap((c) => [c.rua, c.vaga, ...c.vagas]);
     for (const r of w.ruas) {
       const orla = r.tipo === 14; if (!(r.bairro && !r.av) && !orla) continue;
       for (let i = 14; i < r.pts.length - 14; i += R() < 0.45 ? 4 : 7 + Math.floor(R() * 9)) {

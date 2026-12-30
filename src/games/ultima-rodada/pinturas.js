@@ -171,7 +171,13 @@ Object.assign(ART, {
   },
   // Linhas do aço dobrado: curvas de nível de um campo ondulado
   damasco(x) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const q2 = c.getContext('2d'), im = q2.createImageData(W, H), D = im.data, r = rng(111), F = Array.from({ length: 9 }, () => [(r() - 0.5) * 0.022, (r() - 0.5) * 0.03, r() * 6.3, 0.5 + r()]); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let a = i, b = j; for (let k = 0; k < 4; k++) { const f = F[k]; a += Math.sin(b * 0.011 * (k + 1) + f[2]) * 34 / (k + 1); b += Math.sin(a * 0.009 * (k + 1) + f[2] * 2) * 40 / (k + 1); } let s = b * 0.075; for (let k = 4; k < 9; k++) s += Math.sin(a * F[k][0] + b * F[k][1] + F[k][2]) * F[k][3]; const v = Math.sin(s * 3.1), t = 0.5 + 0.34 * Math.tanh(v * 1.8) + 0.16 * Math.sin(s * 11.3), q = (j * W + i) * 4, n = ((i * 7919 + j * 104729) % 97) / 97, g = 92 + t * 104 + n * 12; D[q] = g; D[q + 1] = g * 1.005; D[q + 2] = g * 1.03; D[q + 3] = 255; } q2.putImageData(im, 0, 0); x.drawImage(c, 0, 0);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const q2 = c.getContext('2d'), im = q2.createImageData(W, H), D = im.data, r = rng(111), F = Array.from({ length: 9 }, () => [(r() - 0.5) * 0.022, (r() - 0.5) * 0.03, r() * 6.3, 0.5 + r()]);
+    // O campo é suave: sai de 4 em 4 pixels e o resto é ligado em linha reta. A cor de cada altura vem de uma tabela
+    const P = 4, nx = W / P + 1, ny = H / P + 1, S = new Float32Array(nx * ny); let lo = 1e9, hi = -1e9;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let a = i * P, b = j * P; for (let k = 0; k < 4; k++) { const f = F[k]; a += Math.sin(b * 0.011 * (k + 1) + f[2]) * 34 / (k + 1); b += Math.sin(a * 0.009 * (k + 1) + f[2] * 2) * 40 / (k + 1); } let s = b * 0.075; for (let k = 4; k < 9; k++) s += Math.sin(a * F[k][0] + b * F[k][1] + F[k][2]) * F[k][3]; S[j * nx + i] = s; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    const N = 256, cor = new Float32Array(Math.ceil((hi - lo) * N) + 2); for (let k = 0; k < cor.length; k++) { const s = lo + k / N; cor[k] = 92 + 104 * (0.5 + 0.34 * Math.tanh(Math.sin(s * 3.1) * 1.8) + 0.16 * Math.sin(s * 11.3)); }
+    for (let j = 0; j < H; j++) { const v = (j % P) / P, l = ((j / P) | 0) * nx; for (let i = 0; i < W; i++) { const u = (i % P) / P, m = l + ((i / P) | 0), a = S[m] + (S[m + 1] - S[m]) * u, b = S[m + nx] + (S[m + nx + 1] - S[m + nx]) * u, q = (j * W + i) * 4, g = cor[((a + (b - a) * v - lo) * N + 0.5) | 0] + (((i * 7919 + j * 104729) % 97) / 97) * 12; D[q] = g; D[q + 1] = g * 1.005; D[q + 2] = g * 1.03; D[q + 3] = 255; } }
+    q2.putImageData(im, 0, 0); x.drawImage(c, 0, 0);
   },
   // Ouro com arabescos cavados
   ouro(x) {

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { clamp, damp, lerp } from '../../shared/util.js';
+import { Spring, clamp, damp, lerp } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
 import { Boneco, USO, montar } from '../../shared/boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
 import { buildGun, GUN_INFO } from './models.js';
 import { entre } from './soltos.js';
+import { MOV, tamanhoDoPasso } from './movimento.js';
 
 // Elenco: cada time tem três pessoas, cada uma com a própria roupa. A malha de cada um é montada uma vez só
 const BASE = { sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, estampa: 0, blusa: 'social', manga: 0.36, baixo: 'calca', cargo: true, pes: 'trilha', cano: true, luvas: 'couro', corLuva: '#26221f' };
@@ -63,40 +64,40 @@ export class Corpo extends Boneco {
     this.colete.push(vestir(this, null, this.colete[0].material, 0, (p.kit[3] ??= coleteLeve(this, p.veste)))); this.lod(20);
     this.gun = new THREE.Group();
     this.root.add(this.gun);
-    this.phase = 0; this.crouch = 0; this.air = 0; this.lean = 0; this.recoil = 0; this.dead = 0; this.dip = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3();
+    this.crouch = 0; this.air = 0; this.lean = 0; this.pende = 0; this.recoil = 0; this.dead = 0; this.dip = new Spring(190, 20); this.vy = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3(); this.sobra = 0; this.vez = Math.floor(Math.random() * 3);
     scene.add(this.root);
   }
   setGun(id) {
     if (this.gunId === id) return;
     this.gunId = id;
     this.gun.clear();
-    this.gun.add(buildGun(id, true, { ...this.looks?.(id), longe: true }));
+    this.gun.add(buildGun(id, true, { ...this.looks?.(id), longe: true })); this.aoArmar?.(this.gun);
   }
-  /** s: { speed, vx, vz (no espaço do corpo), crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
+  /** s: { speed, vx, vz (no espaço do corpo), tx, tz (tranco: aceleração sentida, idem), passada, crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
   update(dt, s) {
     const e = (x, y, z, o = 'YXZ') => q2.setFromEuler(new THREE.Euler(x, y, z, o)).clone();
     this.crouch = s.crouch;
     this.air = damp(this.air, s.ground ? 0 : 1, 14, dt);
-    if (s.ground && !this.wasGround) this.dip = 0.09;
-    this.wasGround = s.ground;
-    this.dip = damp(this.dip, 0, 9, dt);
+    if (s.ground && !this.wasGround) this.dip.v += Math.min(4, -this.vy * 0.5); // joelhos dobram conforme a queda
+    this.wasGround = s.ground; this.vy = s.ground ? 0 : s.vy;
+    const dip = clamp(this.dip.step(dt), -0.02, 0.2);
     this.breath += dt * 1.5; this.t += dt;
-    const run = clamp(s.speed / 5.2, 0, 1), c = this.crouch, d = this.dead = s.dead;
+    const run = clamp(s.speed / MOV.corrida, 0, 1), c = this.crouch, d = this.dead = s.dead;
     this.legDir.x = damp(this.legDir.x, s.vx, 12, dt); this.legDir.z = damp(this.legDir.z, s.vz, 12, dt);
-    const stride = lerp(0.62, 1.35, run) * (1 - c * 0.3);
-    this.phase += (s.speed * dt) / (stride * 1.15);
-    const ph = this.phase * Math.PI, mv = Math.min(1, s.speed / 1.2), dl = Math.hypot(this.legDir.x, this.legDir.z) || 1, dx = this.legDir.x / dl, dz = this.legDir.z / dl;
+    const stride = tamanhoDoPasso(s.speed, c) * 0.87, ph = s.passada * Math.PI, // o pé que o jogador ouve é o que está tocando o chão
+      mv = Math.min(1, s.speed / 1.2), dl = Math.hypot(this.legDir.x, this.legDir.z) || 1, dx = this.legDir.x / dl, dz = this.legDir.z / dl;
     // Quadril gira para onde anda, o tronco continua mirando
     const want = mv * clamp(Math.atan2(dx, Math.abs(dz) + 0.001) * (dz >= -0.2 ? 1 : -1), -0.75, 0.75);
     this.hipYaw = damp(this.hipYaw, want - 0.3 * (1 - mv * 0.6), 10, dt);
-    this.lean = damp(this.lean, dz * run * 0.16, 8, dt);
-    const alive = 1 - d, hy = this.q0 + lerp(0.93, 0.56, c) - this.dip - Math.abs(Math.sin(ph)) * 0.035 * run + this.air * 0.02;
+    // Tronco: inclina para onde vai, mais ainda ao arrancar, e joga para trás ao frear
+    this.lean = damp(this.lean, clamp(dz * run * 0.13 + s.tz * 0.06, -0.2, 0.32), 9, dt); this.pende = damp(this.pende, clamp(dx * run * 0.05 + s.tx * 0.05, -0.16, 0.16), 9, dt);
+    const alive = 1 - d, hy = this.q0 + lerp(0.93, 0.56, c) - dip - Math.abs(Math.sin(ph)) * 0.035 * run + this.air * 0.02;
     const hips = this.bones.hips;
     hips.position.set(Math.sin(ph) * 0.018 * mv, hy, this.qz - 0.03 - c * 0.07);
-    this.set('hips', e(this.lean * 0.6 + c * 0.12, this.hipYaw + Math.sin(ph) * 0.1 * run, Math.sin(ph) * 0.03 * mv));
+    this.set('hips', e(this.lean * 0.6 + c * 0.12, this.hipYaw + Math.sin(ph) * 0.1 * run, Math.sin(ph) * 0.03 * mv - this.pende * 0.6));
     const aim = s.pitch, bl = -0.42; // ombro esquerdo à frente, coronha no direito
-    this.set('spine', e(this.lean + c * 0.3 - aim * 0.2 + 0.05, this.hipYaw * 0.5 + bl * 0.4, 0));
-    this.set('chest', e(this.lean + c * 0.24 - aim * 0.42 + 0.1 + Math.sin(this.breath) * 0.008, bl, -Math.sin(ph) * 0.02 * mv));
+    this.set('spine', e(this.lean + c * 0.3 - aim * 0.2 + 0.05, this.hipYaw * 0.5 + bl * 0.4, -this.pende));
+    this.set('chest', e(this.lean + c * 0.24 - aim * 0.42 + 0.1 + Math.sin(this.breath) * 0.008, bl, -Math.sin(ph) * 0.02 * mv - this.pende * 0.8));
     this.set('neck', e(this.lean * 0.4 + 0.1 - aim * 0.6, bl * 0.45, -0.03));
     this.set('head', e(-aim * 0.92 + 0.02, 0.02, -0.07));
 
@@ -146,20 +147,23 @@ export class Corpo extends Boneco {
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = this.perto.visible; this.colete[2].visible = this.longe.visible; } }
   // Copia o estado do combatente para o corpo
   sombra(v) { if (v === (this.fazSombra ?? true)) return; this.fazSombra = v; this.root.traverse((o) => { if (o.isMesh) o.castShadow = v && (o.userData.sombra ??= o.castShadow); }); }
-  follow(f, dt, cam) {
-    const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel;
-    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; this.levanta(); }
+  /** `visto`: aparece na tela? Quem está atrás de parede ou fora do quadro só serve de sombra: vai no modelo leve e, longe, se mexe um quadro a cada três */
+  follow(f, dt, cam, visto = true) {
+    const P = this.root.position; let salto = Math.hypot(f.vis.x - P.x, f.vis.z - P.z) > 1.5;
+    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; this.quieto = false; salto = true; this.levanta(); }
     f.fall = f.alive ? 0 : Math.min(1, f.fall + dt * 1.7);
     if (!f.alive) { // quem estava em pé no quadro anterior passa para a física na mesma pose
-      if (this.empe) { this.empe = false; this.mundo = f.map.mundo; if (cam.distanceTo(f.vis) < 45 && (this.rag = solta(this, f, this.mundo))) this.solto = this.mundo.larga(...this.pontoArma(), f.vel, this.curta()); }
-      if (this.rag) { const a = this.mundo.alfa; this.rag.aplica(a); this.armaSolta(a); if (!this.olhosFecham) { this.olhosFecham = true; this.rosto(0.4, { sono: 1.2 }); } const d = cam.distanceTo(this.root.position) * Boneco.zoom; this.lod(d * Corpo.leve); this.sombra(Corpo.leve === 1 || d < 28); return; }
+      if (this.empe) { this.empe = false; this.mundo = f.map.mundo; if (cam.distanceTo(f.vis) < 45 && (this.rag = solta(this, f, this.mundo))) { this.solto = this.mundo.larga(...this.pontoArma(), f.vel, this.curta()); if (this.movel) { this.guarda = [this.movel.pos, this.movel.raio]; this.movel.pos = P; this.movel.raio = 2.6; } } }
+      if (this.rag) { const a = this.mundo.alfa; this.rag.aplica(a); this.armaSolta(a); if (!this.olhosFecham) { this.olhosFecham = true; this.rosto(0.4, { sono: 1.2 }); } const d = cam.distanceTo(P) * Boneco.zoom; this.lod(visto ? d * Corpo.leve : 99); this.sombra(Corpo.leve === 1 || d < 28); return; }
     }
-    this.root.position.copy(f.vis);
-    this.root.rotation.y = f.yaw + Math.PI;
+    this.empe = f.alive; P.copy(f.vis); this.root.rotation.y = f.yaw + Math.PI;
+    const perto = cam.distanceTo(f.vis), longe = perto * Boneco.zoom; this.lod(visto ? longe * Corpo.leve : 99); this.sombra(Corpo.leve === 1 || longe < 28);
+    this.sobra += dt; if (this.quieto || (!visto && perto > 10 && !salto && (this.vez = (this.vez + 1) % 3))) return; // já caiu e assentou: nada mais muda
+    dt = Math.min(0.1, this.sobra); this.sobra = 0;
+    const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel, k = f.alive ? 1 : 0, [tx, tz] = f.tranco();
     this.setGun(f.gun.id);
-    const k = f.alive ? 1 : 0;
-    this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0, since: f.sinceShot });
-    this.empe = f.alive; const longe = cam.distanceTo(f.vis) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
+    this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), tx: -k * tx, tz: k * tz, passada: f.passada, crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0, since: f.sinceShot });
+    this.quieto = f.fall >= 1 && f.ground;
   }
   // ── Arma que escapa da mão ──
   curta() { const h = GUN_INFO[this.gunId]?.hold; return h === 'pistol' || h === 'knife'; }
@@ -169,6 +173,6 @@ export class Corpo extends Boneco {
     const b = this.solto; if (!b || b.some) { this.gun.visible = false; return; } entre(b, k, pp, q3); pp.sub(this.meioArma().applyQuaternion(q3)).sub(this.root.position); q2.copy(this.root.quaternion).invert();
     this.gun.position.copy(pp).applyQuaternion(q2).divideScalar(this.root.scale.x); this.gun.quaternion.copy(q2).multiply(q3);
   }
-  levanta() { if (this.rag) { this.mundo.esquece(this.rag); if (this.solto) this.mundo.recolhe(this.solto); } this.rag = this.solto = null; this.empe = this.olhosFecham = false; }
+  levanta() { if (this.rag) { this.mundo.esquece(this.rag); if (this.solto) this.mundo.recolhe(this.solto); if (this.guarda) [this.movel.pos, this.movel.raio] = this.guarda; } this.rag = this.solto = null; this.empe = this.olhosFecham = false; }
   dispose() { this.levanta(); this.gun.clear(); super.dispose(); }
 }

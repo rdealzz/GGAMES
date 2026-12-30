@@ -75,8 +75,10 @@ const PELE_LUZ = `#include <lights_physical_pars_fragment>
     r.directDiffuse+=dl.color*mix(gSom,1.,.4)*pow(saturate(dot(V,-normalize(L+gN*.4))),3.)*gDedo*(1.-gUnha)*vec3(.20,.030,.010); // dedo contra a luz
     float e=mix(brilho(N,V,L,m.roughness,.028)*.80+brilho(normalize(mix(gN,N,.7)),V,L,m.roughness*.56,.028)*.34,brilho(N,V,L,m.roughness,.045),gUnha);
     r.directSpecular+=dl.color*gSom*saturate(kn)*e*gCav; }
+  #ifndef LEVE
   #undef RE_Direct
-  #define RE_Direct RE_Pele`;
+  #define RE_Direct RE_Pele
+  #endif`;
 const PELE_SOMBRA = THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap', 'gSom = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap');
 
 /** Tom da pele, multiplicado pela foto */
@@ -91,7 +93,16 @@ export function materialPele(lado, { cor, relevo }, quadro) {
       float unha(vec2 p,vec2 c,vec2 r){vec2 d=(p-c)/r;return smoothstep(1.06,.94,length(d));}`)
       .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR; float dor=smoothstep(-.28,.28,vE.x),k=step(0.,vE.x);
         vec2 e=vec2(.5,1.)/quadro.zw,a=(vP.xy-quadro.xy)*e,b=(vP.zw-quadro.xy)*e+vec2(.5,0.),ax=dFdx(a),ay=dFdy(a),bx=dFdx(b),by=dFdy(b); vec3 C=mix(textureGrad(tMao,b,bx,by).rgb,textureGrad(tMao,a,ax,ay).rgb,dor);
-        vec2 u=mix(b,a,k),ux=mix(bx,ax,k),uy=mix(by,ay,k); float h0=textureGrad(tRel,u,ux,uy).r; dR=vec2(textureGrad(tRel,u+ux,ux,uy).r,textureGrad(tRel,u+uy,ux,uy).r)-h0; dR*=.0026*smoothstep(.0,.35,abs(vE.x)); // 1 = 3,4 mm de relevo
+        vec2 u=mix(b,a,k),ux=mix(bx,ax,k),uy=mix(by,ay,k); float h0=textureGrad(tRel,u,ux,uy).r; 
+        #ifndef LEVE
+        dR=vec2(textureGrad(tRel,u+ux,ux,uy).r,textureGrad(tRel,u+uy,ux,uy).r)-h0; dR*=.0026*smoothstep(.0,.35,abs(vE.x)); // 1 = 3,4 mm de relevo
+        #endif
+        
+        #ifdef LEVE
+        float s1=nn(p*26.); UN=0.; C=mix(C,C*C*1.45,.45)*tom*mix(vec3(1.14,1.17,1.24),vec3(1.),dor*.8+(1.-dor)*.2); C*=.88+.14*s1; C*=mix(.80,1.06,smoothstep(.40,.66,h0));
+        oc=1.-smoothstep(.03,.40,vE.y)*.60; C*=mix(vec3(1.),vec3(.84,.62,.56),smoothstep(.05,.42,vE.y)); if(vE.z>-.02){float s=smoothstep(-.0065,0.,vE.z);C*=1.-.40*s;oc*=1.-.55*s;}
+        R=.44+.16*s1+(.5-h0)*.5; gG=vec3(0.); gA=0.; PE=1.; diffuseColor.rgb=C;
+        #else
         float px=length(fwidth(p)),fino=1.-smoothstep(.00025,.0011,px),braco=smoothstep(.02,.09,p.z); vec2 d=vP.xy;
         UN=max(max(max(unha(d,vec2(-.0563,-.1660),vec2(.0062,.0068)),unha(d,vec2(-.0121,-.1826),vec2(.0064,.0070))),max(unha(d,vec2(.0254,-.1730),vec2(.0060,.0066)),unha(d,vec2(.0487,-.1394),vec2(.0050,.0056)))),unha(d,vec2(-.0915,-.0775),vec2(.0076,.0082)))*smoothstep(.2,.45,vE.x);
         vec3 g=tres(tPele,p,w,34.);float h=gH,poro=gB,s1=nn(p*26.),s2=nn(p*75.),s3=nn(p*9.+4.);
@@ -100,8 +111,10 @@ export function materialPele(lado, { cor, relevo }, quadro) {
         C*=1.-(1.-h)*.16*(1.-UN); C*=1.-.24*poro*fino*(1.-UN); C*=mix(.80,1.06,smoothstep(.40,.66,h0)); // fundo dos vincos e dos poros
         float pl=texture2D(tPelos,d*vec2(17.,-17.)+vec2(.37,.1)).r*dor*(smoothstep(.02,.10,p.z)*(.55+.6*s1)+.12*smoothstep(-.02,-.06,p.z)*step(-.13,p.z)); gA=pl*.00010*fino; C=mix(C,vec3(.040,.022,.014),clamp(pl,0.,1.)*.72);
         oc=1.-smoothstep(.03,.40,vE.y)*.60; C*=mix(vec3(1.),vec3(.84,.62,.56),smoothstep(.05,.42,vE.y)); if(vE.z>-.02){float s=smoothstep(-.0065,0.,vE.z);C*=1.-.40*s;oc*=1.-.55*s;} // sombra na borda da luva
-        R=.47-.10*h+.16*s1+(.5-h0)*.5; R=mix(R,.36,smoothstep(.55,.9,s2)*.4*(1.-braco*.5)); R=mix(R,.20,UN); gG=g*mix(.27,.02,UN)*fino; PE=1.-UN*.5; diffuseColor.rgb=C; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{${RELEVO.replace('dFdx(gA)', '(dFdx(gA)+dR.x)').replace('dFdy(gA)', '(dFdy(gA)+dR.y)')}}`)
+        R=.47-.10*h+.16*s1+(.5-h0)*.5; R=mix(R,.36,smoothstep(.55,.9,s2)*.4*(1.-braco*.5)); R=mix(R,.20,UN); gG=g*mix(.27,.02,UN)*fino; PE=1.-UN*.5; diffuseColor.rgb=C;
+        #endif
+        }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `\n#ifndef LEVE\n{${RELEVO.replace('dFdx(gA)', '(dFdx(gA)+dR.x)').replace('dFdy(gA)', '(dFdy(gA)+dR.y)')}}\n#endif\n`)
       .replace('#include <lights_physical_pars_fragment>', PELE_LUZ).replace('#include <lights_fragment_begin>', 'gN=nonPerturbedNormal;gUnha=UN;gCav=oc;gDedo=max(smoothstep(-.085,-.115,vP.w),smoothstep(-.050,-.066,vP.x)*step(vP.y,-.02));\n' + PELE_SOMBRA)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${CONTRASTE.replace('SOMBRA', 'vec3(.96,.80,.76)').replace('LUZ', 'vec3(1.02,1.,.985)')}
@@ -120,13 +133,25 @@ export function materialLuva(lado, U, quadro) {
       .replace('#include <color_fragment>', `{ vec3 n0=normalize(vN),w=pow(abs(n0),vec3(4.));w/=w.x+w.y+w.z; vec3 p=vR; float k=step(0.,vE.x),dor=smoothstep(-.07,.07,vE.x);
         vec2 ax=dFdx(vP.xy),ay=dFdy(vP.xy),bx=dFdx(vP.zw),by=dFdy(vP.zw),e=vec2(.5,1.)/quadro.zw,a=(vP.xy-quadro.xy)*e,b=(vP.zw-quadro.xy)*e+vec2(.5,0.); uX=mix(bx,ax,k);uY=mix(by,ay,k);
         vec3 C=mix(textureGrad(tCor,b,bx*e,by*e).rgb,textureGrad(tCor,a,ax*e,ay*e).rgb,dor); F=textureGrad(tFino,mix(b,a,k),uX*e,uY*e);
+        
+        #ifdef LEVE
+        float gr=F.a,co=smoothstep(.55,.95,gr),s1=nn(p*34.),fundo=smoothstep(.02,.36,vE.y),gasto=smoothstep(.10,.42,-vE.y)*.68,ba=smoothstep(.0009,0.,vE.z);
+        C*=.86+.26*s1; C=mix(C,C*1.35+vec3(.016,.014,.012),gasto*.42*(.4+co*.6)); C*=1.-.38*fundo; R=F.b*(.90+.20*s1); R=mix(R,R*.80,gasto*co); oc=(1.-.45*fundo)*(1.-.55*ba); C*=1.-.35*ba; PE=0.; gG=vec3(0.); gA=0.; diffuseColor.rgb=C;
+        #else
         float px=length(fwidth(p)),fino=1.-smoothstep(.00025,.0011,px),s1=nn(p*34.),s2=nn(p*120.),gr=F.a,co=smoothstep(.55,.95,gr),pa=smoothstep(.45,.05,gr),ca=1.-co-pa;
         vec3 g=tres(tCouro,p,w,46.);float h=gH; vec3 g2=tres(tPano,p,w,150.);float h2=gH,f2=gB; gA=0.;
         gG=(g*(co*.20+ca*.07)+g2*pa*.34)*fino; C*=1.+(co*(h-.55)*.38+pa*(h2-.42)*.75+pa*(f2-.4)*.3+ca*(nn(p*850.)-.5)*.42)*mix(.35,1.,fino);
         C*=.86+.26*s1; float fundo=smoothstep(.02,.36,vE.y),gasto=smoothstep(.10,.42,-vE.y)*(.35+.65*s2);
         C=mix(C,C*1.35+vec3(.016,.014,.012),gasto*.42*(.4+co*.6)); C*=1.-.38*fundo; C=mix(C,C*vec3(.74,.68,.60),smoothstep(.55,.85,nn(p*17.+9.)*.7+s2*.3)*.35); // suor e poeira
-        R=F.b*(.90+.20*s1); R=mix(R,R*.80,gasto*co); float ba=smoothstep(.0009,0.,vE.z); oc=(1.-.45*fundo)*(1.-.55*ba); C*=1.-.35*ba; PE=0.; diffuseColor.rgb=C; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{${RELEVO}
+        R=F.b*(.90+.20*s1); R=mix(R,R*.80,gasto*co); float ba=smoothstep(.0009,0.,vE.z); oc=(1.-.45*fundo)*(1.-.55*ba); C*=1.-.35*ba; PE=0.; diffuseColor.rgb=C;
+        #endif
+        }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{
+        #ifdef LEVE
+        vec3 q=-vViewPosition,dx=dFdx(q),dy=dFdy(q);
+        #else
+        ${RELEVO}
+        #endif
         vec3 a1=cross(dy,normal),a0=cross(normal,dx),T=a1*uX.x+a0*uY.x,B=a1*uX.y+a0*uY.y;float de=max(dot(T,T),dot(B,B));if(de>0.){vec2 i=(F.rg*2.-1.)*1.6;float z=inversesqrt(de);normal=normalize(normal-(T*i.x+B*i.y)*z);} }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${CONTRASTE.replace('SOMBRA', 'vec3(.92,.96,1.04)').replace('LUZ', 'vec3(1.)')}

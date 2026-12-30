@@ -279,7 +279,7 @@ export class Game {
         if (this.hack) for (const b of this.brains) if (b.f.team === this.attack && b.f.alive && !b.target) b.go(s);
       }
       f.use += dt;
-      f.vel.x *= 0.6; f.vel.z *= 0.6;
+      const k = Math.exp(-60 * dt); f.vel.x *= k; f.vel.z *= k; // mãos no terminal: os pés param
       if (f.use < (this.hack ? RULES.stopHold : RULES.hackHold)) continue;
       f.use = 0;
       f.money = Math.min(16000, f.money + 300);

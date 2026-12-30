@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { clamp } from '../../shared/util.js';
+import { clamp, damp } from '../../shared/util.js';
+import { MOV, acelera, aceleraNoAr, anda as passos, freia, limita } from './movimento.js';
 import { WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './models.js';
 import { anda, desloca } from './fisica/andar.js';
@@ -8,7 +9,7 @@ import { G, materia } from './fisica/materiais.js';
 
 export const RADIUS = 0.34;
 export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };
-const PULO = 3.6, ALCANCE = 0.8; // PULO: m/s na saída do chão (66 cm de altura). ALCANCE: até onde as mãos ajudam a subir numa beirada
+const ALCANCE = 0.8; // até onde as mãos ajudam a subir numa beirada
 const v = new THREE.Vector3(), DE = new THREE.Vector3(), BAIXO = { x: 0, y: -1, z: 0 }, B = { t: 0, x: 0, y: 0, z: 0, s: null }, eyeV = new THREE.Vector3();
 
 // Um combatente, seja o jogador ou um bot. Só regras e física: o corpo visível é corpo.js.
@@ -24,6 +25,7 @@ export class Fighter {
     this.yaw = this.pitch = 0;
     this.guns = {};
     this.punch = { x: 0, y: 0 };
+    this.rastro = { x: 0, z: 0 }; // a velocidade de instantes atrás: a diferença para a de agora é o tranco que câmera, arma e tronco sentem
     this.strip();
   }
   strip() {
@@ -32,11 +34,12 @@ export class Fighter {
     this.armor = 0; this.helmet = false; this.granada = 0; this.fumaca = 0;
   }
   respawn(p, yaw) {
-    this.pos.copy(p); this.vel.set(0, 0, 0); this.antes.copy(p); this.vis.copy(p); this.deg = this.degAntes = this.caiu = this.landed = this.tombo = 0; this.chaoN.x = this.chaoN.z = 0; this.chaoN.y = 1; this.chaoS = null; this.escorrega = false; this.pousou = 9; this.apoiou = false;
+    this.pos.copy(p); this.vel.set(0, 0, 0); this.antes.copy(p); this.vis.copy(p); this.deg = this.degAntes = this.caiu = this.tombo = 0; this.chaoN.x = this.chaoN.z = 0; this.chaoN.y = 1; this.chaoS = null; this.escorrega = false; this.apoiou = false;
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
-    this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.crouch = this.abaixa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
+    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.use = 0; this.slow = 0; this.cansaco = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.passada = 0.5; this.pisou = this.landed = 0; this.hopped = false; this.sola = 'chao'; this.rastro.x = this.rastro.z = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
@@ -51,43 +54,52 @@ export class Fighter {
   /** Onde desenhar: entre o passo anterior e o atual. O degrau subido de uma vez vira uma subida lisa */
   mostra(alfa) { this.vis.lerpVectors(this.antes, this.pos, alfa); this.vis.y -= this.degAntes + (this.deg - this.degAntes) * alfa; }
 
-  // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
-  askJump() { this.jumpAsk = 0.13; }
+  /** Corrida cheia com o que está na mão, sem agachar nem mirar */
+  get corrida() { return MOV.corrida * (this.folego || 1) * this.weapon.speed; }
+  /** Teto de velocidade agora. Agachar, mirar e cansaço mudam aos poucos, então ele também */
+  teto(walk) {
+    const mira = this.scoped ? 0.5 : 1 - this.ads * 0.36;
+    return this.corrida * mira * Math.min(walk ? MOV.manso : 1, 1 - (1 - MOV.agachado) * this.crouch) * (1 - this.slow * 0.55) * (1 - this.cansaco) ** 2;
+  }
 
-  // Movimento com inércia: acelera e freia conforme o que está sob os pés, e no ar quase não muda de rumo. O encontro com o mundo é fisica/andar.js
-  move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {
+  // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
+  askJump() { this.jumpAsk = MOV.pedido; }
+
+  /** Um passo: a vontade de andar é movimento.js, o encontro com o mundo é fisica/andar.js. wish = para onde quer ir (qualquer tamanho) */
+  move(dt, wishX, wishZ, { walk = false, duck = false } = {}) {
     this.duck = duck;
     this.agacha(dt, duck);
-    this.slow = Math.max(0, this.slow - dt * 2.2);
+    this.slow = Math.max(0, this.slow - dt * 2.2); this.cansaco = Math.max(0, this.cansaco - dt * MOV.recupera);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
     if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
-    const l = Math.hypot(wishX, wishZ), max = 5.4 * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
+    const l = Math.hypot(wishX, wishZ), vel = this.vel, corrida = this.corrida;
     if (l) { wishX /= l; wishZ /= l; }
-    const vel = this.vel;
-    const N = this.chaoN, m = this.ground && this.chaoS ? Math.min(1, materia(this.chaoS.feito).atrito) : 1; let alto = max;
-    if (this.ground && l) { const k = -(N.x * wishX + N.z * wishZ); alto *= k > 0 ? 1 - 0.7 * k : Math.min(1.08, 1 - 0.3 * k); } // ladeira acima cansa
-    this.jumpAsk -= dt; this.pousou += dt;
+    const N = this.chaoN, m = this.ground && this.chaoS ? Math.min(1, materia(this.chaoS.feito).atrito) : 1; let teto = this.teto(walk);
+    if (this.ground && l) { const k = -(N.x * wishX + N.z * wishZ); teto *= k > 0 ? 1 - 0.7 * k : Math.min(1.08, 1 - 0.3 * k); } // ladeira acima cansa
+    this.jumpAsk -= dt;
     this.air = this.ground ? 0 : this.air + dt;
-    if (this.jumpAsk > 0 && this.air < 0.09 && vel.y <= 0.01) { vel.y = PULO * (this.pousou < 0.35 ? 0.82 : 1); this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; } // pular em seguida, sem fôlego, sobe menos
+    // Pula antes do atrito: quem acerta o tempo leva o embalo, até o limite
+    if (this.jumpAsk > 0 && this.air < MOV.borda && vel.y <= 0.01) { vel.y = MOV.pulo; this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; limita(vel, corrida * MOV.salto); }
     if (this.ground) {
-      this.apoiou = false; const sp = Math.hypot(vel.x, vel.z);
-      if (sp > 0) { const k = Math.max(0, sp - Math.max(sp, 1.9) * 5.4 * m * dt) / sp; vel.x *= k; vel.z *= k; }
-    }
-    if (l) {
-      const cap = this.ground ? alto : 0.75, add = cap - (vel.x * wishX + vel.z * wishZ);
-      if (add > 0) { const a = Math.min(add, (this.ground ? 6 * m : 14) * max * dt); vel.x += wishX * a; vel.z += wishZ * a; }
-      if (!this.ground) this.apoia(wishX, wishZ);
-    }
-    const x = this.pos.x, z = this.pos.z; anda(this.map.col, this, dt, RADIUS);
-    if (this.caiu) this.pousa();
-    if (this.ground) this.step += Math.hypot(this.pos.x - x, this.pos.z - z);
+      this.apoiou = false; freia(vel, dt * m); // o piso segura e empurra na mesma medida: no liso demora mais para arrancar e para parar
+      // A força é a da corrida cheia mesmo agachado: senão o atrito ganharia dela e ninguém sairia do lugar
+      if (l) acelera(vel, wishX, wishZ, teto, MOV.empurra * corrida * m, dt);
+    } else if (l) { aceleraNoAr(vel, wishX, wishZ, corrida, dt); this.apoia(wishX, wishZ); }
+    anda(this.map.col, this, dt, RADIUS);
+    if (this.ground) this.sola = this.chaoS?.feito || 'chao';
+    if (this.caiu) this.pousa(this.caiu);
+    passos(this, dt);
+    this.rastro.x = damp(this.rastro.x, vel.x, 10, dt); this.rastro.z = damp(this.rastro.z, vel.z, 10, dt);
   }
+  /** Tranco no corpo, em m/s, visto por quem olha: [para a direita, para a frente]. Positivo = acelerando para lá */
+  tranco() { const x = this.vel.x - this.rastro.x, z = this.vel.z - this.rastro.z, c = Math.cos(this.yaw), s = Math.sin(this.yaw); return [x * c - z * s, -x * s - z * c]; }
   // Agachar no ar recolhe as pernas, não abaixa a cabeça; e só levanta quem tem espaço em cima
   agacha(dt, duck) {
-    const antes = this.crouch, c = clamp(antes + (duck ? dt : -dt) * 7, 0, 1), C = this.map.col, p = this.pos; if (c === antes) return; const d = (c - antes) * 0.52;
-    if (c < antes) { const y = this.ground ? p.y : p.y + d; if (!C.cabe(p.x, y + 0.01, p.z, RADIUS - 0.01, 1.8 - c * 0.52)) { if (this.ground || !C.cabe(p.x, p.y + 0.01, p.z, RADIUS - 0.01, 1.8 - c * 0.52)) return; this.crouch = c; return; } }
-    this.crouch = c; if (!this.ground && !this.deg) p.y += d;
+    const antes = this.crouch, a = clamp(this.abaixa + (duck ? dt : -dt) * MOV.agacha, 0, 1), c = a * a * (3 - 2 * a), C = this.map.col, p = this.pos; if (a === this.abaixa) return;
+    const d = (c - antes) * 0.52, alto = 1.8 - c * 0.52, cabe = (y) => C.cabe(p.x, y + 0.01, p.z, RADIUS - 0.01, alto); let sobe = !this.ground && !this.deg;
+    if (c < antes && !cabe(this.ground ? p.y : p.y + d)) { if (this.ground || !cabe(p.y)) return; sobe = false; }
+    this.abaixa = a; this.crouch = c; if (sobe) p.y += d;
   }
   // As mãos ajudam: no ar, de frente para uma beirada um pouco acima dos pés, dá um impulso só até ela
   apoia(x, z) {
@@ -96,18 +108,22 @@ export class Fighter {
     const y = p.y + ALCANCE - B.t; if (y < 0.3 || !C.cabe(X, y + 0.03, Z, RADIUS * 0.7, 1.27)) return;
     this.apoiou = true; this.vel.y = Math.max(this.vel.y, Math.sqrt(2 * G * (y - p.y + 0.06))); this.slow = Math.max(this.slow, 0.45); this.hopped = true;
   }
-  pousa() {
-    const v = this.caiu, b = this.chaoS?.corpo; if (b) b.impulso(0, -v * this.massa * 0.3, 0, this.pos.x, b.max.y, this.pos.z); if (v < 2) return; this.pousou = 0;
-    if (v > 2.4) { this.landed = v * 1.5; this.slow = Math.max(this.slow, Math.min(0.75, (v - 2) * 0.1)); } if (v > 7.6) this.tombo = v;
+  pousa(v) {
+    const b = this.chaoS?.corpo, k = v * 1.8; if (b) b.impulso(0, -v * this.massa * 0.3, 0, this.pos.x, b.max.y, this.pos.z); if (v < 1.7) return;
+    // k: o tranco que corpo, câmera e som sentem. Um pulo no plano pousa a 3,6 m/s e vale 6,5
+    this.landed = k; this.passada = Math.round(this.passada) + 0.02; // os dois pés acabaram de bater
+    this.cansaco = Math.max(this.cansaco, Math.min(MOV.cansaMax, k * MOV.cansa));
+    if (k > 8) { const q = 1 - Math.min(0.35, (k - 8) / 12); this.vel.x *= q; this.vel.z *= q; } // queda alta também come o embalo
+    if (v > 7.6) this.tombo = v;
   }
   /** Quem morreu continua sujeito ao chão: cai, freia e para */
   inerte(dt) { const v = this.vel, k = Math.exp(-(this.ground ? 5 : 0.2) * dt); v.x *= k; v.z *= k; anda(this.map.col, this, dt, RADIUS); }
   desloca(x, z) { desloca(this.map.col, this, x, z, RADIUS); }
 
   inaccuracy() {
-    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / 5.4;
+    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / MOV.corrida;
     let s = w.scope && this.scoped ? w.scoped : w.spread;
-    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? 0 : 0.09);
+    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? this.cansaco * 0.06 : 0.09); // logo depois do pouso a mira ainda balança
     s += Math.min(this.shots, 12) * w.spread * 0.14;
     if (!w.scope) s *= 1 - 0.68 * this.ads; // pela mira o tiro sai bem mais junto
     return s * (1 - this.crouch * 0.25);

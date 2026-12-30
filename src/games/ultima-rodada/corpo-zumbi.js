@@ -76,10 +76,10 @@ export class CorpoZumbi extends Boneco {
     cena.add(this.root);
   }
   /** Copia o estado do zumbi para o corpo. `vez` é a posição na fila de distância: só os primeiros ganham o corpo detalhado, e os do fundo se mexem quadro sim, quadro não */
-  follow(z, dt, cam, quadro, vez = 0) {
-    const P = this.root.position; if (!z.alive && this.empe) { this.empe = false; this.mundo = z.map.mundo; if ((z.estado === 'caca' || z.estado === 'fora') && cam.distanceTo(P) < 32) this.rag = solta(this, z, this.mundo); }
+  follow(z, dt, cam, quadro, vez = 0, visto = true) {
+    const P = this.root.position; if (!z.alive && this.empe) { this.empe = false; this.mundo = z.map.mundo; if ((z.estado === 'caca' || z.estado === 'fora') && cam.distanceTo(P) < 32) if ((this.rag = solta(this, z, this.mundo)) && this.movel) { this.movel.pos = P; this.movel.raio = 2; } }
     if (!this.rag) { P.copy(z.vis); this.root.rotation.y = z.yaw + Math.PI; } const d = cam.distanceTo(P);
-    this.sobra += dt; const pula = d > 34 ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
+    this.sobra += dt; const pula = d > 34 || (!visto && d > 10) ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 || !visto ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
     const sombra = d < 26; this.perto.castShadow = this.longe.castShadow = sombra; if (this.colete) this.colete[0].castShadow = sombra;
     if (this.rag) { const r = this.rag; this.brilho.visible = false; r.aplica(this.mundo.alfa); if (z.morto > 5) { P.y = r.p[1] - 0.9 * r.s - (z.morto - 5) * 0.28; r.mudou = true; } return; }
     if (!z.alive) {
