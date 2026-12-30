@@ -7,7 +7,7 @@ import { Luz } from './luz.js';
 // Alfa 2 no alvo marca peça nítida (arma, carro do jogador): o desfoque de movimento pula
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (uniforms, fs, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
-// Profundidade gravada → metros à frente da câmera. Abaixo de .02 é a arma em primeira pessoa (ver visao.js)
+// Profundidade gravada → metros à frente da câmera. Abaixo de .02 é a arma em primeira pessoa (ver ultima-rodada/viewmodel/desenho.js)
 const FUNDO = 'uniform vec2 nf;float lin(float z){return nf.x*nf.y/(nf.y-z*(nf.y-nf.x));}';
 const RUIDO = 'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}';
 

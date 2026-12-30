@@ -21,7 +21,7 @@ import { prontaMagra } from './magra.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from './superficies.js';
 import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
-import { Visao } from './visao.js';
+import { ViewModel } from './viewmodel/viewmodel.js';
 import { Toque, optToque } from './toque.js';
 import { CorpoZumbi, preparar, soltarZumbis, visuais } from './corpo-zumbi.js';
 import { Palco } from './palco.js';
@@ -52,11 +52,11 @@ export async function start(root, exit) {
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
   let game = null, mode = 'menu', sobra = 0, usou = false, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1);
-  let scoreHold = false, spect = 0, hitT = 0, msgT = 0, beep = 0, olhou = false, sunT = 0, sunlit = 1, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
+  let scoreHold = false, spect = 0, hitT = 0, msgT = 0, beep = 0, olhou = false, sunT = 0, sunlit = 1, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0, facaZ = null; // facaZ: a faca da facada rápida, nos zumbis
 
   const frente = new THREE.Vector3(), olhos = new Olhos();
   // ── Arma em primeira pessoa ──
-  const vm = new Visao();
+  const vm = new ViewModel();
   vm.prepare(); silhuetas(renderer);
   const tapado = new Tapado(renderer), quadroCam = new THREE.Frustum(), olhar = new THREE.Matrix4(), bola = new THREE.Sphere(undefined, 1.5); // o que está atrás de prédio não é desenhado
   // Aparece na tela? `q` é o registro da pessoa no Tapado
@@ -66,7 +66,7 @@ export async function start(root, exit) {
   Object.assign(luz.som, { ao: 1, contato: 0.8, ar: 0.28, raio: 0.7, longe: 60, nevoa: 0.014 });
   // Qualidade baixa usa a versão leve dos materiais (shared/leve.js): cenário, gente, armas na mão e lobby
   const leveza = () => shell.level < 2, armas = new THREE.Group(), troca = new Troca(renderer, () => { armas.children = Object.values(vm.views); return [[scene, camera, scene], ...[...bodies.values(), ...mortos.values()].map((b) => [b.root, camera, scene]), [vm.scene, vm.cam, vm.scene], [armas, vm.cam, vm.scene], [lobby.cena, lobby.cam, lobby.cena]]; });
-  shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
+  shell.onResize = (w, h) => vm.proporcao(w / h);
   shell.resize();
 
   if (input.toque) { LIMITE.bonecos = 4; LIMITE.armas = 5; } // no celular caem menos corpos ao mesmo tempo
@@ -249,7 +249,7 @@ export async function start(root, exit) {
     if (type === 'z-pontos') painel.pontos(a[0]);
     if (type === 'z-pega') painel.pegou(a[0]);
     if (type === 'z-chumbo') { const [f, end, normal, feito, corpo] = a, de = f.eye(new THREE.Vector3()); de.y -= 0.14; if (Math.random() < 0.5) ef.risco(de, end); if (normal) bate(end, normal, feito, 0.4, corpo); }
-    if (type === 'z-facada') { vm.set('faca', vm.faca); vm.draw = 0.12; vm.since = 1; }
+    if (type === 'z-facada') vm.facada(facaZ);
     if (type === 'z-guarda') vm.equip();
     if (type === 'z-porta') radarImg = map.radar(8);
     if (type === 'z-rodada') { if (a[0] > store.get('rodada.zumbis', 0)) store.set('rodada.zumbis', a[0]); say(`Rodada ${a[0]}`, a[1], 3.6); painel.rodada(a[1] && game.nevoa); for (const [f, t] of game.nevoa ? [[98, 0], [92, 0.9], [82, 1.8]] : [[110, 0], [82, 0.5]]) { audio.tone({ freq: f, to: f * 0.93, dur: 1.5, gain: 0.34, type: 'sawtooth', delay: t }); audio.tone({ freq: f * 1.5, to: f * 1.42, dur: 1.3, gain: 0.14, type: 'sawtooth', delay: t }); } }
@@ -361,7 +361,7 @@ export async function start(root, exit) {
     for (let k = 0; preparar(); k++) if (await passo(0.2 + 0.25 * (1 - 0.8 ** k))) return;
     game = new Horda(map, emit, level); radarImg = map.radar(8); recorde = store.get('rodada.zumbis', 0);
     painel = new Painel(ui.hud); palco = new Palco({ map, audio, at, puff, addFx, muzzle, clarao: () => painel?.clarao() });
-    for (const s of PINTURA_FORJA) if (s) vm.get('vento', { skin: s }); vm.faca = { skin: SKINS[inv.skin('faca')] ? inv.skin('faca') : 'original', knife: inv.knife };
+    for (const s of PINTURA_FORJA) if (s) vm.get('vento', { skin: s }); facaZ = { skin: SKINS[inv.skin('faca')] ? inv.skin('faca') : 'original', knife: inv.knife };
     game.begin(); palco.update(0.016, game);
     // Um de cada visual entra só para a placa de vídeo receber tudo agora, e não no meio da horda
     const amostra = visuais().map(([t, i]) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene, i)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
@@ -512,7 +512,7 @@ export async function start(root, exit) {
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
     if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.ray(camera.position, vm.sunDir, 60).dist >= 60 ? 1 : 0; }
     vm.update(dt, v, own ? input.dx : 0, own ? input.dy : 0, camera, sunlit);
-    vm.root.visible = v.alive && !(v.scoped && own);
+    vm.visivel = v.alive && !(v.scoped && own);
     ui.scope.hidden = !(v.scoped && own);
 
     for (const f of game.fighters) sonsDosPes(f, f === v);
@@ -611,7 +611,7 @@ export async function start(root, exit) {
     if (scene && !shell.parado) troca.passo(leveza(), shell.post.main, dt); shell.post.poeLeve(LEVE.on); shell.trocando = LEVE.on !== leveza();
     if (mode === 'menu') { fumo.U.n.value = 0; luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     religa();
-    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(LEVE.on); if (arms) vm.filtro(renderer, shell.level);
+    const arms = game && mode !== 'menu' && vm.visivel; vm.leve(LEVE.on); if (arms) vm.filtro(renderer, shell.level);
     capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
@@ -621,8 +621,8 @@ export async function start(root, exit) {
       const lados = sonda.cheia ? Math.min(foto.falta, shell.lados, shell.level < 5 ? 0.34 : 0.5) : 1; foto.falta -= lados;
       if (lados > 0) { const some = [...[...bodies.values(), ...mortos.values()].map((b) => b.root), ...(shell.level < 5 ? map.miudos : [])].filter((o) => o.visible); map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, lados, some, map.sun); map.disco.value = 1; }
     } else if (!shell.lados || LEVE.on) MAO.sondaK.value.x = 0;
-    vm.vezSombra = !!shell.par; // nos níveis baixos a sombra do sol se refaz num quadro e a da arma no outro
-    vm.capricha = shell.level > 5; if (!olhou) { camera.updateMatrixWorld(); tapado.passo(camera); } olhou = false; tapado.ligado = true; try { shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null); } finally { tapado.ligado = false; }
+    vm.sombra(shell.level > 5, !!shell.par); // nos níveis baixos a sombra do sol se refaz num quadro e a da arma no outro
+    if (!olhou) { camera.updateMatrixWorld(); tapado.passo(camera); } olhou = false; tapado.ligado = true; try { shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null); } finally { tapado.ligado = false; }
   });
 
   if (import.meta.env.DEV) window.__game = { troca, LEVE, tapado, emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };

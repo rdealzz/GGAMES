@@ -4,7 +4,7 @@
 import './ambiente.mjs';
 import * as THREE from 'three';
 const D = '../src/games/ultima-rodada/', { Fighter } = await import(D + 'fighter.js'), { newGun, WEAPONS } = await import(D + 'weapons.js'), { GUN_INFO } = await import(D + 'medidas.js'), { MOV } = await import(D + 'movimento.js'), { Mao } = await import(D + 'maos.js'), { rng } = await import('../src/shared/util.js'), { Game } = await import(D + 'game.js'), { GameMap } = await import(D + 'map.js'), { PASSO } = await import(D + 'fisica/materiais.js');
-const { Visao } = await import(D + 'visao.js');
+const { ViewModel } = await import(D + 'viewmodel/viewmodel.js');
 
 export const GRAU = 180 / Math.PI, SENS = 0.0022; // SENS: radianos por unidade do mouse na sensibilidade 1 (index.js)
 const TELA = [1920, 1080], r1 = (v, n = 1) => { const x = +v.toFixed(n); return x === 0 ? 0 : x; };
@@ -12,10 +12,7 @@ const TELA = [1920, 1080], r1 = (v, n = 1) => { const x = +v.toFixed(n); return 
 export const mapaFalso = () => ({ scene: { environment: null }, theme: { ambient: 1, night: false, sunColor: '#ffffff', sun: [0.4, 0.8, 0.3], sunPower: 3 }, lampadas: [], rebate: null });
 const oca = () => { const root = new THREE.Group(), gun = new THREE.Group(), mag = new THREE.Group(), bolt = new THREE.Group(); gun.add(mag, bolt); root.add(gun); root.userData = { gun, mag, bolt }; return root; };
 const osso = () => ({ d: new Mao([]), e: new Mao([], true) });
-export function criaVisao(aspecto = TELA[0] / TELA[1]) {
-  const vm = new Visao(), feitas = {}, m = osso(); vm.get = (id, look) => (feitas[[id, look.skin, look.knife]] ??= oca()); vm.maos = m; vm.scene.add(m.d.g, m.e.g);
-  vm.cam.aspect = aspecto; vm.cam.updateProjectionMatrix(); vm.use(mapaFalso()); return vm;
-}
+export function criaVisao(aspecto = TELA[0] / TELA[1]) { const vm = new ViewModel({ constroi: oca, veste: osso }); vm.vesteMaos(); vm.proporcao(aspecto); vm.use(mapaFalso()); return vm; }
 
 /** Alguém com a arma `id` na mão, parado há tempo bastante para tudo assentar */
 export class Cena {
@@ -30,7 +27,7 @@ export class Cena {
   faz(nome, ...a) { const R = Math.random; Math.random = this.sorte; try { this.vm[nome](...a); } finally { Math.random = R; } return this; }
   /** Onde estão o punho (mm, graus) e a boca do cano (px numa tela de 1080p) */
   get le() {
-    const { root, cam } = this.vm; root.updateMatrixWorld(true); cam.updateMatrixWorld(true);
+    const { arma: { raiz: root }, cam } = this.vm; root.updateMatrixWorld(true); cam.updateMatrixWorld(true);
     const p = root.position, q = root.rotation, b = new THREE.Vector3(0, 0.06, GUN_INFO[this.id].muzzle).applyMatrix4(root.matrixWorld).project(cam);
     return { x: p.x * 1e3, y: p.y * 1e3, z: p.z * 1e3, gx: q.x * GRAU, gy: q.y * GRAU, gz: q.z * GRAU, bx: (b.x * TELA[0]) / 2, by: (b.y * TELA[1]) / 2 };
   }
@@ -65,4 +62,4 @@ export function cadencia(id, fps, segundos = 12) {
   for (let q = 0; q < segundos * fps; q++) { f.gun.ammo = 50; f.reloading = 0; f.alive = true; if (g.fire(f)) { if (!n++) ini = q; ult = q; } sobra = Math.min(sobra + dt, 0.1); while (sobra >= PASSO) { sobra -= PASSO; g.stepArmas(PASSO); } }
   return Math.round(((n - 1) / ((ult - ini) * dt)) * 60);
 }
-export { GUN_INFO, WEAPONS };
+export { GUN_INFO, WEAPONS, oca, osso };

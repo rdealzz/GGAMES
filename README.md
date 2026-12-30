@@ -147,7 +147,10 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto; a legenda das letras (escada, rampa, porta, objetos soltos) fica no começo do arquivo
 - `src/games/ultima-rodada/fisica/`: física, sem nada de tela. `materiais.js` tem gravidade, atrito e quique; `convexo.js` e `colisao.js`, as formas e o encontro com o mapa; `andar.js`, quem anda; `corpos.js`, caixas e portas; `ragdoll.js`, corpos caídos; `arremesso.js`, granadas; `planta.js`, medidas de escadas, rampas e portas; `mundo.js` junta tudo e guarda peso e tamanho dos objetos. Roda em passos fixos (1/128 s para pessoas, 1/64 s para objetos) e a imagem mostra o ponto entre dois passos
 - `src/games/ultima-rodada/soltos.js`: modelos do que se move (caixas, portas, granadas)
-- `testes/`: conferem a física e os mapas sem navegador (`npm test`)
+- `testes/`: conferem a física, os mapas e a arma em primeira pessoa sem navegador (`npm test`); `bancada.mjs` é a régua da arma
+- `src/games/ultima-rodada/medidas.js`: medidas das armas (cano, mira, janela da cápsula), só números; as regras e o desenho leem daqui
+- `src/games/ultima-rodada/viewmodel/`: a arma em primeira pessoa. O jogo só conhece `viewmodel.js`. `perfis.js` tem todos os números do movimento, por arma (atraso, inércia, balanço, respiração, recuo, repouso, mira); `estado.js` lê o jogador; `camadas.js` e `recuo.js` calculam o movimento; `controle.js` e `cartuchos.js`, qual gesto está em curso; `postura.js` junta tudo; `arma.js`, `faca.js` e `bracos.js` movem as peças e as mãos; `lente.js`, `luz.js` e `desenho.js` cuidam da imagem. Só a luz sabe para onde a câmera aponta
+- `gestos.js`, ao lado: curvas de sacar, recarregar, inspecionar e golpear
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)

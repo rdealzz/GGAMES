@@ -6,7 +6,8 @@ import { CADEIAS, COTOVELO, DOBRA, OSSOS } from './ossosMao.js';
 export const NP = 27;
 export const pose = (p, q, dedos) => Float32Array.from([...p, ...q, ...dedos]);
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), CIMA = new THREE.Vector3(0, 1, 0), TRAS = new THREE.Vector3(0, 0, 1);
-const suave = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
+/** De 0 a 1 sem quina: velocidade e aceleração começam e terminam em zero */
+export const suave = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
 
 /** Vai de `a` para `b`. A mão faz um arco (`arco`, em metros) e os dedos saem um depois do outro, do mínimo ao indicador */
 export function mistura(a, b, t, out, arco) {
