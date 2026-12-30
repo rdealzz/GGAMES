@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, wrapAngle } from '../../shared/util.js';
+import { clamp, wrapAngle } from '../../shared/util.js';
 import { GEAR, WEAPONS, newGun } from './weapons.js';
 
 export const LEVELS = {
@@ -10,9 +10,9 @@ export const LEVELS = {
 const eye = new THREE.Vector3(), aim = new THREE.Vector3(), tmp = new THREE.Vector3();
 
 export class Brain {
-  constructor(f, game) { this.f = f; this.game = game; this.semente = Math.random() * 9; this.reset('A'); }
+  constructor(f, game) { this.f = f; this.game = game; this.reset('A'); }
   reset(site) {
-    Object.assign(this, { site, path: [], goal: null, target: null, seen: 0, lost: 9, think: Math.random() * 0.2, burst: 0, rest: 0, wait: 0, alert: null, stuck: 0, using: false, jx: 0, jy: 0, jt: 0, side: 1, look: null, giro: 0, sobe: 0, wx: 0, wz: 0, ginga: 0, anda: 0, rasga: 0 });
+    Object.assign(this, { site, path: [], goal: null, target: null, seen: 0, lost: 9, think: Math.random() * 0.2, burst: 0, rest: 0, wait: 0, alert: null, stuck: 0, using: false, jx: 0, jy: 0, jt: 0, side: 1, look: null });
   }
   buy() {
     const f = this.f, pay = (n) => f.money >= n && ((f.money -= n), true);
@@ -86,8 +86,8 @@ export class Brain {
     }
     this.lost += dt;
     this.rest -= dt;
-    let wx = 0, wz = 0, duck = false, walk = false, corre = false, passa = false;
-    const T = this.target; this.rasga -= dt;
+    let wx = 0, wz = 0, duck = false, walk = false;
+    const T = this.target;
     this.using = false;
 
     if (T && T.alive && this.lost < 1.2) {
@@ -98,8 +98,9 @@ export class Brain {
         const e = L.error * (1 + 1.6 / (1 + this.seen * 2)) * (1 + Math.hypot(T.vel.x, T.vel.z) * 0.12);
         this.jx = (Math.random() - 0.5) * 2 * e; this.jy = (Math.random() - 0.5) * 1.2 * e;
         this.high = Math.random() < L.head;
+        if (Math.random() < 0.3) this.side *= -1;
       }
-      const ty = T.pos.y + (this.high ? 1.62 : 1.15) - T.crouch * 0.45 - T.deita * 0.2;
+      const ty = T.pos.y + (this.high ? 1.62 : 1.15) - T.crouch * 0.45;
       const yaw = Math.atan2(-(T.pos.x - eye.x), -(T.pos.z - eye.z)) + this.jx, pitch = Math.atan2(ty - eye.y, d) + this.jy;
       const dy = this.turn(yaw, pitch, L.turn, dt);
       if (this.lost < 0.35 && this.seen > L.react && dy < 0.09 && this.rest <= 0) {
@@ -109,20 +110,12 @@ export class Brain {
           if (this.burst >= (w.auto ? (d > 22 ? 3 : 7) : 2)) { this.burst = 0; this.rest = 0.22 + Math.random() * 0.35; }
         }
       }
-      // Entre rajadas ginga de lado, com passadas de tamanho variado; encostou na parede, troca de lado. Para na hora de atirar
-      if ((this.ginga -= dt) <= 0) { this.ginga = 0.35 + Math.random() * 0.75; this.anda = Math.random() < 0.82 ? 1 : 0; if (Math.random() < 0.6) this.side *= -1; }
-      const preso = Math.hypot(f.vel.x, f.vel.z) < 0.5 && Math.hypot(this.wx, this.wz) > 0.8;
-      if (preso && (this.trava = (this.trava || 0) + dt) > 0.18) { this.side *= -1; this.trava = 0; this.ginga = 0.5; } else if (!preso) this.trava = 0;
-      if (this.rest > 0.05 || this.seen < L.react * 0.6 || f.reloading) {
-        const c = Math.cos(f.yaw), s = Math.sin(f.yaw), recua = f.reloading || f.hp < 35 ? (d < 16 ? -0.75 : 0) : d > 26 && !w.scope ? 0.6 : 0; // sem bala ou ferido, abre distância; longe demais, chega mais
-        wx = c * this.side * this.anda - s * recua; wz = -s * this.side * this.anda - c * recua;
-      }
-      // Pego no meio da corrida: às vezes entra na rasteira antes de responder
-      if (f.embalo > 0 && this.seen < 0.12 && !this.rasgou && d > 7) { this.rasgou = true; if (Math.random() < 0.4) this.rasga = 0.55; }
-      if (this.rasga > 0) { duck = true; wx = f.vel.x; wz = f.vel.z; } else duck = d > 14 && this.seen > 1.2 && this.rest <= 0;
+      // Anda de lado entre rajadas e para na hora de atirar
+      if (this.rest > 0.05 || this.seen < L.react * 0.6) { wx = Math.cos(f.yaw) * this.side; wz = -Math.sin(f.yaw) * this.side; }
+      duck = d > 14 && this.seen > 1.2 && this.rest <= 0;
       if (this.lost > 0.5 && this.last) { wx = this.last.x - f.pos.x; wz = this.last.z - f.pos.z; }
     } else {
-      f.scoped = false; this.rasgou = false;
+      f.scoped = false;
       if (f.gun.ammo !== undefined && f.gun.ammo < f.weapon.mag * 0.4) game.reload(f);
       const site = !game.ffa && (game.hack?.site || m.inSite(f.pos)), s = site && m.sites[site];
       const close = s && Math.hypot(s.x - f.pos.x, s.z - f.pos.z) < 2.1;
@@ -132,18 +125,12 @@ export class Brain {
         this.using = true; duck = true;
         this.turn(Math.atan2(-(s.x - f.pos.x), -(s.z - f.pos.z)), -0.3, 6, dt);
       } else if (this.path.length) {
-        // Mira o ponto mais longe da rota que dá para alcançar em linha reta: corta a quina em vez de andar em degraus
-        if ((this.olhaR = (this.olhaR ?? 0) - dt) <= 0) { this.olhaR = 0.1; for (let k = this.path[0].passa ? 0 : Math.min(9, this.path.length - 1); k > 0; k--) if (m.reta(f.pos, this.path[k])) { this.path.splice(0, k); break; } }
-        // Ombro raspando numa quina: volta ao meio da passagem antes de seguir
-        if (!f.escala && Math.hypot(f.vel.x, f.vel.z) < 1 && Math.hypot(this.wx, this.wz) > 0.7) { if ((this.trava = (this.trava || 0) + dt) > 0.12) { this.trava = -0.3; this.olhaR = 0.45; const c = m.point(Math.floor(f.pos.z + m.d2) * m.nw + Math.floor(f.pos.x + m.w2)); this.path.unshift(c.setY(0)); } } else this.trava = 0;
-        const p = this.path[0]; wx = p.x - f.pos.x; wz = p.z - f.pos.z; const l = Math.hypot(wx, wz), resta = l + this.path.length - 1; // metros até o fim da rota
-        // Olha por onde vai passar, um pouco à frente do ponto, e confere os lados de leve
-        const q = this.path[Math.min(3, this.path.length - 1)], k = clamp(1 - l / 5, 0, 1), ax = wx + (q.x - p.x) * k, az = wz + (q.z - p.z) * k;
-        walk = attacker && !game.ffa && resta < 7;
-        corre = !walk && f.slot !== 3 && (resta > 5 || p.passa) && game.phase === 'live'; passa = p.passa;
-        if (corre && resta > 16 && f.gas === 1 && Math.random() < dt * 0.5) f.disparar();
-        if (Math.hypot(ax, az) > 0.3) this.turn(Math.atan2(-ax, -az) + Math.sin(game.time * 0.9 + this.semente) * (corre ? 0.08 : 0.22), 0, 5, dt);
-        if (l < (this.path[1]?.passa ? 0.3 : this.path.length > 1 ? 0.7 : 0.45)) this.path.shift(); // antes de passar por cima, alinha
+        const p = this.path[0], dx = p.x - f.pos.x, dz = p.z - f.pos.z;
+        if (Math.hypot(dx, dz) < 0.45) this.path.shift();
+        wx = dx; wz = dz;
+        const a = this.path[Math.min(4, this.path.length - 1)] || p;
+        this.turn(Math.atan2(-(a.x - f.pos.x), -(a.z - f.pos.z)), 0, 5, dt);
+        walk = attacker && !game.ffa && this.path.length < 7;
         this.stuck = Math.hypot(f.vel.x, f.vel.z) < 0.4 ? this.stuck + dt : 0;
         if (this.stuck > 0.9) { this.stuck = 0; if (this.goal) this.go(this.goal); if (this.path.length > 1 && Math.random() < 0.5) this.path = [m.around(f.pos, 2), ...this.path]; }
       } else {
@@ -168,17 +155,13 @@ export class Brain {
       if (d < 0.8 && d > 0.001) { const n = Math.hypot(wx, wz) || 1; wx = wx / n + (dx / d) * 0.9; wz = wz / n + (dz / d) * 0.9; }
     }
     if (game.phase === 'buy') wx = wz = 0;
-    // A vontade de andar muda aos poucos: ninguém troca de direção num estalo
-    const n = Math.hypot(wx, wz), k = 1 - Math.exp(-(T ? 13 : 9) * dt); this.wx += ((n > 0.01 ? wx / n : 0) - this.wx) * k; this.wz += ((n > 0.01 ? wz / n : 0) - this.wz) * k;
-    const vai = n > 0.01 || Math.hypot(this.wx, this.wz) > 0.6;
-    f.move(dt, vai ? this.wx : 0, vai ? this.wz : 0, { duck, walk, corre, passa });
+    f.move(dt, wx, wz, { duck, walk });
   }
-  // Vira com peso: acelera, chega e freia. O resultado é o mesmo em qualquer taxa de quadros
   turn(yaw, pitch, speed, dt) {
-    const f = this.f, d = wrapAngle(yaw - f.yaw), e = pitch - f.pitch;
-    this.giro = damp(this.giro, clamp(d * 14, -speed, speed), 40, dt); this.sobe = damp(this.sobe, clamp(e * 14, -speed, speed), 40, dt);
-    f.yaw = wrapAngle(f.yaw + this.giro * dt); f.pitch += this.sobe * dt;
-    return Math.abs(d) + Math.abs(e);
+    const f = this.f, d = wrapAngle(yaw - f.yaw), s = speed * dt;
+    f.yaw = wrapAngle(f.yaw + clamp(d * 0.25, -s, s));
+    f.pitch += clamp((pitch - f.pitch) * 0.25, -s, s);
+    return Math.abs(d) + Math.abs(pitch - f.pitch);
   }
   // Levou tiro: vira para quem atirou
   hurt(by) {

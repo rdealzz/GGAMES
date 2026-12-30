@@ -244,13 +244,6 @@ export class GameMap {
     return null;
   }
 
-  /** Topo do que está encostado nessa posição (null se não há nada). É o que o jogador consegue agarrar */
-  topo(p, r, hh) {
-    let t = null;
-    for (const s of this.solids) if (p.x + r > s.min.x && p.x - r < s.max.x && p.z + r > s.min.z && p.z - r < s.max.z && p.y + hh > s.min.y && p.y < s.max.y && (t === null || s.max.y > t)) t = s.max.y;
-    return t;
-  }
-
   // ── Caminhos dos bots (A* numa grade de 1 m) ──
   buildNav() {
     this.nw = this.cols * CELL; this.nh = this.rows * CELL;
@@ -262,23 +255,8 @@ export class GameMap {
     while (q.length) { const n = q.pop(); for (const m of [n - 1, n + 1, n - this.nw, n + this.nw]) if (this.free[m] && !seen[m]) { seen[m] = 1; q.push(m); } }
     this.free = seen;
     this.open = []; seen.forEach((v, n) => v && this.open.push(n));
-    // Travessias: de uma casa livre a outra, em linha reta, por cima do que é baixo e estreito. Quem corre passa (ver transpor em fighter.js)
-    this.pulos = new Map(); const baixo = (n) => { const q = this.point(n), t = this.topo(q.setY(0.05), 0.42, 1.7); return t !== null && t < 1.2 && !this.overlaps(q.setY(t + 0.02), 0.36, 1.5); };
-    if (!this.horda) for (const n of this.open) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const s = dx + dz * this.nw, x = n % this.nw, y = Math.floor(n / this.nw); if (x + dx * 3 < 0 || x + dx * 3 >= this.nw || y + dz * 3 < 0 || y + dz * 3 >= this.nh) continue;
-      if (!seen[n + s] && !seen[n + s * 2] && seen[n + s * 3] && baixo(n + s) && baixo(n + s * 2)) this.pulos.set(n, [...(this.pulos.get(n) || []), n + s * 3]);
-    }
   }
   point(n) { return new THREE.Vector3((n % this.nw) + 0.5 - this.w2, 0, Math.floor(n / this.nw) + 0.5 - this.d2); }
-  /** Dá para ir de `a` até `b` em linha reta, com a largura do corpo? */
-  reta(a, b) {
-    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); if (l < 0.01) return true;
-    const ux = dx / l, uz = dz / l, { nw, free, w2, d2 } = this;
-    for (let t = Math.min(0.6, l); ; t = Math.min(l, t + 0.3)) { // o começo não conta: quem está encostado na parede precisa poder sair
-      for (const s of [-0.3, 0.3]) if (!free[Math.floor(a.z + uz * t + ux * s + d2) * nw + Math.floor(a.x + ux * t - uz * s + w2)]) return false;
-      if (t >= l) return true;
-    }
-  }
   anywhere() { return this.point(this.open[Math.floor(Math.random() * this.open.length)]); }
   nearestFree(p) {
     const ci = Math.floor(p.x + this.w2), cj = Math.floor(p.z + this.d2);
@@ -301,8 +279,7 @@ export class GameMap {
     while (heap.length) {
       const [, n] = pop();
       if (n === b) break;
-      const x = n % nw, y = Math.floor(n / nw), P = this.pulos.get(n);
-      if (P) for (const m of P) { const c = g[n] + 3.4; if (c < g[m]) { g[m] = c; prev[m] = n; push([c + Math.hypot((m % nw) - bx, Math.floor(m / nw) - by), m]); } }
+      const x = n % nw, y = Math.floor(n / nw);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const X = x + dx, Y = y + dy, m = Y * nw + X;
@@ -313,7 +290,7 @@ export class GameMap {
     }
     if (b !== a && prev[b] < 0) return [];
     const out = [];
-    for (let n = b; n >= 0; n = prev[n]) { const p = this.point(n); p.passa = prev[n] >= 0 && !!this.pulos.get(prev[n])?.includes(n); out.push(p); } // passa: chega-se aqui por cima de alguma coisa
+    for (let n = b; n >= 0; n = prev[n]) out.push(this.point(n));
     return out.reverse();
   }
   // ── Rota da horda ── uma conta só, a partir do jogador, serve para todos os zumbis: cada casa guarda a distância até ele

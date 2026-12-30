@@ -38,6 +38,7 @@ export function carregar() {
   save.frota = save.frota.filter((f) => CARS.some((c) => c.id === f.id)); save.casas = save.casas.filter(casaDe);
   if (!save.frota.length) { const c = CARS[store.get('mare.car', 0)] || CARS[0]; save.frota = [{ id: c.id }]; save.ativo = c.id; } // quem já jogava continua com o carro que usava
   if (!save.frota.some((f) => f.id === save.ativo)) save.ativo = save.frota[0].id;
+  for (const f of save.frota) if (!(Number.isFinite(f.pos?.x) && Number.isFinite(f.pos.z) && Number.isFinite(f.pos.h))) f.pos = null;
   return save;
 }
 export function guardar() { store.set('mare.save', save); ouvinte?.(); }
@@ -59,7 +60,7 @@ export function comprarCasa(id) {
 }
 export function venderCasa(id) {
   const c = casaDe(id), v = c.vagas; if (vagas() - v < save.frota.length - (save.casas.length === 1 ? 1 : 0)) return 'Tem veículo demais: venda um antes, ou compre outra garagem.';
-  save.casas = save.casas.filter((x) => x !== id); for (const f of save.frota) if (f.casa === id) f.casa = null; for (const f of save.frota) if (!f.casa) f.casa = vagaLivre();
+  save.casas = save.casas.filter((x) => x !== id); for (const f of save.frota) if (f.casa === id) f.casa = f.pos = null; for (const f of save.frota) if (!f.casa) f.casa = vagaLivre();
   if (!save.livre) mexer(Math.round(c.preco * 0.8), 'Venda: ' + c.nome); guardar(); return null;
 }
 export function comprarVeiculo(spec, cor) {

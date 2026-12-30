@@ -121,8 +121,7 @@ export class Game {
   gatilho(f, heavy) {
     const w = f.weapon, g = f.gun;
     if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
-    if (this.phase === 'buy' || f.cool > 0 || f.reloading || f.escala || !f.alive) return false;
-    if (!w.melee && f.corre > 0.35) { f.tiro = 0.25; return false; } // correndo a arma está baixa: larga a corrida e atira assim que ela sobe
+    if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
     f.cool = heavy ? 1.05 : 60 / w.rpm;
     f.heavy = heavy;
@@ -267,7 +266,7 @@ export class Game {
         if (this.hack) for (const b of this.brains) if (b.f.team === this.attack && b.f.alive && !b.target) b.go(s);
       }
       f.use += dt;
-      f.vel.x *= 0.6; f.vel.z *= 0.6;
+      const k = Math.exp(-60 * dt); f.vel.x *= k; f.vel.z *= k; // mãos no terminal: os pés param
       if (f.use < (this.hack ? RULES.stopHold : RULES.hackHold)) continue;
       f.use = 0;
       f.money = Math.min(16000, f.money + 300);
@@ -316,7 +315,6 @@ export class Game {
     this.time -= dt;
     this.stepArmas(dt);
     for (const b of this.brains) if (b.f.alive) b.update(dt);
-    for (const f of this.fighters) if (!f.alive) { f.escala = null; if (!f.ground || f.vel.x || f.vel.z) f.move(dt, 0, 0, { duck: f.crouch > 0.5 }); } // quem cai leva o embalo e não fica no ar
     this.stepNades(dt);
     this.stepUse(dt, playerUse);
     if (this.ffa) {

@@ -35,7 +35,7 @@ export const optToque = {
 export class Toque {
   /** acoes: pausa, loja (abre ou fecha), lojaAberta, vivo, clique (som) */
   constructor(input, on, acoes) {
-    Object.assign(this, { input, acoes, x: 0, z: 0, manso: false, dispara: false, baixo: false, dedos: new Map(), mx: 0, my: 0, alvo: null, puxa: 0, vendo: 0 });
+    Object.assign(this, { input, acoes, x: 0, z: 0, manso: false, baixo: false, dedos: new Map(), mx: 0, my: 0, alvo: null, puxa: 0, vendo: 0 });
     const el = (this.el = document.createElement('div')); el.className = 't-tela';
     el.innerHTML = `<div class="t-anda" aria-hidden="true"><div class="t-pau"><i></i></div></div>
       <div class="t-cima"><button type="button" class="t-loja" data-b="loja">Comprar</button>${botao('placar', 'Placar')}${botao('pausa', 'Pausar')}</div>
@@ -73,14 +73,13 @@ export class Toque {
   sobe(e) {
     const f = this.dedos.get(e.pointerId); if (!f) return; this.dedos.delete(e.pointerId);
     if (f.b) this.larga(f.b);
-    else if (f.anda) { this.x = this.z = 0; this.manso = this.dispara = false; this.pau.classList.remove('vivo', 'corre'); this.pau.style.translate = this.bola.style.translate = ''; }
+    else if (f.anda) { this.x = this.z = 0; this.manso = false; this.pau.classList.remove('vivo', 'corre'); this.pau.style.translate = this.bola.style.translate = ''; }
     else if (!this.acoes.vivo() && e.type === 'pointerup' && Math.hypot(f.x - f.x0, f.y - f.y0) < 12) this.input.hits.add('Mouse0'); // caído: toque troca de companheiro
   }
   alavanca(f) {
     let x = f.x - f.bx, y = f.y - f.by; const l = Math.hypot(x, y);
-    const longe = f.x - f.x0, alto = f.y0 - f.y; // o dedo saiu da borda, para a frente: corrida. Fica até ele voltar para o meio ou virar
     if (l > RAIO) { f.bx += x * (1 - RAIO / l); f.by += y * (1 - RAIO / l); x *= RAIO / l; y *= RAIO / l; } // a base vai atrás do polegar: inverter a direção é imediato
-    const k = Math.min(1, l / RAIO), ativo = k > 0.16; this.x = ativo ? x / RAIO : 0; this.z = ativo ? -y / RAIO : 0; this.manso = k < PASSO; this.dispara = this.z > (this.dispara ? 0.6 : 0.8) && alto > (this.dispara ? RAIO : RAIO * 1.45) && Math.abs(longe) < alto * 1.2; this.pau.classList.toggle('corre', ativo && !this.manso);
+    const k = Math.min(1, l / RAIO), ativo = k > 0.16; this.x = ativo ? x / RAIO : 0; this.z = ativo ? -y / RAIO : 0; this.manso = k < PASSO; this.pau.classList.toggle('corre', ativo && !this.manso);
     this.pau.style.translate = `${f.bx - f.r.left - this.pau.offsetLeft - this.pau.offsetWidth / 2}px ${f.by - f.r.top - this.pau.offsetTop - this.pau.offsetHeight / 2}px`; this.bola.style.translate = `${x}px ${y}px`;
   }
 
@@ -98,7 +97,7 @@ export class Toque {
   /** Solta tudo: pausa, fim de partida, troca de aplicativo */
   solta() {
     for (const [id, f] of [...this.dedos]) { this.dedos.delete(id); if (f.b) this.larga(f.b); }
-    this.x = this.z = this.mx = this.my = this.vendo = this.puxa = 0; this.manso = this.dispara = this.baixo = false; this.alvo = null; this.input.keys.delete('Tab');
+    this.x = this.z = this.mx = this.my = this.vendo = this.puxa = 0; this.manso = this.baixo = false; this.alvo = null; this.input.keys.delete('Tab');
     this.pau.classList.remove('vivo', 'corre'); this.pau.style.translate = this.bola.style.translate = '';
   }
 
@@ -106,7 +105,6 @@ export class Toque {
   olha(dt, p, game, s) {
     const i = this.input; i.dx += this.mx; i.dy += this.my; this.mx = this.my = 0; this.vendo = 0; this.slot = p.slot;
     if (!p.alive) { this.baixo = false; this.alvo = null; return; }
-    if (p.rasteira) this.rasa = true; else if (this.rasa) this.rasa = this.baixo = false; // acabou a rasteira: levanta sozinho
     if (optToque.ajuda) this.ajuda(dt, p, game, s); else this.alvo = null;
     if (optToque.sozinho) { this.noAlvo = this.acerta(p, game) ? (this.noAlvo || 0) + dt : 0; this.vendo = this.noAlvo; }
   }
@@ -116,7 +114,7 @@ export class Toque {
     if (p.weapon.melee) { this.alvo = null; return; }
     for (const f of game.zumbis || game.fighters) {
       if (f === p || !f.alive || f.estado === 'brota' || !(game.zumbis || game.enemy(p, f))) continue;
-      c.set(f.pos.x, f.pos.y + 1.3 - f.crouch * 0.45 - (f.deita || 0) * 0.2, f.pos.z); d.subVectors(c, o); const l = Math.hypot(d.x, d.z), yaw = Math.atan2(-d.x, -d.z), pit = Math.atan2(d.y, l), a = volta(yaw - p.yaw - p.punch.x), b = pit - p.pitch - p.punch.y, k = Math.hypot(a, b * 0.8) / (0.05 + 0.6 / Math.max(l, 1.5));
+      c.set(f.pos.x, f.pos.y + 1.3 - f.crouch * 0.45, f.pos.z); d.subVectors(c, o); const l = Math.hypot(d.x, d.z), yaw = Math.atan2(-d.x, -d.z), pit = Math.atan2(d.y, l), a = volta(yaw - p.yaw - p.punch.x), b = pit - p.pitch - p.punch.y, k = Math.hypot(a, b * 0.8) / (0.05 + 0.6 / Math.max(l, 1.5));
       if (k < menor && game.map.clear(o, c) && !game.smoked(o, c)) { menor = k; alvo = f; ey = a; ep = b; gy = yaw; gp = pit; }
     }
     const perto = 1 - menor, mexe = this.x || this.z || i.dx || i.dy || i.buttons.has(0);

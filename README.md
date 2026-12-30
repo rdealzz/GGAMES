@@ -25,11 +25,12 @@ Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospi
 | X | segurar para câmera lenta |
 | V | olhar para trás |
 | Espaço | freio de mão (drift) |
-| F | descer e entrar no veículo |
+| F | descer e entrar no veículo, inclusive nos seus que estiverem estacionados |
 | Shift | empinar a moto |
 | T | celular: mapa, imóveis, garagem, veículos, corridas, personagem, banco e ajustes |
 | C / R / H | câmera (perseguição, longe, primeira pessoa) / voltar à pista / buzina |
-| E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa |
+| E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa; estacionar na garagem, dirigindo |
+| + | R$ 10.000.000 na hora |
 
 Também aceita controle (gamepad) e botões na tela do celular.
 
@@ -38,18 +39,21 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 
 | Tecla | Ação |
 | --- | --- |
-| W A S D, C, Espaço | andar, agachar, pular (Ctrl também agacha em tela cheia) |
-| Shift | correr, com a arma baixa; mirar ou atirar interrompe |
-| Shift duas vezes | disparada curta; o fôlego volta em alguns segundos |
-| C correndo | rasteira |
-| Espaço indo para uma caixa ou mureta | subir com as mãos; com embalo, passar por cima sem parar |
-| X ou Alt | andar em silêncio |
+| W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
 | 4 / 5 | granada / fumaça |
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
+
+#### Movimento
+No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida.
+
+- **No ar** a tecla quase não empurra; A ou D junto com o mouse para o mesmo lado curva o pulo.
+- **Bunny hop**: um toque no Espaço por pulo, na hora de pousar. Ganha no máximo 22% sobre a corrida da arma. Segurar a tecla não emenda.
+- **Pouso**: cansa as pernas por um quarto de segundo, e a mira abre junto.
+- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira.
 
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
@@ -109,6 +113,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/mapa.js`, `cidade.js`, `bairros.js`, `natureza.js` e `relva.js`: ruas e relevo, construções, escola/hospital/indústria e afins, vegetação, capim
 - `src/games/mare-alta/race.js`: provas e rivais
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
+- `src/games/mare-alta/garagem.js`: seus veículos estacionados nas vagas de casa e pela cidade
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
@@ -116,9 +121,8 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
+- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
-- `src/games/ultima-rodada/fighter.js`: física do movimento; velocidades, disparada, rasteira, travessia e escalada ficam em `ANDA`, no começo do arquivo
-- `src/games/ultima-rodada/corpo.js`: como o corpo se mexe (passos, peso, corrida, rasteira, escalada, queda)
 - `src/shared/tapado.js`: não desenha o que está atrás de prédio (Maré Alta e Última Rodada). Em Última Rodada, `tapa` em `map.js` diz quais prédios tapam e o que pode ser escondido
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
