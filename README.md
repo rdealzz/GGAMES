@@ -9,7 +9,9 @@ npm install
 npm run dev
 ```
 
-`npm run build` gera um único arquivo `dist/index.html` com tudo dentro.
+`npm run build` gera um único arquivo `dist/index.html` com tudo dentro. `npm test` confere regras, física, movimento e partidas inteiras sem abrir o navegador.
+
+Os documentos do FPS ficam em `docs/`: comece por [Vision](docs/Vision.md) e [Roadmap](docs/Roadmap.md).
 
 ## Jogos
 
@@ -43,6 +45,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | 4 / 5 | granada / fumaça |
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
+| F3 | medidor de desempenho |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
 #### Modo zumbis
@@ -109,6 +112,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/weapons/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/ui/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
+- `src/physics/movimento.js` e `src/player/camera.js`: como o jogador anda e como a câmera reage
 - `src/ai/bot.js` e `src/gameplay/game.js`: bots e regras
 - `src/gameplay/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/animation/corpo-zumbi.js`, `src/rendering/palco.js` e `src/ui/painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
