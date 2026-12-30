@@ -16,11 +16,13 @@ function ruido3() { // nuvenzinhas que se repetem sem emenda, 32 x 32 x 32
   const N3 = cru.length, media = soma / N3, desvio = Math.sqrt(quad / N3 - media * media); for (let i = 0; i < N3; i++) d[i] = Math.min(255, Math.max(0, ((cru[i] - media) / (desvio * 4.4) + 0.5) * 255)); // espalha pela faixa toda: média no meio
   const t = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
+/** O mesmo ruído serve às baforadas pequenas de efeitos.js */
+export const ruidoVolume = () => (ruido ??= ruido3());
 const v3 = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector3()) }), v4 = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
 
 export class Fumaca {
   constructor(luz) {
-    ruido ??= ruido3(); this.lista = []; this.tuneis = []; this.t = 0;
+    ruidoVolume(); this.lista = []; this.tuneis = []; this.t = 0;
     const base = luz.base;
     this.U = { ...base, ru: { value: ruido }, inv: { value: new THREE.Matrix4() }, olho: { value: new THREE.Vector3() }, n: { value: 0 }, bola: v4(MAX), est: v4(MAX), amb: v3(MAX), chao: v3(MAX), sol: { value: new THREE.Vector3() }, solCor: v3(MAX), nt: { value: 0 }, ta: v4(TUNEIS), tb: v3(TUNEIS), passos: { value: 26 }, tempo: { value: 0 }, qual: { value: 1 } };
     // bola: centro e raio. est: densidade, idade, semente

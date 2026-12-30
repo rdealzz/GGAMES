@@ -8,6 +8,7 @@
     "build": "vite build",
     "arquivo": "vite build --mode arquivo",
     "preview": "vite preview",
+    "test": "node --test \"testes/*.test.mjs\"",
     "carros": "node tools/carros.mjs",
     "esculpir": "node tools/esculpir.mjs",
     "armas": "node tools/armas.mjs",

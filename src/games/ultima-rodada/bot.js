@@ -158,9 +158,9 @@ export class Brain {
     f.move(dt, wx, wz, { duck, walk });
   }
   turn(yaw, pitch, speed, dt) {
-    const f = this.f, d = wrapAngle(yaw - f.yaw), s = speed * dt, k = 1 - 0.75 ** (dt * 180); // a mesma mira a 60 ou a 240 quadros
-    f.yaw = wrapAngle(f.yaw + clamp(d * k, -s, s));
-    f.pitch += clamp((pitch - f.pitch) * k, -s, s);
+    const f = this.f, d = wrapAngle(yaw - f.yaw), s = speed * dt;
+    f.yaw = wrapAngle(f.yaw + clamp(d * 0.25, -s, s));
+    f.pitch += clamp((pitch - f.pitch) * 0.25, -s, s);
     return Math.abs(d) + Math.abs(pitch - f.pitch);
   }
   // Levou tiro: vira para quem atirou

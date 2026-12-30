@@ -1,6 +1,6 @@
 import { clamp, damp, lerp } from '../../shared/util.js';
 
-// Física de quem anda, no modelo da Source (Counter-Strike). O peso vem da soma de duas forças: o atrito puxa a
+// A vontade de quem anda (o encontro com paredes, degraus e rampas é fisica/andar.js), no modelo da Source (Counter-Strike). O peso vem da soma de duas forças: o atrito puxa a
 // velocidade para zero e a perna empurra até o teto. Por isso arrancar custa, soltar a tecla ainda desliza um pouco,
 // apertar a direção contrária freia na hora e virar faz uma curva em vez de um canto.
 // Não há corrida em tecla separada: andar já é correr. Correr mais rápido sem poder atirar tiraria o peso de decidir
@@ -18,8 +18,7 @@ export const MOV = {
   ar: 12, arTeto: 0.7,
   arMax: 1.22,       // no ar ninguém passa disto vezes a corrida da arma
   salto: 1.1,        // ao emendar um pulo, o que passar disto vezes a corrida se perde: bunny hop ajuda, mas não vira turbo
-  // Pulo de 1,18 m: as caixas têm 1,10
-  gravidade: 18.5, pulo: 6.61,
+  pulo: 3.6,         // 66 cm de altura e 0,73 s no ar, com a gravidade de fisica/materiais.js
   pedido: 0.09,      // apertar pulo até este tempo antes de tocar o chão ainda vale
   borda: 0.08,       // e até este tempo depois de sair da beirada
   // Pouso: cansa as pernas, e o teto de velocidade cai até elas se recuperarem
