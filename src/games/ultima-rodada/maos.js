@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SOMBRA_OSSOS } from '../../shared/shell.js';
 import { CADEIAS, COTOVELO, DOBRA, OSSOS } from './ossosMao.js';
 
 // Pose da mão, 27 números: posição do pulso, giro (quatérnio) e, para cada dedo, [abre, dobra 1, dobra 2, dobra 3].
@@ -39,7 +40,7 @@ export class Mao {
       for (let k = 0; k < 3; k++) { const o = B[2 + d * 3 + k], m = B[17 + d * 3 + k], p = c.pts[k], a = k ? c.pts[k - 1] : [0, 0, 0], pai = k ? B[1 + d * 3 + k] : this.raiz; o.position.set((p[0] - a[0]) * e, p[1] - a[1], p[2] - a[2]); m.position.copy(o.position); pai.add(o, m); }
     });
     this.raiz.updateMatrixWorld(true); const S = new THREE.Skeleton(B);
-    this.malhas = pecas.map(([geo, mat]) => { const m = new THREE.SkinnedMesh(geo, mat); m.bind(S, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; });
+    this.malhas = pecas.map(([geo, mat]) => { const m = new THREE.SkinnedMesh(geo, mat); m.bind(S, new THREE.Matrix4()); m.customDepthMaterial = SOMBRA_OSSOS; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; });
     this.g = new THREE.Group(); this.g.add(this.raiz, ...this.malhas);
   }
   /** Relógio: preso no osso do braço */

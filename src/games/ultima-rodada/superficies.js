@@ -153,8 +153,8 @@ function peca(n) {
   };
   m.customProgramCacheKey = () => 'supPeca' + n; return comRebate(m);
 }
-/** Material das peças que se mexem: chapa, liso, madeira ou tijolo */
-export const materialPeca = (n) => (banco.M['peca_' + n] ??= peca(n));
+/** Material das peças que se mexem: chapa, liso, madeira ou tijolo. `uso`: cópia só para malha repetida, senão o three troca de programa a cada desenho */
+export const materialPeca = (n, uso = '') => (banco.M['peca_' + n + uso] ??= peca(n));
 const liso = (o) => () => comRebate(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
 const OUTRO = {
   vidro, folha, pintura, janelas, mato, letra, luz: () => new THREE.MeshBasicMaterial({ vertexColors: true }), miolo: () => new THREE.MeshBasicMaterial({ vertexColors: true }),

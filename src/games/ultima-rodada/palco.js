@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { largura, letras } from '../../shared/letras.js';
 import { canvasTexture, speckle } from '../../shared/textures.js';
+import { SOMBRA_REPETIDA } from '../../shared/shell.js';
 import { damp, lerp, rng, smoothstep } from '../../shared/util.js';
 import { materialPeca as material } from './superficies.js';
 import { buildGun } from './models.js';
@@ -50,7 +51,7 @@ export class Palco {
   // ── Janelas ──
   tabuas() {
     const J = this.map.janelas, N = Z.tabuas, R = rng(77), M = new Molde(); M.cx('madeira', 1, 1, 1, 0, 0, 0, '#a08a70', 0.02); { const g = M.p.madeira[0], P = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < P.count; i++) u.setXY(i, 0.006 + (P.getY(i) + 0.5) * 0.08, P.getX(i) * 1.3 + P.getZ(i) * 0.02); } // veio ao longo da tábua
-    this.inst = new THREE.InstancedMesh(mergeGeometries(M.p.madeira), material('madeira'), J.length * N); this.inst.castShadow = this.inst.receiveShadow = true; this.inst.frustumCulled = false; this.g.add(this.inst); this.tb = [];
+    this.inst = new THREE.InstancedMesh(mergeGeometries(M.p.madeira), material('madeira', '-repetida'), J.length * N); this.inst.customDepthMaterial = SOMBRA_REPETIDA; this.inst.castShadow = this.inst.receiveShadow = true; this.inst.frustumCulled = false; this.g.add(this.inst); this.tb = [];
     J.forEach((j, a) => { j.k = a; for (let i = 0; i < N; i++) { const lado = R() - 0.5; this.tb.push({ j, i, k: 1, quer: 1, y: 1.08 + i * 0.245 + (R() - 0.5) * 0.05, rz: (R() - 0.5) * 0.24 + (i === 3 ? 0.42 : 0), l: 2 + R() * 0.2, h: 0.17 + R() * 0.04, dx: lado * 0.12, gx: (R() - 0.5) * 5, gz: (R() - 0.5) * 3, prof: 1.03 + (i % 2) * 0.035 }); } });
     this.tb.forEach((b, n) => this.poeTabua(b, n)); this.ordem = [0, 5, 2, 4, 1, 3];
   }

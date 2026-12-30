@@ -58,7 +58,11 @@ export const parado = () => { const g = new THREE.Group(); g.matrixAutoUpdate = 
 // Malha que só existe no mapa de sombra: na tela ela nem entra na fila (ver o constructor de Shell)
 export const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); SO_SOMBRA.visible = false;
 // Grava só a profundidade, antes de tudo: o que vai ficar escondido não chega a ser pintado. Fica um fio atrás da malha de verdade para nunca tapar ela
-export const PROFUNDIDADE = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+export const PROFUNDIDADE = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// O three troca de programa toda vez que o mesmo material passa de uma malha com ossos para uma sem, e refaz a chave do programa (um texto enorme) a cada troca.
+// Uma cópia só para as malhas com ossos, em cada passada que só grava profundidade, acaba com a troca
+export const PROFUNDIDADE_OSSOS = PROFUNDIDADE.clone();
+export const SOMBRA_OSSOS = new THREE.MeshDepthMaterial(), SOMBRA_REPETIDA = new THREE.MeshDepthMaterial(); // a segunda é das malhas repetidas (InstancedMesh)
 export const avisarQueda = (motivo) => dispatchEvent(new CustomEvent('ggames:queda', { detail: motivo }));
 // Solta da placa de vídeo tudo que a cena usa. Sem isso, o que fica guardado entre partidas segura o jogo antigo inteiro na memória
 export function soltar(raiz) {

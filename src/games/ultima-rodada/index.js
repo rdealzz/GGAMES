@@ -74,7 +74,7 @@ export async function start(root, exit) {
   function tema(sol, L) { shell.setSun(sol); const { tint, shadow, ...n } = L; Object.assign(shell.post.look, padrao, n); shell.post.look.tint.set(tint); luz.som.raio = sol.isSunLight ? 0.7 : 0.16; shell.post.look.shadow.set(shadow); shell.post.cutBlur(); vinheta = shell.post.look.vignette; }
 
   // ── Efeitos ──
-  const fx = [], ef = new Efeitos(vm.flashMat, brass()), fumo = (shell.post.volume = new Fumaca(luz)), eixoN = new THREE.Vector3(), CHAO = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' };
+  const fx = [], ef = new Efeitos(vm.flashMat, brass().clone()), fumo = (shell.post.volume = new Fumaca(luz)), eixoN = new THREE.Vector3(), CHAO = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' };
   function clearFx() { for (const f of fx) f.obj.removeFromParent(); fx.length = 0; ef.limpa(); fumo.limpa(); for (const m of nadeMeshes.values()) m.removeFromParent(); nadeMeshes.clear(); }
   const depois = (t, faz) => { let feito = false; addFx(new THREE.Object3D(), t + 0.2, (k) => { if (!feito && k * (t + 0.2) <= 0.2) { feito = true; faz(); } }); };
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
@@ -201,7 +201,7 @@ export async function start(root, exit) {
       const sm = a[0], s = at(sm.pos, 45);
       audio.burst({ freq: 2400, gain: 0.5 * s.gain, dur: 1.8, pan: s.pan });
       const m = (y, k) => { const l = new THREE.Vector3(...map.rebate.media(tmp.copy(sm.pos).setY(sm.pos.y + y), [0, 0, 0])), g = l.x * 0.3 + l.y * 0.6 + l.z * 0.1; return l.lerp(new THREE.Vector3(g, g, g), 0.65).multiplyScalar(k / Math.PI); };
-      let ao = 0; for (const [x, z] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (map.ray(tmp.set(sm.pos.x + x, sm.pos.y + 1.4, sm.pos.z + z), ef.solDir, 60).dist >= 60) ao += 0.2; // quanto da nuvem está no sol
+      let ao = 0; for (const [x, z] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (map.alcance(tmp.set(sm.pos.x + x, sm.pos.y + 1.4, sm.pos.z + z), ef.solDir, 60) >= 60) ao += 0.2; // quanto da nuvem está no sol
       fumo.nova(sm.pos, { de: sm, amb: m(1.6, 1.25), chao: m(-0.6, 0.8), sol: new THREE.Vector3(ef.solCor.r, ef.solCor.g, ef.solCor.b).multiplyScalar(ao) }); fumo.U.sol.value.copy(ef.solDir);
     }
     if (type === 'round') {
@@ -490,7 +490,7 @@ export async function start(root, exit) {
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
 
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
-    if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.ray(camera.position, vm.sunDir, 60).dist >= 60 ? 1 : 0; }
+    if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.alcance(camera.position, vm.sunDir, 60) >= 60 ? 1 : 0; }
     vm.update(dt, v, own ? input.dx : 0, own ? input.dy : 0, camera, sunlit);
     vm.root.visible = v.alive && !(v.scoped && own);
     ui.scope.hidden = !(v.scoped && own);

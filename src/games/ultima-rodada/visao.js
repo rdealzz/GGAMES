@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { canvasTexture } from '../../shared/textures.js';
-import { PROFUNDIDADE } from '../../shared/shell.js';
+import { PROFUNDIDADE, PROFUNDIDADE_OSSOS } from '../../shared/shell.js';
 import { filtraTudo } from '../../shared/receitas.js';
 import { GUN_INFO, MAO, MIRA, PIVOT, RING, buildView, maos } from './models.js';
 import { BOMBEIA, CICLO, CORTA, OLHA, PUXA, SACA, TROCA, TUBO } from './gestos.js';
@@ -235,10 +235,10 @@ export class Visao {
   /** Só a profundidade de braços e arma, antes do cenário (ver post.js) */
   marca(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
-    const fora = [], sm = r.shadowMap.autoUpdate; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isSprite || o.isPoints || o.isLine) && [o.material].flat().some((m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible)) fora.push(o); });
-    for (const o of fora) o.visible = false; this.scene.overrideMaterial = PROFUNDIDADE; r.shadowMap.autoUpdate = false;
+    const sm = r.shadowMap.autoUpdate; FORA.length = PINTA.length = 0; this.scene.traverseVisible(separa);
+    for (const o of FORA) o.visible = false; for (const o of PINTA) { MATS.push(o.material); o.material = o.isSkinnedMesh ? PROFUNDIDADE_OSSOS : PROFUNDIDADE; } r.shadowMap.autoUpdate = false;
     r.render(this.scene, this.cam); r.getContext().depthRange(0, 1);
-    this.scene.overrideMaterial = null; r.shadowMap.autoUpdate = sm; for (const o of fora) o.visible = true;
+    for (let i = 0; i < PINTA.length; i++) PINTA[i].material = MATS[i]; MATS.length = 0; r.shadowMap.autoUpdate = sm; for (const o of FORA) o.visible = true;
   }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
@@ -246,6 +246,9 @@ export class Visao {
     r.getContext().depthRange(0, 1);
   }
 }
+// Quem entra na passada de profundidade (PINTA, com o material de verdade guardado em MATS) e quem fica fora dela
+const FORA = [], PINTA = [], MATS = [], vaza = (m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible;
+const separa = (o) => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; if (Array.isArray(o.material) ? o.material.some(vaza) : vaza(o.material)) FORA.push(o); else if (o.material !== PROFUNDIDADE) PINTA.push(o); };
 const ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
 const PARADO = [0, 0, 0, 0, 0], Q2 = new THREE.Quaternion(), EU = new THREE.Euler(), UM = new THREE.Vector3(1, 1, 1);
 const TAU = Math.PI * 2, AX = new THREE.Vector3(1, 0, 0);
