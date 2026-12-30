@@ -1,4 +1,4 @@
-// Grava malhas simplificadas e comprimidas com meshopt; `loadMeshes` em src/shared/malha.js abre.
+// Grava malhas simplificadas e comprimidas com meshopt; `loadMeshes` em src/assets/malha.js abre.
 import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;

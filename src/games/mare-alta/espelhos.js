@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noBlur } from '../../shared/malha.js';
+import { noBlur } from '../../assets/malha.js';
 import { FORMAS } from './formas.js';
 
 // ─────────────────────────────────────────────────────────────

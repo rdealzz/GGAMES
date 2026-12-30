@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, noise, rng } from '../../shared/util.js';
+import { clamp, lerp, noise, rng } from '../../core/util.js';
 import { AVENIDAS, BRZ, RECUO, RX, RZ, costa, inland, orlaZ } from './mapa.js';
 import { Obra, T, materialObra } from './obra.js';
 import { lugaresNovos } from './bairros.js';

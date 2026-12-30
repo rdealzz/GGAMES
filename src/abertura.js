@@ -1,4 +1,4 @@
-import { store } from './shared/store.js';
+import { store } from './core/store.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

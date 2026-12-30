@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Boneco, sortear } from '../../shared/boneco.js';
-import { clamp, damp, lerp, rng, wrapAngle } from '../../shared/util.js';
+import { Boneco, sortear } from '../../animation/boneco.js';
+import { clamp, damp, lerp, rng, wrapAngle } from '../../core/util.js';
 import { RECUO, costa } from './mapa.js';
 
 // ─────────────────────────────────────────────────────────────

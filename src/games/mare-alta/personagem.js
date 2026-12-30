@@ -1,4 +1,4 @@
-import { BAIXOS, BARBAS, BLUSAS, CABECAS, CABELOS, CORES_ROUPA, COR_CABELO, ESTAMPAS, LOOK, OLHOS, PES, TRACOS, sortear } from '../../shared/boneco.js';
+import { BAIXOS, BARBAS, BLUSAS, CABECAS, CABELOS, CORES_ROUPA, COR_CABELO, ESTAMPAS, LOOK, OLHOS, PES, TRACOS, sortear } from '../../animation/boneco.js';
 
 // Editor do personagem: cada mudança aparece na hora no boneco que está na rua.
 const ABAS = [['corpo', 'Corpo'], ['rosto', 'Rosto'], ['cabelo', 'Cabelo'], ['roupa', 'Roupa'], ['extras', 'Acessórios']];

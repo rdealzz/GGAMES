@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { loadMeshes, noBlur } from '../../shared/malha.js';
-import { SO_SOMBRA, detalhe, dorme } from '../../shared/shell.js';
+import { loadMeshes, noBlur } from '../../assets/malha.js';
+import { SO_SOMBRA, detalhe, dorme } from '../../engine/shell.js';
 import { MEDIDAS } from './motos.js';
 import { FOLHA, limparMotos, pintarMoto } from './motoPintura.js';
 import { Espelhos } from './espelhos.js';

@@ -1,4 +1,4 @@
-import { store } from '../../shared/store.js';
+import { store } from '../../core/store.js';
 import { asasDe } from './aerofolio.js';
 import { ACABAMENTOS, visualPadrao } from './carModel.js';
 import { RODAS } from './rodas.js';

@@ -1,5 +1,5 @@
-import { bindDisplay, displaySettings } from '../../shared/opcoes.js';
-import { clamp, formatTime } from '../../shared/util.js';
+import { bindDisplay, displaySettings } from '../../core/opcoes.js';
+import { clamp, formatTime } from '../../core/util.js';
 import { CARS } from './cars.js';
 import { CASAS, casaDe, comprarCasa, comprarVeiculo, exportar, guardados, guardar, importar, PREMIOS, preco, reais, recomecar, save, temVeiculo, vagas, venderCasa, venderVeiculo } from './save.js';
 

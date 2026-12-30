@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Boneco, sortear } from '../../shared/boneco.js';
-import { noBlur } from '../../shared/malha.js';
+import { Boneco, sortear } from '../../animation/boneco.js';
+import { noBlur } from '../../assets/malha.js';
 import { malhaMoto } from './motoModel.js';
 
 // ─────────────────────────────────────────────────────────────

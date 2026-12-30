@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, fbm, lerp, noise, smoothstep } from '../../shared/util.js';
+import { clamp, fbm, lerp, noise, smoothstep } from '../../core/util.js';
 
 // Planta do litoral: relevo, ruas e o que fica em cada lugar. +z é o mar, -z é a serra.
 export const SIZE = 2560, N = 640, STEP = SIZE / N, HALF = SIZE / 2;

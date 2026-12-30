@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng } from '../../shared/util.js';
+import { rng } from '../../core/util.js';
 import { HALF, N, STEP } from './mapa.js';
 import { LUZ_FOLHA, ruido } from './obra.js';
 

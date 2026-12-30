@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Boneco } from '../../shared/boneco.js';
-import { noBlur } from '../../shared/malha.js';
+import { Boneco } from '../../animation/boneco.js';
+import { noBlur } from '../../assets/malha.js';
 import { FORMAS, curve } from './formas.js';
 import { Espelhos } from './espelhos.js';
 import { Painel } from './motoModel.js';

@@ -58,9 +58,9 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 
 ## Imagem e desempenho
 
-A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
+A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/rendering/post.js`). A névoa e a sombra em dois alcances ficam em `src/rendering/atmosfera.js`.
 
-A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem até perto de 720 linhas. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
+A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem até perto de 720 linhas. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/engine/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
 
 | Qualidade | Resolução | Efeitos |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 ## Onde mexer
 
 - `src/main.js` e `src/abertura.js`: abertura, tela inicial e lista de jogos
-- `src/shared/`: loop, imagem, teclado e mouse, som, gravação local
+- `src/core/`, `src/engine/`, `src/rendering/` e `src/audio/`: teclado e mouse, gravação local, loop, imagem e som. Servem aos dois jogos
 - `src/games/mare-alta/formas.js`, `pintura.js` e `letreiro.js`: forma, detalhes e letras em relevo de cada carro e picape
 - `tools/motos_formas.mjs`, `src/games/mare-alta/motos.js` e `motoPintura.js`: forma, medidas e grafismos de cada moto
 - `src/games/mare-alta/interior.js` e `espelhos.js`: cabine em primeira pessoa e retrovisores
@@ -103,12 +103,12 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
 - `src/games/mare-alta/garagem.js`: seus veículos estacionados nas vagas de casa e pela cidade
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
-- `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
-- `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
-- `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
-- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
-- `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
+- `src/ui/lobby.js` e `src/animation/equipa.js`: lobby em 3D e roupa do operador
+- `src/animation/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
+- `src/gameplay/maps.js`: mapas desenhados em texto
+- `src/weapons/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
+- `src/ui/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
-- `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
-- `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
-- `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
+- `src/ai/bot.js` e `src/gameplay/game.js`: bots e regras
+- `src/gameplay/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
+- `src/animation/corpo-zumbi.js`, `src/rendering/palco.js` e `src/ui/painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, wrapAngle } from '../../shared/util.js';
+import { clamp, damp, wrapAngle } from '../../core/util.js';
 import { FORMAS } from './formas.js';
 import { MEDIDAS } from './motos.js';
 

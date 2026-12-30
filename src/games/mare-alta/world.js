@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Longe, Sol } from '../../shared/sol.js';
-import { parado } from '../../shared/shell.js';
-import { clamp, fbm, rng, smoothstep } from '../../shared/util.js';
+import { Longe, Sol } from '../../rendering/sol.js';
+import { parado } from '../../engine/shell.js';
+import { clamp, fbm, rng, smoothstep } from '../../core/util.js';
 import { HALF, Mapa, N, SIZE, STEP, costa, inland, pedraEm, rawHeight } from './mapa.js';
-import { RELEVO } from '../../shared/atmosfera.js';
+import { RELEVO } from '../../rendering/atmosfera.js';
 import { matagal, plantar } from './natureza.js';
 import { GRAMADO, MACICOS, PISO, inclinacao, materialObra, ruido } from './obra.js';
 import { Relva } from './relva.js';

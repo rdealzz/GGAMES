@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { RELEVO } from '../../shared/atmosfera.js';
-import { PROFUNDIDADE } from '../../shared/shell.js';
-import { noise, rng } from '../../shared/util.js';
-import { RUIDO, assa, assaReceita, filtra } from '../../shared/receitas.js';
+import { RELEVO } from '../../rendering/atmosfera.js';
+import { PROFUNDIDADE } from '../../engine/shell.js';
+import { noise, rng } from '../../core/util.js';
+import { RUIDO, assa, assaReceita, filtra } from '../../rendering/receitas.js';
 
 // Um material só para o bairro inteiro. Cada face diz o que é (parede, janela, telha, asfalto…)
 // e o desenho é calculado em metros: não borra de perto e gasta uma chamada por pedaço do mapa.
@@ -239,7 +239,7 @@ function porTamanho(a) {
   for (let k = 0; k < a.i.length; k += 3) { const [x, y, z] = [a.i[k], a.i[k + 1], a.i[k + 2]], A = q(x, y), B = q(y, z), C = q(z, x), s = (A + B + C) / 2, fina = (2 * Math.sqrt(Math.max(0, s * (s - A) * (s - B) * (s - C)))) / Math.max(A, B, C, 1e-6); G[fina > 0.4 ? 0 : fina > 0.13 ? 1 : 2].push(x, y, z); }
   return { i: G[0].concat(G[1], G[2]), n: [G[0].length, G[0].length + G[1].length, a.i.length] };
 }
-// Caixas grandes e maciças, para saber o que fica escondido atrás delas (ver shared/tapado.js): centro, meias medidas, giro, base e topo
+// Caixas grandes e maciças, para saber o que fica escondido atrás delas (ver optimization/tapado.js): centro, meias medidas, giro, base e topo
 export const MACICOS = [];
 export class Obra {
   constructor(celula = 170) { this.celula = celula; this.partes = new Map(); this.base(0, 0, 0, 0); }

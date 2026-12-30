@@ -1,13 +1,13 @@
 // Encaixa as mãos em cada arma: encosta a palma, fecha dedo por dedo até tocar a peça, sem atravessar.
-// `npm run pegada` refaz src/games/ultima-rodada/pegadas.js. Rode quando mudar a forma de uma arma.
+// `npm run pegada` refaz src/animation/pegadas.js. Rode quando mudar a forma de uma arma.
 import { existsSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import * as THREE from 'three';
 import { createServer } from 'vite';
-import { CADEIAS, DOBRA } from '../src/games/ultima-rodada/ossosMao.js';
+import { CADEIAS, DOBRA } from '../src/animation/ossosMao.js';
 
-const SO = process.env.SO?.split(','), PEGADAS = existsSync(new URL('../src/games/ultima-rodada/pegadas.js', import.meta.url)) ? (await import('../src/games/ultima-rodada/pegadas.js')).PEGADAS : {}; // SO=apoio,pente refaz só essas poses
+const SO = process.env.SO?.split(','), PEGADAS = existsSync(new URL('../src/animation/pegadas.js', import.meta.url)) ? (await import('../src/animation/pegadas.js')).PEGADAS : {}; // SO=apoio,pente refaz só essas poses
 const G = Math.PI / 180, v3 = (a) => new THREE.Vector3(...a), H = 0.002, FACAS = ['tatica', 'baioneta', 'cacadora', 'garra', 'asa'];
 // ── Receitas: C = ponto da arma sob a palma, F = para onde os dedos apontam, N = para onde a palma olha, teia = onde encosta a pele entre o polegar e o indicador, pol = ponta do polegar ──
 const punho = (y, gat, teia, larg = 0.016, pol = [-larg - 0.0095, teia[1] + 0.008, -0.006], gira = 0.55) => ({ C: [larg * (1.25 - gira), y, teia[2] - 0.022 + gira * 0.018], F: [Math.sin(gira), -0.2, -Math.cos(gira)], N: [-Math.cos(gira), 0, -Math.sin(gira)], solto: 1.2, gat, teia, pol, fpol: 0.5 });
@@ -148,14 +148,14 @@ function indicador(P0, F, alvo) {
 
 async function trabalha(id) {
   globalThis.document ??= { createElement: () => ({ style: {}, getContext: () => new Proxy({}, { get: (t, k) => t[k] ?? (() => new Proxy(() => {}, { get: () => () => {}, apply: () => ({}) })), set: (t, k, v) => ((t[k] = v), true) }) }) }; globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
-  const s = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } }), { buildGun, loadArmas } = (globalThis.fetch = async (u) => new Response(await readFile(new URL('..' + String(u).split('?')[0], import.meta.url))), await s.ssrLoadModule('/src/games/ultima-rodada/models.js')), out = {}, log = [];
+  const s = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } }), { buildGun, loadArmas } = (globalThis.fetch = async (u) => new Response(await readFile(new URL('..' + String(u).split('?')[0], import.meta.url))), await s.ssrLoadModule('/src/weapons/models.js')), out = {}, log = [];
   const triangulos = (g) => { const t = []; g.updateMatrixWorld(true); g.traverse((o) => { if (!o.isMesh || ['gravura', 'lente'].includes(o.userData.tipo)) return; const p = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : p.count, v = new THREE.Vector3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, I ? I.getX(i) : i); t.push(v.x, v.y, v.z); } }); return t; };
   await loadArmas(); const [arma, faca] = id.split(':'), g = buildGun(arma, false, { knife: faca }), box = g.userData.box, LIMITES = [[Math.min(-0.09, box.min.x), -0.24, Math.max(-0.46, box.min.z - 0.02)], [Math.max(0.09, box.max.x), 0.2, Math.min(0.22, box.max.z + 0.05)]], F = campo(triangulos(g), ...LIMITES);
   if (process.env.CORTE) { // medidas do cabo e do guarda-mão, para escrever as receitas
     const t = triangulos(g), o = [], fatia = (eixo, v, f, l) => { const r = [[1, -1], [1, -1], [1, -1]]; for (let i = 0; i < t.length; i += 3) if (Math.abs(t[i + eixo] - v) < l && f(t[i], t[i + 1], t[i + 2])) for (let k = 0; k < 3; k++) { r[k][0] = Math.min(r[k][0], t[i + k]); r[k][1] = Math.max(r[k][1], t[i + k]); } return r.map((q, k) => 'xyz'[k] + ' ' + q.map((n) => (n * 1000).toFixed(0)).join('..')).filter((_, k) => k !== eixo).join(' '); };
     if (process.env.CORTE !== 'cabo') for (let z = -0.42; z < 0.06; z += 0.03) o.push(`z ${(z * 1000).toFixed(0)}: ` + fatia(2, z, (x, y) => y < 0.1, 0.012)); for (let y = -0.1; y < 0.03; y += 0.015) o.push(`y ${(y * 1000).toFixed(0)}: ` + fatia(1, y, (x, _, z) => z > -0.034 && z < 0.085, 0.006)); await s.close(); return { id, out: PEGADAS[id], log: [id, ...o] };
   }
-  const { lerMao } = await s.ssrLoadModule('/src/games/ultima-rodada/malhaMao.js'); prepara(await lerMao('/src/assets/malhas/mao.bin')); let direita = null;
+  const { lerMao } = await s.ssrLoadModule('/src/animation/malhaMao.js'); prepara(await lerMao('/src/assets/malhas/mao.bin')); let direita = null;
   for (const [nome, rec] of Object.entries(faca ? { punho: R.faca[faca] } : R[arma]).filter(([k]) => k !== 'reto')) {
     if (SO && !SO.includes(nome) && PEGADAS[id]?.[nome]) { out[nome] = PEGADAS[id][nome]; if (nome === 'punho') { direita = { P: out.punho }; if (PEGADAS[id].reto) out.reto = PEGADAS[id].reto; } continue; }
     const campoDe = rec.sobre ? campo([...triangulos(g), ...vestida(direita.P)], ...LIMITES) : rec.peca ? campo(triangulos(g.userData[rec.peca]), ...LIMITES) : F; // a segunda mão se apoia na arma e na primeira
@@ -166,7 +166,7 @@ async function trabalha(id) {
 }
 if (!isMainThread) { const r = await trabalha(workerData); parentPort.postMessage(r); process.exit(0); }
 else {
-  const so = process.argv.slice(2), fila = [...Object.keys(R).filter((k) => k !== 'faca'), ...FACAS.map((k) => 'faca:' + k)].filter((k) => !so.length || so.includes(k)), arq = new URL('../src/games/ultima-rodada/pegadas.js', import.meta.url), res = so.length ? { ...(await import(arq)).PEGADAS } : {};
+  const so = process.argv.slice(2), fila = [...Object.keys(R).filter((k) => k !== 'faca'), ...FACAS.map((k) => 'faca:' + k)].filter((k) => !so.length || so.includes(k)), arq = new URL('../src/animation/pegadas.js', import.meta.url), res = so.length ? { ...(await import(arq)).PEGADAS } : {};
   const um = async () => { while (fila.length) { const id = fila.shift(); const r = await new Promise((ok, no) => new Worker(new URL(import.meta.url), { workerData: id }).on('message', ok).on('error', no)); console.log(r.log.join('\n')); res[id] = r.out; } };
   await Promise.all([um(), um(), um(), um()]); if (process.env.CORTE) process.exit(0);
   writeFileSync(arq, `// Feito por \`npm run pegada\` (tools/pegada.mjs): pulso [x, y, z], giro [x, y, z, w] e 4 ângulos por dedo\nexport const PEGADAS = {\n${Object.keys(res).sort().map((k) => `  '${k}': {\n${Object.entries(res[k]).map(([n, p]) => `    ${n}: [${p.join(', ')}],`).join('\n')}\n  },`).join('\n')}\n};\n`);

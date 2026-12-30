@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { refletir } from '../../shared/reflexo.js';
+import { refletir } from '../../rendering/reflexo.js';
 import { RUA } from './carModel.js';
 
 // Rodas da oficina: mesmos números que em cars.js

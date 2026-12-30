@@ -1,4 +1,4 @@
-import { store } from '../../shared/store.js';
+import { store } from '../../core/store.js';
 import { CARS } from './cars.js';
 
 // ─────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
-import { SO_SOMBRA, detalhe, dorme } from '../../shared/shell.js';
+import { SO_SOMBRA, detalhe, dorme } from '../../engine/shell.js';
 import * as THREE from 'three';
-import { loadMeshes, noBlur } from '../../shared/malha.js';
-import { refletir, valoresSonda } from '../../shared/reflexo.js';
+import { loadMeshes, noBlur } from '../../assets/malha.js';
+import { refletir, valoresSonda } from '../../rendering/reflexo.js';
 const URLS = import.meta.glob('../../assets/malhas/carro-*.bin', { eager: true, query: '?url', import: 'default' });
 import { FORMAS } from './formas.js';
 import { buildMoto, loadMotos, soltarMotos, visualMoto } from './motoModel.js';

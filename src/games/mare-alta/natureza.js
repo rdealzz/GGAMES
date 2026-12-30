@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture, recorte, reliefTexture, speckle } from '../../shared/textures.js';
-import { clamp, fbm, noise, rng } from '../../shared/util.js';
+import { canvasTexture, recorte, reliefTexture, speckle } from '../../rendering/textures.js';
+import { clamp, fbm, noise, rng } from '../../core/util.js';
 import { LUZ_FOLHA } from './obra.js';
 import { HALF, costa, inland, orlaZ, pedraEm } from './mapa.js';
 import { Retrato } from './retrato.js';

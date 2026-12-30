@@ -1,7 +1,7 @@
 // Mão e antebraço em primeira pessoa, a partir do corpo CC0 do MakeHuman ("ara3d-data" no npm):
 //   npm pack ara3d-data && tar xzf ara3d-data-*.tgz && npm run mao -- package/assets
 // Sai src/assets/malhas/mao.bin (pele lisa, com ossos), src/assets/gente/mao.webp (cor da pele) e ossosMao.js.
-// As luvas não são malhas à parte: o jogo engrossa esta pele na hora (src/games/ultima-rodada/luvas.js).
+// As luvas não são malhas à parte: o jogo engrossa esta pele na hora (src/animation/luvas.js).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { MeshoptEncoder as ME, MeshoptSimplifier as MS } from 'meshoptimizer';
@@ -133,7 +133,7 @@ export const QUADRO = { x0: -0.105, z0: -0.215, w: 0.205, h: 0.515 };
   writeFileSync(new URL('../src/assets/malhas/mao.bin', import.meta.url), bin); console.log('mão:', M, 'vértices', ord.length / 3, 'triângulos', (bin.length / 1024) | 0, 'KB');
 }
 const f4 = (v) => (Array.isArray(v) ? v.map(f4) : +v.toFixed(5));
-writeFileSync(new URL('../src/games/ultima-rodada/ossosMao.js', import.meta.url), `// Feito por \`npm run mao\` (tools/mao.mjs). Mão direita, em metros: pulso na origem, dedos para -Z, palma para -Y, polegar para -X.
+writeFileSync(new URL('../src/animation/ossosMao.js', import.meta.url), `// Feito por \`npm run mao\` (tools/mao.mjs). Mão direita, em metros: pulso na origem, dedos para -Z, palma para -Y, polegar para -X.
 // A mão esquerda é o espelho. Ordem dos dedos: indicador, médio, anelar, mínimo, polegar.
 export const OSSOS = ${JSON.stringify(NOMES)};
 /** Juntas de cada dedo, eixo em que ele dobra (ângulo positivo fecha), dobra com que a malha nasce, comprimentos e raio */

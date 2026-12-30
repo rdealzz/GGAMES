@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Boneco } from '../../shared/boneco.js';
-import { clamp, damp, wrapAngle } from '../../shared/util.js';
+import { Boneco } from '../../animation/boneco.js';
+import { clamp, damp, wrapAngle } from '../../core/util.js';
 
 // ─────────────────────────────────────────────────────────────
 //  A PÉ: o personagem do jogador fora do carro, com câmera por cima do ombro.
