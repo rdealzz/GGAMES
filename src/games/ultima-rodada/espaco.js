@@ -15,11 +15,17 @@ export class Espaco {
   arvore(solidos) {
     const C = this.C, id = (this.id = Int32Array.from(solidos.keys()).filter((i) => !solidos[i].vaza)), N = [], E = [];
     const faz = (a, b) => {
-      const no = N.length / 6, m = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], g = [Infinity, Infinity, -Infinity, -Infinity];
-      for (let k = a; k < b; k++) { const o = id[k] * 6; for (let q = 0; q < 3; q++) { m[q] = Math.min(m[q], C[o + q]); m[q + 3] = Math.max(m[q + 3], C[o + q + 3]); } const x = C[o] + C[o + 3], z = C[o + 2] + C[o + 5]; g[0] = Math.min(g[0], x); g[1] = Math.min(g[1], z); g[2] = Math.max(g[2], x); g[3] = Math.max(g[3], z); }
+      const no = N.length / 6, m = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let k = a; k < b; k++) { const o = id[k] * 6; for (let q = 0; q < 3; q++) { m[q] = Math.min(m[q], C[o + q]); m[q + 3] = Math.max(m[q + 3], C[o + q + 3]); } }
       N.push(...m); E.push(a, b - a); if (b - a <= FOLHA) return;
-      const e = g[2] - g[0] > g[3] - g[1] ? 0 : 2, l = id.slice(a, b).sort((p, q) => C[p * 6 + e] + C[p * 6 + e + 3] - C[q * 6 + e] - C[q * 6 + e + 3] || p - q); id.set(l, a);
-      const meio = (a + b) >> 1; faz(a, meio); E[no * 2] = N.length / 6; E[no * 2 + 1] = 0; faz(meio, b);
+      // Onde partir: o corte que deixa as duas caixas menores e com menos coisa dentro (heurística da área)
+      let custo = Infinity, onde = 0, ordem = null; const A = new Float64Array(b - a);
+      for (const e of [0, 2]) {
+        const l = id.slice(a, b).sort((p, q) => C[p * 6 + e] + C[p * 6 + e + 3] - C[q * 6 + e] - C[q * 6 + e + 3] || p - q);
+        const area = (de, ate, passo, usa) => { let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; for (let k = de, n = 1; k !== ate; k += passo, n++) { const o = l[k] * 6; x0 = Math.min(x0, C[o]); y0 = Math.min(y0, C[o + 1]); z0 = Math.min(z0, C[o + 2]); x1 = Math.max(x1, C[o + 3]); y1 = Math.max(y1, C[o + 4]); z1 = Math.max(z1, C[o + 5]); usa(k, n * ((x1 - x0) * (z1 - z0) * 0.3 + (y1 - y0) * (x1 - x0 + z1 - z0))); } };
+        area(b - a - 1, -1, -1, (k, v) => { A[k] = v; }); area(0, b - a - 1, 1, (k, v) => { if (v + A[k + 1] < custo) { custo = v + A[k + 1]; onde = k + 1; ordem = l; } });
+      }
+      id.set(ordem, a); const meio = a + onde; faz(a, meio); E[no * 2] = N.length / 6; E[no * 2 + 1] = 0; faz(meio, b);
     };
     if (id.length) faz(0, id.length); this.N = Float64Array.from(N); this.E = Int32Array.from(E);
   }
