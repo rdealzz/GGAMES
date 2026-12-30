@@ -71,7 +71,7 @@ export class Efeitos {
   usa(map) {
     this.limpa(); this.map = map; map.scene.add(this.g); this.solCor = map.sun.color.clone().multiplyScalar(map.sun.intensity / Math.PI); this.solDir = map.sun.position.clone().normalize();
   }
-  claridade(p, k = 1) { const m = this.map, L = this.luz; if (!m?.rebate) return L.fill(0.8); m.rebate.media(p, L); const s = m.ray(V.copy(p).addScaledVector(this.solDir, 0.08), this.solDir, 60).dist >= 60 ? 0.62 : 0; L[0] = (L[0] / Math.PI + this.solCor.r * s) * k; L[1] = (L[1] / Math.PI + this.solCor.g * s) * k; L[2] = (L[2] / Math.PI + this.solCor.b * s) * k; return L; }
+  claridade(p, k = 1) { const m = this.map, L = this.luz; if (!m?.rebate) return L.fill(0.8); m.rebate.media(p, L); const s = m.alcance(V.copy(p).addScaledVector(this.solDir, 0.08), this.solDir, 60) >= 60 ? 0.62 : 0; L[0] = (L[0] / Math.PI + this.solCor.r * s) * k; L[1] = (L[1] / Math.PI + this.solCor.g * s) * k; L[2] = (L[2] / Math.PI + this.solCor.b * s) * k; return L; }
   limpa() { for (const k in this.vivos) this.vivos[k].length = 0; this.limpaFuros(); this.mPoeira.geometry.instanceCount = 0; for (const m of [this.mLascas, this.mFaiscas, this.mRiscos, this.mCaps]) m.count = 0; for (const s of this.sClarao) s.visible = false; }
   limpaFuros() { this.furo = 0; this.mFuros.count = 0; this.quente.length = 0; }
   cria(lista, max, o) { const l = this.vivos[lista]; if (l.length >= max) l.shift(); l.push(o); return o; }

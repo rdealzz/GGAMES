@@ -112,7 +112,7 @@ export class Zumbi extends Fighter {
     // Caçada: segue a rota comum; perto e com caminho livre, vai direto
     bate();
     let x = dx, z = dz;
-    if (dist > 2.4 || !this.livreAte(p)) { const n = this.map.rumo(this.pos, alvo); if (n && this.map.longe(this.pos) > 1.1) { x = alvo.x - this.pos.x; z = alvo.z - this.pos.z; } }
+    if (dist > 2.4 || !this.livreAte(p)) { const n = this.map.nav.rumo(this.pos, alvo); if (n && this.map.nav.longe(this.pos) > 1.1) { x = alvo.x - this.pos.x; z = alvo.z - this.pos.z; } }
     const l = Math.hypot(x, z) || 1, lento = this.golpe >= 0 ? 0.3 : this.atonta > 0 ? 0.35 : 1, v = p.alive && dist < 0.75 * this.esc ? 0 : this.passo * lento;
     this.vel.x = damp(this.vel.x, (x / l) * v, 9, dt); this.vel.z = damp(this.vel.z, (z / l) * v, 9, dt); if (this.golpe < 0) this.vira(x, z, dt);
     const ax = this.pos.x, az = this.pos.z; this.slide('x', this.vel.x * dt); this.slide('z', this.vel.z * dt); this.step += Math.hypot(this.pos.x - ax, this.pos.z - az) * dt;
@@ -141,7 +141,7 @@ export class Horda extends Game {
     p.bebidas = new Set(); p.strip(); p.respawn(I[0].clone().lerp(I[I.length - 1], 0.5), -Math.PI / 2); // de frente para um portão e uma janela
     p.guns = { 2: arma('vento'), 3: arma('faca') }; p.slot = 2; p.last = 3; p.money = this.ganhos = Z.inicio; p.granada = 2; p.vidaMax = Z.vida; p.ferido = 9; p.safe = 0;
     this.phase = 'live'; this.attack = ''; this.time = 0; this.pausa = 4;
-    this.map.miraEm(p.pos); this.emit('round');
+    this.map.nav.miraEm(p.pos); this.emit('round');
   }
   proxima() {
     const r = ++this.round, R = r + this.nivel.pressa;
@@ -171,7 +171,7 @@ export class Horda extends Game {
   }
   // Eles saem pelas janelas mais perto de você, só das áreas já abertas
   escolheJanela() {
-    const l = this.map.janelas.map((J) => [this.map.longe(J.dentro), J]).filter(([k]) => k < 1e9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, J]) => [J, this.zumbis.filter((z) => z.alive && z.janela === J && z.estado !== 'caca').length]).sort((a, b) => a[1] - b[1] + (Math.random() - 0.5) * 3);
+    const l = this.map.janelas.map((J) => [this.map.nav.longe(J.dentro), J]).filter(([k]) => k < 1e9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, J]) => [J, this.zumbis.filter((z) => z.alive && z.janela === J && z.estado !== 'caca').length]).sort((a, b) => a[1] - b[1] + (Math.random() - 0.5) * 3);
     return l[0]?.[0];
   }
   surge() {
@@ -187,7 +187,7 @@ export class Horda extends Game {
     else if (this.round && !this.faltam && !this.vivos) { this.pausa = Z.respiro; this.emit('z-limpa', this.round); }
     if (this.pausa <= 0 && this.faltam > 0 && this.phase === 'live' && (this.solta -= dt) <= 0 && this.vivos < Z.vivos) { this.solta = this.ritmo * (0.7 + Math.random() * 0.6); this.surge(); }
     for (const J of this.map.janelas) J.livre -= dt;
-    if ((this.rota -= dt) <= 0) { this.rota = 0.18; this.map.miraEm(p.pos); }
+    if ((this.rota -= dt) <= 0) { this.rota = 0.18; this.map.nav.miraEm(p.pos); }
     for (const z of L) if (z.alive) z.pensa(dt, this);
     // Ninguém ocupa o mesmo lugar. Cercado, você também é empurrado e fica preso
     for (let i = 0; i < L.length; i++) {
@@ -332,7 +332,7 @@ export class Horda extends Game {
     const p = this.player, D = this.descreve(it); if (!D || it.tipo === 'janela') return false;
     if (!D.pode) { this.emit('z-nega', D); return false; }
     if (D.preco) this.gasta(D.preco);
-    if (it.tipo === 'porta') { this.map.abrePorta(it.P.id); this.map.miraEm(p.pos); this.emit('z-porta', it.P); }
+    if (it.tipo === 'porta') { this.map.abrePorta(it.P.id); this.map.nav.miraEm(p.pos); this.emit('z-porta', it.P); }
     if (it.tipo === 'gerador') { this.luz = true; this.emit('z-luz', it); }
     if (it.tipo === 'granada') { p.granada = Z.granadas; this.emit('z-compra'); }
     if (it.tipo === 'arma') { const g = this.tem(it.id); if (g) { g.reserve = g.w.reserve; this.emit('z-compra'); } else this.recebe(arma(it.id, 0, p.bebidas)); }

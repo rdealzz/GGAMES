@@ -25,7 +25,7 @@ export class Brain {
   }
   go(p) {
     this.goal = p;
-    this.path = this.game.map.path(this.f.pos, p);
+    this.path = this.game.map.nav.path(this.f.pos, p);
     this.path.shift();
   }
 
@@ -35,17 +35,17 @@ export class Brain {
     if (game.ffa) { // circula pelo mapa, de vez em quando atrás do inimigo mais próximo
       if (this.path.length) return;
       const e = Math.random() < 0.45 && game.fighters.filter((o) => o.alive && o !== f).sort((a, b) => a.pos.distanceToSquared(f.pos) - b.pos.distanceToSquared(f.pos))[0];
-      this.go(e ? m.around(e.pos, 7) : m.anywhere());
+      this.go(e ? m.nav.around(e.pos, 7) : m.nav.anywhere());
       return;
     }
     const far = (p, r) => Math.hypot(p.x - f.pos.x, p.z - f.pos.z) > r;
     if (f.team === game.attack) {
       if (hack) { // protege o terminal invadido
-        if (!this.goal || this.phase !== 'guard') { this.phase = 'guard'; this.go(m.around(m.sites[hack.site], 6.5)); }
+        if (!this.goal || this.phase !== 'guard') { this.phase = 'guard'; this.go(m.nav.around(m.sites[hack.site], 6.5)); }
         return;
       }
       const s = m.sites[this.site];
-      if (!m.inSite(f.pos)) { if (this.phase !== 'push' || !this.path.length) { this.phase = 'push'; this.go(m.around(s, 3)); } return; }
+      if (!m.inSite(f.pos)) { if (this.phase !== 'push' || !this.path.length) { this.phase = 'push'; this.go(m.nav.around(s, 3)); } return; }
       const owner = game.fighters.find((o) => o !== f && o.alive && o.team === f.team && o.use > 0);
       if (!owner && far(s, 1.7)) { this.phase = 'use'; if (!this.path.length) this.go(s); }
       return;
@@ -59,7 +59,7 @@ export class Brain {
     if (!this.path.length && (this.wait -= 0.15) <= 0) {
       this.phase = 'hold';
       this.wait = 4 + Math.random() * 7;
-      this.go(m.around(this.site === 'M' ? m.center : m.sites[this.site], 7).clone());
+      this.go(m.nav.around(this.site === 'M' ? m.center : m.sites[this.site], 7).clone());
     }
   }
 
@@ -132,7 +132,7 @@ export class Brain {
         this.turn(Math.atan2(-(a.x - f.pos.x), -(a.z - f.pos.z)), 0, 5, dt);
         walk = attacker && !game.ffa && this.path.length < 7;
         this.stuck = Math.hypot(f.vel.x, f.vel.z) < 0.4 ? this.stuck + dt : 0;
-        if (this.stuck > 0.9) { this.stuck = 0; if (this.goal) this.go(this.goal); if (this.path.length > 1 && Math.random() < 0.5) this.path = [m.around(f.pos, 2), ...this.path]; }
+        if (this.stuck > 0.9) { this.stuck = 0; if (this.goal) this.go(this.goal); if (this.path.length > 1 && Math.random() < 0.5) this.path = [m.nav.around(f.pos, 2), ...this.path]; }
       } else {
         // Parado: vigia a direção mais aberta
         if (!this.look || (this.lookT -= dt) <= 0) {
@@ -142,7 +142,7 @@ export class Brain {
           const guard = game.hack && attacker && Math.random() < 0.5 && m.sites[game.hack.site];
           if (guard) { this.look = Math.atan2(-(guard.x - f.pos.x), -(guard.z - f.pos.z)); far = 99; }
           for (let i = 0; i < 7; i++) {
-            const a = Math.random() * 6.283, r = m.ray(eye, tmp.set(-Math.sin(a), 0, -Math.cos(a)), 40).dist;
+            const a = Math.random() * 6.283, r = m.alcance(eye, tmp.set(-Math.sin(a), 0, -Math.cos(a)), 40);
             if (r > far) { far = r; this.look = a + 1e-6; }
           }
         }

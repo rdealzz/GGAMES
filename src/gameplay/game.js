@@ -48,7 +48,7 @@ export class Game {
   spawnFree(f) {
     let best = null, bs = -1;
     for (let i = 0; i < 14; i++) { // o ponto mais longe dos inimigos e fora da vista deles
-      const p = this.map.anywhere();
+      const p = this.map.nav.anywhere();
       let s = 60;
       o.set(p.x, 1.5, p.z);
       for (const e of this.fighters) { if (e === f || !e.alive) continue; const r = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); s = Math.min(s, this.map.clear(o, e.eye(q)) ? r * 0.4 : r); }

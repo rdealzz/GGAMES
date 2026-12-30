@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { WEAPONS, newGun } from '../weapons/weapons.js';
-import { MIRA } from '../weapons/models.js';
+import { MIRA } from '../weapons/medidas.js';
 
 export const RADIUS = 0.34;
 export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };

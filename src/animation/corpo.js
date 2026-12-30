@@ -3,7 +3,8 @@ import { clamp, damp, lerp } from '../core/util.js';
 import { v3 } from './esqueleto.js';
 import { Boneco, USO, montar } from './boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
-import { buildGun, GUN_INFO } from '../weapons/models.js';
+import { buildGun } from '../weapons/models.js';
+import { GUN_INFO } from '../weapons/medidas.js';
 
 // Elenco: cada time tem três pessoas, cada uma com a própria roupa. A malha de cada um é montada uma vez só
 const BASE = { sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, estampa: 0, blusa: 'social', manga: 0.36, baixo: 'calca', cargo: true, pes: 'trilha', cano: true, luvas: 'couro', corLuva: '#26221f' };

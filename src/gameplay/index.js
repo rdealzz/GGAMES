@@ -9,9 +9,11 @@ import { LEVELS } from '../ai/bot.js';
 import { TEAM_COLOR } from '../player/fighter.js';
 import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from '../animation/corpo.js';
 import { Game, MODES, RULES } from './game.js';
-import { CELL, GameMap } from '../rendering/cenario/map.js';
+import { CELL } from './arena.js';
+import { GameMap } from '../rendering/cenario/map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadArmas, buildGun, loadHands } from '../weapons/models.js';
+import { brass, loadArmas, buildGun, loadHands } from '../weapons/models.js';
+import { GUN_INFO, MIRA } from '../weapons/medidas.js';
 import { Lobby } from '../ui/lobby.js';
 import { desliga, religa, vesteRebate } from '../rendering/rebate.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from '../rendering/cenario/superficies.js';
@@ -490,7 +492,7 @@ export async function start(root, exit) {
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
 
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
-    if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.ray(camera.position, vm.sunDir, 60).dist >= 60 ? 1 : 0; }
+    if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.alcance(camera.position, vm.sunDir, 60) >= 60 ? 1 : 0; }
     vm.update(dt, v, own ? input.dx : 0, own ? input.dy : 0, camera, sunlit);
     vm.root.visible = v.alive && !(v.scoped && own);
     ui.scope.hidden = !(v.scoped && own);
