@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { Brain, LEVELS } from './bot.js';
+import { Estoque } from './estoque.js';
 import { Fighter } from './fighter.js';
 import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
 export const MODES = { rodadas: { name: 'Rodadas', note: '4 contra 4: invadir ou proteger os terminais' }, mata: { name: 'Mata-mata', note: 'Cada um por si, volta em 3 segundos, armas livres' }, zumbis: { name: 'Zumbis', note: 'Sobreviva à horda: ganhe dinheiro, abra portas e evolua as armas' } };
-const d = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3();
+const d = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3(), fim = new THREE.Vector3();
+/** Um projétil: serve para granada e para bola de energia */
+export const projetil = () => ({ type: '', by: null, w: null, t: 0, pos: new THREE.Vector3(), antes: new THREE.Vector3(), vel: new THREE.Vector3() });
+const EIXOS = ['x', 'y', 'z'];
 export const other = (t) => (t === 'mare' ? 'brasa' : 'mare');
 
 // Regras da partida. Não sabe nada de tela: avisa o que aconteceu por `emit`.
@@ -22,20 +26,20 @@ export class Game {
     this.losses = { mare: 0, brasa: 0 };
     this.attack = 'mare';
     this.round = 0;
-    this.nades = [];
+    this.nades = new Estoque(24, projetil);
     this.smokes = [];
   }
   povoa() {
     for (const team of ['mare', 'brasa']) for (const n of NAMES[team]) {
       const f = new Fighter(n, this.ffa ? 'brasa' : team, false, this.map);
       this.fighters.push(f);
-      this.brains.push(new Brain(f, this));
+      this.brains.push((f.cerebro = new Brain(f, this)));
     }
   }
   // No mata-mata todo mundo é inimigo
   enemy(a, b) { return a !== b && (this.ffa || a.team !== b.team); }
   begin() { this.ffa ? this.startFree() : this.nextRound(); }
-  brain(f) { return this.brains.find((b) => b.f === f); }
+  brain(f) { return f.cerebro; }
 
   // ── Mata-mata ──
   startFree() {
@@ -61,6 +65,9 @@ export class Game {
     this.emit('spawn', f);
   }
   top() { return [...this.fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths); }
+  /** Quem está na frente, sem contar `fora`, e em que lugar está cada um: a mesma ordem de top(), sem montar a lista */
+  lider(fora = null) { let m = null; for (const f of this.fighters) if (f !== fora && (!m || f.kills > m.kills || (f.kills === m.kills && f.deaths < m.deaths))) m = f; return m; }
+  lugar(p) { let n = 1, antes = true; for (const f of this.fighters) { if (f === p) antes = false; else if (f.kills > p.kills || (f.kills === p.kills && (f.deaths < p.deaths || (antes && f.deaths === p.deaths)))) n++; } return n; }
 
   nextRound() {
     this.round++;
@@ -73,7 +80,7 @@ export class Game {
     this.phase = 'buy';
     this.time = RULES.buy;
     this.hack = null;
-    this.nades = []; this.smokes = [];
+    this.nades.zera(); this.smokes.length = 0;
     const count = { T: 0, D: 0 }, site = Math.random() < 0.5 ? 'A' : 'B', posts = ['A', 'B', 'M', Math.random() < 0.5 ? 'A' : 'B'];
     for (const f of this.fighters) {
       if (f.alive === false) f.strip();
@@ -123,7 +130,7 @@ export class Game {
     if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
-    f.cool = heavy ? 1.05 : 60 / w.rpm;
+    f.cool = (heavy ? 1.05 : 60 / w.rpm) + (f.cool > -0.034 ? f.cool : 0); // com o gatilho preso, o atraso deste tiro sai do próximo: a cadência é a da arma, não a da tela
     f.heavy = heavy;
     f.safe = 0;
     return true;
@@ -156,7 +163,7 @@ export class Game {
     }
     if (!w.melee) this.coice(f);
     f.sinceShot = 0;
-    const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
+    const end = fim.copy(o).addScaledVector(d, best ? best.dist : wall.dist);
     this.emit('shot', f, end, best ? null : wall.normal, wall.feito);
     if (who) {
       let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
@@ -205,23 +212,22 @@ export class Game {
     f[type]--;
     f.eye(o);
     d.set(-Math.sin(f.yaw) * Math.cos(f.pitch), Math.sin(f.pitch) + 0.16, -Math.cos(f.yaw) * Math.cos(f.pitch)).normalize();
-    this.nades.push({ type, by: f, pos: o.clone().addScaledVector(d, 0.35), vel: d.clone().multiplyScalar(17).addScaledVector(f.vel, 0.6), fuse: type === 'granada' ? 1.6 : 1.8 });
+    const n = this.nades.pega(); n.type = type; n.by = f; n.pos.copy(o).addScaledVector(d, 0.35); n.antes.copy(n.pos); n.vel.copy(d).multiplyScalar(17).addScaledVector(f.vel, 0.6); n.t = type === 'granada' ? 1.6 : 1.8;
     this.emit('throw', f);
     return true;
   }
   smoked(a, b) {
+    if (!this.smokes.length) return false;
     d.subVectors(b, a);
     const l = d.length(); d.divideScalar(l || 1);
-    return this.smokes.some((s) => {
-      if (s.age < 0.4 || s.age > 14) return false;
-      const t = clamp(q.subVectors(s.pos, a).dot(d), 0, l);
-      return q.copy(a).addScaledVector(d, t).distanceTo(s.pos) < 3.1;
-    });
+    for (const s of this.smokes) if (s.age >= 0.4 && s.age <= 14 && q.copy(a).addScaledVector(d, clamp(q.subVectors(s.pos, a).dot(d), 0, l)).distanceTo(s.pos) < 3.1) return true;
+    return false;
   }
   stepNades(dt) {
-    for (const n of this.nades) {
-      n.vel.y -= 15 * dt;
-      for (const k of ['x', 'y', 'z']) {
+    const N = this.nades;
+    for (let i = N.n - 1; i >= 0; i--) {
+      const n = N.l[i]; n.antes.copy(n.pos); n.vel.y -= 15 * dt;
+      for (const k of EIXOS) {
         n.pos[k] += n.vel[k] * dt;
         q.set(n.pos.x, n.pos.y - 0.06, n.pos.z);
         if (this.map.overlaps(q, 0.06, 0.12) || n.pos.y < 0.06) {
@@ -231,15 +237,13 @@ export class Game {
           if (k === 'y') { n.vel.x *= 0.72; n.vel.z *= 0.72; n.pos.y = Math.max(0.06, n.pos.y); }
         }
       }
-      if ((n.fuse -= dt) > 0) continue;
-      n.dead = true;
+      if ((n.t -= dt) > 0) continue;
+      N.solta(i);
       if (n.type === 'fumaca') { const s = { pos: n.pos.clone(), age: 0 }; s.pos.y += 1.2; this.smokes.push(s); this.emit('smoke', s); continue; }
       this.emit('boom', n.pos);
       this.estoura(n);
     }
-    this.nades = this.nades.filter((n) => !n.dead);
-    for (const s of this.smokes) s.age += dt;
-    this.smokes = this.smokes.filter((s) => s.age < 16);
+    if (this.smokes.length) { let k = 0; for (const s of this.smokes) if ((s.age += dt) < 16) this.smokes[k++] = s; this.smokes.length = k; }
   }
 
   estoura(n) {
@@ -310,6 +314,10 @@ export class Game {
       }
     }
   }
+  /** Tem alguém vivo no time? */
+  resta(t) { for (const f of this.fighters) if (f.alive && f.team === t) return true; return false; }
+  /** Tem outro do mesmo time mexendo num terminal? */
+  ocupado(f) { for (const o of this.fighters) if (o !== f && o.use > 0 && o.alive && o.team === f.team) return true; return false; }
   step(dt, playerUse = false) {
     if (this.phase === 'done') return;
     this.time -= dt;
@@ -319,13 +327,13 @@ export class Game {
     this.stepUse(dt, playerUse);
     if (this.ffa) {
       for (const f of this.fighters) if (!f.alive && (f.back -= dt) <= 0) this.spawnFree(f);
-      if (this.time <= 0 || this.top()[0].kills >= RULES.dmKills) { this.phase = 'done'; this.emit('over'); }
+      if (this.time <= 0 || this.lider().kills >= RULES.dmKills) { this.phase = 'done'; this.emit('over'); }
       return;
     }
     if (this.phase === 'live') {
-      const alive = (t) => this.fighters.some((f) => f.alive && f.team === t), def = other(this.attack);
-      if (!alive(def)) this.finish(this.attack, 'Defesa eliminada');
-      else if (!alive(this.attack) && !this.hack) this.finish(def, 'Ataque eliminado');
+      const def = other(this.attack);
+      if (!this.resta(def)) this.finish(this.attack, 'Defesa eliminada');
+      else if (!this.resta(this.attack) && !this.hack) this.finish(def, 'Ataque eliminado');
       else if (this.time <= 0) this.hack ? this.finish(this.attack, 'Terminal invadido') : this.finish(def, 'Tempo esgotado');
     } else if (this.time <= 0) {
       if (this.phase === 'buy') { this.phase = 'live'; this.time = RULES.round; this.emit('live'); }

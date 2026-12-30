@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep, wrapAngle } from '../../shared/util.js';
 import { Fighter, RADIUS } from './fighter.js';
-import { Game } from './game.js';
+import { Estoque } from './estoque.js';
+import { Game, projetil } from './game.js';
 import { WEAPONS } from './weapons.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ export class Zumbi extends Fighter {
   constructor(map, tipo, vida, passo, J) {
     super('Zumbi', 'brasa', false, map);
     const T = TIPOS[tipo], lado = (Math.random() - 0.5) * 0.7;
-    Object.assign(this, { tipo, esc: T.esc, passo, janela: J, estado: 'brota', t: 0, golpe: -1, atonta: 0, preso: 0, semente: Math.random(), voz: tipo === 'bruto' ? 58 : 78 + Math.random() * 46, alive: true, crouch: 0, ground: true, fall: 0, lado, cabeca: null, morto: 0 });
+    Object.assign(this, { tipo, esc: T.esc, passo, janela: J, estado: 'brota', t: 0, golpe: -1, atonta: 0, preso: 0, semente: Math.random(), deve: 0, preso: 0, puxa: 0.8, salto: 1, perto: false, voz: tipo === 'bruto' ? 58 : 78 + Math.random() * 46, alive: true, crouch: 0, ground: true, fall: 0, lado, cabeca: null, morto: 0 });
     this.hp = this.vida = Math.round(vida * T.vida);
     this.pos.copy(J.toca).addScaledVector(J.n, (Math.random() - 0.5) * 0.8); this.pos.x += J.n.z * lado * 2.4; this.pos.z += J.n.x * lado * 2.4; this.pos.y = -1.9;
     this.yaw = Math.atan2(-J.n.x, -J.n.z);
@@ -104,7 +105,7 @@ export class Zumbi extends Fighter {
       alvo.copy(J.fora); alvo.x += J.n.z * this.lado * 0.8; alvo.z += J.n.x * this.lado * 0.8; const ax = alvo.x - this.pos.x, az = alvo.z - this.pos.z, l = Math.hypot(ax, az), chegou = l < 0.7; this.estado = chegou && J.tabuas > 0 ? 'quebra' : 'fora';
       if (chegou) {
         this.vira(J.n.x, J.n.z, dt); this.vel.set(0, 0, 0); bate();
-        if (J.tabuas > 0) { if (this.golpe < 0 && (this.puxa = (this.puxa ?? 0.8) - dt) <= 0) { this.puxa = g.puxada; const n = this.tipo === 'bruto' ? 3 : 1; for (let i = 0; i < n && J.tabuas > 0; i++) { J.tabuas--; g.emit('z-tabua', J, -1); } } }
+        if (J.tabuas > 0) { if (this.golpe < 0 && (this.puxa -= dt) <= 0) { this.puxa = g.puxada; const n = this.tipo === 'bruto' ? 3 : 1; for (let i = 0; i < n && J.tabuas > 0; i++) { J.tabuas--; g.emit('z-tabua', J, -1); } } }
         else if (J.livre <= 0 && this.golpe < 0) { J.livre = 0.75; this.salto = clamp(2.1 - this.passo * 0.3, 0.85, 1.6); this.troca('pula'); }
       } else { const v = Math.min(this.passo, 2.6); this.vira(ax, az, dt); this.vel.set((ax / l) * v, 0, (az / l) * v); this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; }
       this.step += Math.hypot(this.vel.x, this.vel.z) * dt; return;
@@ -129,7 +130,7 @@ export class Zumbi extends Fighter {
 export class Horda extends Game {
   constructor(map, emit, level = 'normal') {
     super(map, emit, level, 'zumbis');
-    Object.assign(this, { horda: true, nivel: NIVEL[level] || NIVEL.normal, zumbis: [], orbes: [], itens: [], efeito: { subita: 0, dobro: 0 }, luz: false, tempo: 0, cabecas: 0, ganhos: 0, juntou: 0, meta: 1500, saco: [], cocos: 0, rota: 0, conserta: 0, usava: false, perto: null, faltam: 0, pausa: 0, puxada: 1.5, forja: { estado: 'livre', t: 0, arma: null } });
+    Object.assign(this, { horda: true, nivel: NIVEL[level] || NIVEL.normal, zumbis: [], orbes: new Estoque(24, projetil), itens: [], efeito: { subita: 0, dobro: 0 }, luz: false, tempo: 0, cabecas: 0, ganhos: 0, juntou: 0, meta: 1500, saco: [], cocos: 0, rota: 0, conserta: 0, usava: false, perto: null, procura: 0, faltam: 0, pausa: 0, puxada: 1.5, forja: { estado: 'livre', t: 0, arma: null } });
     map.fechaPortas(); for (const J of map.janelas) { J.tabuas = Z.tabuas; J.livre = 0; }
     this.locais = map.itens.filter((i) => i.tipo === 'caixa');
     this.caixa = { local: this.locais[Math.floor(Math.random() * this.locais.length)], estado: 'fechada', t: 0, premio: null, usos: 0 };
@@ -188,7 +189,8 @@ export class Horda extends Game {
     if (this.pausa <= 0 && this.faltam > 0 && this.phase === 'live' && (this.solta -= dt) <= 0 && this.vivos < Z.vivos) { this.solta = this.ritmo * (0.7 + Math.random() * 0.6); this.surge(); }
     for (const J of this.map.janelas) J.livre -= dt;
     if ((this.rota -= dt) <= 0) { this.rota = 0.18; this.map.miraEm(p.pos); }
-    for (const z of L) if (z.alive) z.pensa(dt, this);
+    // De longe, a cabeça dele anda a meio ou a um quarto do passo, com o tempo somado: a tela preenche o caminho do mesmo jeito (ver Fighter.poeNoQuadro)
+    for (const z of L) { z.idade++; z.deve += dt; if (z.idade < z.cada) continue; const l = (z.pos.x - p.pos.x) ** 2 + (z.pos.z - p.pos.z) ** 2; z.cada = z.alive && l > 900 ? 4 : z.alive && l > 256 ? 2 : 1; z.guardaPasso(); if (z.alive) z.pensa(z.deve, this); z.deve = 0; }
     // Ninguém ocupa o mesmo lugar. Cercado, você também é empurrado e fica preso
     for (let i = 0; i < L.length; i++) {
       const a = L[i]; if (!a.alive || a.estado === 'brota' || a.estado === 'pula') continue;
@@ -242,9 +244,9 @@ export class Horda extends Game {
     if (w.melee) return this.corta(f, w, forte);
     if (w.orbe) {
       this.direcao(f, f.inaccuracy(), d); this.coice(f);
-      const livre = this.map.alcance(o, d, 120), pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
+      const livre = this.map.alcance(o, d, 120), b = this.orbes.pega(), pos = b.pos.copy(o).addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = b.vel.copy(d);
       if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
-      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
+      vel.multiplyScalar(40); b.antes.copy(pos); b.w = w; b.t = 3; this.emit('shot', f, pos, null); return true;
     }
     const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads), saidas = [];
     for (let k = 0; k < n; k++) {
@@ -274,15 +276,14 @@ export class Horda extends Game {
     const p = this.player, l = q.set(p.pos.x, p.pos.y + 1, p.pos.z).distanceTo(n.pos); if (p.alive && l < 5 && p.hp > 1 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q)) this.machuca(Math.min(p.hp - 1, 60 * (1 - l / 5)), null);
   }
   stepOrbes(dt) {
-    for (const b of this.orbes) {
-      const v = b.vel.length(), passo = v * dt; d.copy(b.vel).divideScalar(v); const r = this.map.ray(b.pos, d, passo + 0.05); let l = r.dist < passo + 0.05 ? r.dist : 1e9, quem = null;
+    for (let i = this.orbes.n - 1; i >= 0; i--) {
+      const b = this.orbes.l[i]; b.antes.copy(b.pos); const v = b.vel.length(), passo = v * dt; d.copy(b.vel).divideScalar(v); const r = this.map.ray(b.pos, d, passo + 0.05); let l = r.dist < passo + 0.05 ? r.dist : 1e9, quem = null;
       for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(b.pos, d, Math.min(l, passo + 0.3)); if (h) { l = h.dist; quem = z; } }
-      if (l < 1e9 || (b.vida -= dt) <= 0) {
-        b.fim = true; if (l < 1e9) b.pos.addScaledVector(d, Math.max(0, l - 0.08)); this.emit('z-orbe', b.pos);
+      if (l < 1e9 || (b.t -= dt) <= 0) {
+        this.orbes.solta(i); if (l < 1e9) b.pos.addScaledVector(d, Math.max(0, l - 0.08)); this.emit('z-orbe', b.pos);
         for (const z of this.zumbis) { if (!z.alive) continue; const k = z === quem ? 0 : q.set(z.pos.x, z.pos.y + 1, z.pos.z).distanceTo(b.pos); if (z === quem || (k < 2.9 && this.map.clear(b.pos, q))) this.fere(z, b.w.dmg * (z === quem ? 1 : 0.7 * (1 - (k / 2.9) * 0.6)), 'body', 'explosao', b.w.name); }
       } else b.pos.addScaledVector(d, passo);
     }
-    this.orbes = this.orbes.filter((b) => !b.fim);
   }
 
   // ── Itens que caem ──
@@ -301,7 +302,7 @@ export class Horda extends Game {
   stepItens(dt) {
     const p = this.player; for (const k in this.efeito) this.efeito[k] = Math.max(0, this.efeito[k] - dt);
     for (const it of this.itens) { it.t -= dt; if (p.alive && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < 1.1) { it.fim = true; this.pega(it.tipo); } }
-    this.itens = this.itens.filter((i) => !i.fim && i.t > 0);
+    if (this.itens.length) { let n = 0; for (const i of this.itens) if (!i.fim && i.t > 0) this.itens[n++] = i; this.itens.length = n; }
   }
 
   // ── O que dá para usar com E ──
@@ -348,7 +349,8 @@ export class Horda extends Game {
     const s = igual || (!p.guns[1] ? 1 : !p.guns[2] ? 2 : p.slot !== 3 ? p.slot : p.last === 2 ? 2 : 1); if (p.slot !== s) p.last = p.slot; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
   }
   stepUso(dt, usa) {
-    const p = this.player, it = (this.perto = this.phase === 'live' ? this.acha() : null), J = it?.tipo === 'janela' ? it.J : null;
+    if (this.phase !== 'live') this.perto = null; else if (--this.procura <= 0 || (usa && !this.usava)) { this.procura = 8; this.perto = this.acha(); } // o que está ao alcance da mão: 16 vezes por segundo, e na hora em que você aperta
+    const p = this.player, it = this.perto, J = it?.tipo === 'janela' ? it.J : null;
     if (usa && !this.usava && it && !J) this.usa(it);
     this.usava = usa;
     if (!usa || !J || this.zumbis.some((z) => z.alive && z.janela === J && z.estado === 'pula')) this.conserta = 0;

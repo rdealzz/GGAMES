@@ -129,7 +129,8 @@ export class Toque {
   acerta(p, game) {
     const w = p.weapon; if (w.melee || (w.scope && !p.scoped)) return false;
     const y = p.yaw + p.punch.x, t = p.pitch + p.punch.y; p.eye(o); d.set(-Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)); const max = game.map.alcance(o, d, 60);
-    return (game.zumbis || game.fighters).some((f) => { if (f === p || !f.alive || !(game.zumbis || game.enemy(p, f)) || f.safe > 0) return false; const h = f.hit(o, d, max); return h && !game.smoked(o, c.copy(o).addScaledVector(d, h.dist)); });
+    for (const f of game.zumbis || game.fighters) { if (f === p || !f.alive || !(game.zumbis || game.enemy(p, f)) || f.safe > 0) continue; const h = f.hit(o, d, max); if (h && !game.smoked(o, c.copy(o).addScaledVector(d, h.dist))) return true; }
+    return false;
   }
 
   /** Mostra só o que serve agora */

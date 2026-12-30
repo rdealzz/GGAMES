@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from '../../shared/util.js';
+import { clamp, wrapAngle } from '../../shared/util.js';
 import { WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './models.js';
 
@@ -18,6 +18,7 @@ export class Fighter {
     this.yaw = this.pitch = 0;
     this.guns = {};
     this.punch = { x: 0, y: 0 };
+    this.antes = new Float64Array(9); this.real = new Float64Array(9); this.visto = new Float64Array(9); this.trocado = false; this.cada = 1; this.idade = 0; // ver poeNoQuadro
     this.strip();
   }
   strip() {
@@ -44,7 +45,7 @@ export class Fighter {
   askJump() { this.jumpAsk = 0.13; }
 
   // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
-  move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {
+  move(dt, wishX, wishZ, duck = false, walk = false) {
     this.duck = duck;
     this.crouch = clamp(this.crouch + (duck ? dt : -dt) * 7, 0, 1);
     this.slow = Math.max(0, this.slow - dt * 2.2);
@@ -80,11 +81,29 @@ export class Fighter {
     if (this.ground) this.step += Math.hypot(vel.x, vel.z) * dt;
   }
   slide(k, d) {
-    this.pos[k] += d;
-    const s = this.map.overlaps(this.pos, RADIUS, this.height);
+    const p = this.pos, x = k === 'x'; if (x) p.x += d; else p.z += d;
+    const s = this.map.overlaps(p, RADIUS, this.height);
     if (!s) return;
-    this.pos[k] = d > 0 ? s.min[k] - RADIUS - 1e-4 : s.max[k] + RADIUS + 1e-4;
-    this.vel[k] = 0;
+    if (x) { p.x = d > 0 ? s.min.x - RADIUS - 1e-4 : s.max.x + RADIUS + 1e-4; this.vel.x = 0; } else { p.z = d > 0 ? s.min.z - RADIUS - 1e-4 : s.max.z + RADIUS + 1e-4; this.vel.z = 0; }
+  }
+
+  // ── Entre um passo e outro ── (ver tempo.js)
+  // As regras andam em passos e a tela em quadros. `guardaPasso` guarda onde ele estava antes do passo; `poeNoQuadro` põe o combatente no ponto do caminho que o quadro pede,
+  // e é ali que ele é desenhado e que o seu tiro acerta: o que está na mira é o que leva a bala. `tiraDoQuadro` desfaz antes do próximo passo.
+  copia(o) { const p = this.pos; o[0] = p.x; o[1] = p.y; o[2] = p.z; o[3] = this.crouch; o[4] = this.step; o[5] = this.ads; o[6] = this.punch.x; o[7] = this.punch.y; o[8] = this.yaw; }
+  guardaPasso() { this.copia(this.antes); this.idade = 0; }
+  poeNoQuadro(alfa) {
+    const a = this.antes, r = this.real, p = this.pos, k = Math.min(1, (this.idade + alfa) / this.cada); this.copia(r); this.trocado = true;
+    if ((a[0] - r[0]) ** 2 + (a[1] - r[1]) ** 2 + (a[2] - r[2]) ** 2 < 4) { // mais que isso num passo só: nasceu em outro lugar
+      p.x = a[0] + (r[0] - a[0]) * k; p.y = a[1] + (r[1] - a[1]) * k; p.z = a[2] + (r[2] - a[2]) * k; this.crouch = a[3] + (r[3] - a[3]) * k; this.step = a[4] + (r[4] - a[4]) * k;
+      if (this.isPlayer) { this.ads = a[5] + (r[5] - a[5]) * k; this.punch.x = a[6] + (r[6] - a[6]) * k; this.punch.y = a[7] + (r[7] - a[7]) * k; } else this.yaw = a[8] + wrapAngle(r[8] - a[8]) * k; // o olhar do jogador já anda por quadro
+    }
+    this.copia(this.visto);
+  }
+  tiraDoQuadro() {
+    if (!this.trocado) return; this.trocado = false; const r = this.real, v = this.visto, p = this.pos, q = this.punch; // o que mudou enquanto era mostrado (coice, troca de arma) fica valendo
+    if (p.x === v[0] && p.y === v[1] && p.z === v[2]) { p.x = r[0]; p.y = r[1]; p.z = r[2]; }
+    if (this.crouch === v[3]) this.crouch = r[3]; if (this.step === v[4]) this.step = r[4]; if (this.ads === v[5]) this.ads = r[5]; q.x += r[6] - v[6]; q.y += r[7] - v[7]; if (!this.isPlayer) this.yaw += r[8] - v[8];
   }
 
   inaccuracy() {

@@ -22,7 +22,7 @@ export function simplifica(g, lado0, tipo = () => 0, fino = null) {
   o.setIndex(new THREE.BufferAttribute(V > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1)); return o;
 }
 /** Uma malha com ossos presa no mesmo esqueleto de `de` */
-export function presa(de, g, material, esfera) { const m = new THREE.SkinnedMesh(g, material); m.bind(de.skel, new THREE.Matrix4()); m.customDepthMaterial = SOMBRA_OSSOS; m.boundingSphere = esfera; m.castShadow = m.receiveShadow = true; m.visible = false; de.root.add(m); return m; }
+export function presa(de, g, material, esfera) { const m = new THREE.SkinnedMesh(g, material); m.bind(de.skel, new THREE.Matrix4()); if (!m.material.alphaToCoverage) m.customDepthMaterial = SOMBRA_OSSOS; m.boundingSphere = esfera; m.castShadow = m.receiveShadow = true; m.visible = false; de.root.add(m); return m; }
 
 // ── Armas de quem está longe: as dez malhas viram uma, e outra só para a sombra ──
 const MAT = new Map(), prontas = new Map(), COR = new THREE.Color(), V = new THREE.Vector3();

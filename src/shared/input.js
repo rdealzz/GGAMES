@@ -63,7 +63,7 @@ export class Input {
     this.freeLook = false;
     if (document.pointerLockElement) { this.soltei = true; document.exitPointerLock(); }
   }
-  down(...codes) { return codes.some((c) => this.keys.has(c)); }
-  pressed(...codes) { return codes.some((c) => this.hits.has(c)); }
+  down() { for (let i = 0; i < arguments.length; i++) if (this.keys.has(arguments[i])) return true; return false; } // chamadas dezenas de vezes por quadro: sem lista nem função nova a cada vez
+  pressed() { for (let i = 0; i < arguments.length; i++) if (this.hits.has(arguments[i])) return true; return false; }
   endFrame() { this.hits.clear(); this.dx = this.dy = this.wheel = 0; }
 }

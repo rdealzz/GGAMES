@@ -121,7 +121,7 @@ function costura(T, lista) { // junta e prende nos ossos
   return g;
 }
 function cose(b, m, g) {
-  const o = new THREE.SkinnedMesh(g, m); o.bind(b.skel, new THREE.Matrix4()); o.customDepthMaterial = SOMBRA_OSSOS; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; b.root.add(o); return o;
+  const o = new THREE.SkinnedMesh(g, m); o.bind(b.skel, new THREE.Matrix4()); if (!o.material.alphaToCoverage) o.customDepthMaterial = SOMBRA_OSSOS; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; b.root.add(o); return o;
 }
 
 // Perna: raio da calça em função do ângulo (0 = frente) e da altura

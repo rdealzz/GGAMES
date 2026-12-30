@@ -10,7 +10,7 @@ export const LEVELS = {
 const eye = new THREE.Vector3(), aim = new THREE.Vector3(), tmp = new THREE.Vector3();
 
 export class Brain {
-  constructor(f, game) { this.f = f; this.game = game; this.reset('A'); }
+  constructor(f, game) { this.f = f; this.game = game; this.ultimo = new THREE.Vector3(); this.phase = ''; this.high = false; this.last = null; this.lookT = 0.5; this.reset('A'); }
   reset(site) {
     Object.assign(this, { site, path: [], goal: null, target: null, seen: 0, lost: 9, think: Math.random() * 0.2, burst: 0, rest: 0, wait: 0, alert: null, stuck: 0, using: false, jx: 0, jy: 0, jt: 0, side: 1, look: null });
   }
@@ -46,8 +46,7 @@ export class Brain {
       }
       const s = m.sites[this.site];
       if (!m.inSite(f.pos)) { if (this.phase !== 'push' || !this.path.length) { this.phase = 'push'; this.go(m.around(s, 3)); } return; }
-      const owner = game.fighters.find((o) => o !== f && o.alive && o.team === f.team && o.use > 0);
-      if (!owner && far(s, 1.7)) { this.phase = 'use'; if (!this.path.length) this.go(s); }
+      if (!game.ocupado(f) && far(s, 1.7)) { this.phase = 'use'; if (!this.path.length) this.go(s); }
       return;
     }
     if (hack) {
@@ -79,7 +78,7 @@ export class Brain {
         if (best !== this.target) this.seen = 0;
         this.target = best;
         this.lost = 0;
-        this.last = best.pos.clone();
+        this.ultimo.copy(best.pos); this.last = this.ultimo;
         if (!game.ffa) for (const o of game.brains) if (o.f.team === f.team && o !== this && !o.target && Math.random() < 0.25) o.alert = this.last.clone();
       } else if (this.target && this.lost > 1.2) { this.target = null; this.goal = null; this.path = []; }
       if (!this.target) this.plan();
@@ -120,8 +119,7 @@ export class Brain {
       const site = !game.ffa && (game.hack?.site || m.inSite(f.pos)), s = site && m.sites[site];
       const close = s && Math.hypot(s.x - f.pos.x, s.z - f.pos.z) < 2.1;
       const attacker = f.team === game.attack;
-      const other = game.fighters.some((o) => o !== f && o.alive && o.team === f.team && o.use > 0);
-      if (!game.ffa && game.phase === 'live' && close && !other && attacker !== !!game.hack) {
+      if (close && game.phase === 'live' && attacker !== !!game.hack && !game.ocupado(f)) {
         this.using = true; duck = true;
         this.turn(Math.atan2(-(s.x - f.pos.x), -(s.z - f.pos.z)), -0.3, 6, dt);
       } else if (this.path.length) {
@@ -155,7 +153,7 @@ export class Brain {
       if (d < 0.8 && d > 0.001) { const n = Math.hypot(wx, wz) || 1; wx = wx / n + (dx / d) * 0.9; wz = wz / n + (dz / d) * 0.9; }
     }
     if (game.phase === 'buy') wx = wz = 0;
-    f.move(dt, wx, wz, { duck, walk });
+    f.move(dt, wx, wz, duck, walk);
   }
   turn(yaw, pitch, speed, dt) {
     const f = this.f, d = wrapAngle(yaw - f.yaw), s = speed * dt;

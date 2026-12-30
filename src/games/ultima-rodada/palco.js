@@ -38,7 +38,7 @@ export class Palco {
     Object.assign(this, t, { t: 0, anima: [], luzK: 0, falha: 0 }); this.g = new THREE.Group(); this.map.scene.add(this.g); this.halo = halo();
     this.brilho = (c, op = 1) => { const m = new THREE.SpriteMaterial({ map: this.halo, color: cor3(c, 1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: op, fog: false }); return new THREE.Sprite(m); };
     this.fog0 = [this.map.scene.fog.near, this.map.scene.fog.far, this.map.scene.fog.color.clone()]; this.nevoa = 0; this.lamp0 = this.map.luzes.map(([l, m]) => [l.intensity, m.color.clone()]);
-    this.itens = new Map(); this.orbes = new Map();
+    this.itens = new Map(); this.orbes = [];
     this.tabuas(); for (const P of Object.values(this.map.portas)) this.portao(P);
     this.maquinas = []; for (const it of this.map.itens) this[it.tipo]?.(it, this.lugar(it));
     this.bau();
@@ -124,7 +124,8 @@ export class Palco {
     const q = this.tela(1.35, 0.5, 512, (x, w, h) => { x.fillStyle = '#7fe6ff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 180px ${FONTE}`; for (const a of [0.17, 0.5, 0.83]) x.fillText('?', w * a, h / 2 + 8); }, 1.7); q.position.set(0, 0.44, 0.784); g.add(q);
     this.tampa = new THREE.Group(); this.tampa.position.set(0, 0.76, 0.04); g.add(this.tampa); const L = new Molde(); L.cx('madeira', 1.68, 0.09, 0.76, 0, 0.045, 0.38, '#9a7040', 0.02); for (const x of [-0.79, 0, 0.79]) L.cx('liso', 0.075, 0.1, 0.78, x, 0.05, 0.38, '#b98f35', 0.01); L.fecha(this.tampa);
     this.hc = this.brilho('#58d8ff', 0); this.hc.scale.set(2.8, 2, 1); this.hc.position.set(0, 0.95, 0.06); g.add(this.hc);
-    const cg = new THREE.CylinderGeometry(0.42, 0.3, 26, 20, 1, true).translate(0, 13, 0), cc = new Float32Array(cg.attributes.position.count * 3); for (let i = 0; i < cc.length / 3; i++) cc.fill(cg.attributes.position.getY(i) > 13 ? 0 : 0.42, i * 3, i * 3 + 3); cg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); this.feixe = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, color: cor3('#3fb8ff', 0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: 2, fog: false })); this.feixe.position.set(0, 0.8, 0.4); g.add(this.feixe);
+    const cg = new THREE.CylinderGeometry(0.42, 0.3, 26, 20, 1, true).translate(0, 13, 0), cc = new Float32Array(cg.attributes.position.count * 3); for (let i = 0; i < cc.length / 3; i++) cc.fill(cg.attributes.position.getY(i) > 13 ? 0 : 0.42, i * 3, i * 3 + 3); cg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); this.feixe = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, color: cor3('#3fb8ff', 0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: 2, forceSinglePass: true, fog: false })); // luz somada não tem frente nem fundo: numa passada só, o three não troca de programa duas vezes por quadro
+     this.feixe.position.set(0, 0.8, 0.4); g.add(this.feixe);
     this.mostra = new THREE.Group(); this.mostra.position.set(0, 1.0, 0.42); g.add(this.mostra); this.modelos = {}; for (const id of ['trovao', 'brisa', 'falcao', 'marreta', 'arpao', 'boca', 'raio', 'vento', 'cochicho', 'marimbondo', 'sombra', 'lince', 'agulha', 'tranco', 'muralha']) this.modelos[id] = this.expoe(id, this.mostra, 0.95);
     // O patinho: quando aparece, devolve o dinheiro e leva a caixa embora
     const D = new Molde(), Y = '#ffd21f'; D.por('liso', new THREE.SphereGeometry(0.17, 24, 18).scale(1.25, 0.82, 1).translate(0, 0.14, 0), Y); D.por('liso', new THREE.SphereGeometry(0.115, 22, 16).translate(0.13, 0.33, 0), Y); D.por('liso', new THREE.ConeGeometry(0.07, 0.13, 14).rotateZ(1.35).translate(-0.235, 0.21, 0), Y); D.por('liso', new THREE.SphereGeometry(0.05, 14, 10).scale(1.3, 0.42, 1).translate(0.25, 0.315, 0), '#ff7a1c'); for (const s of [-1, 1]) { D.por('liso', new THREE.SphereGeometry(0.019, 10, 8).translate(0.205, 0.365, s * 0.055), '#101010'); D.por('liso', new THREE.SphereGeometry(0.1, 14, 10).scale(1.1, 0.7, 0.4).translate(-0.02, 0.17, s * 0.155), '#f2bd10'); } this.pato = new THREE.Group(); D.fecha(this.pato); this.pato.rotation.y = -Math.PI / 2; this.pato.scale.setScalar(1.5); this.pato.visible = false; const pg = (this.patoG = new THREE.Group()); pg.position.set(0, 0.9, 0.42); pg.add(this.pato); g.add(pg);
@@ -164,7 +165,7 @@ export class Palco {
   // O chiado do gerador para junto com o jogo
   pausa(p) { if (this.zumbido) this.zumbido.gain.value = p ? 0 : 0.0001; this.parado = p; }
 
-  update(dt, j) {
+  update(dt, j, alfa = 1) {
     this.t += dt; const t = this.t;
     this.anima = this.anima.filter((a) => { a[2] = (a[2] || 0) + dt; const k = Math.min(1, a[2] / a[0]); a[1](k); return k < 1; });
     this.tb.forEach((b, n) => { if (!b.mexe) return; b.k = b.quer ? Math.min(1, b.k + dt * 3.4) : Math.max(0, b.k - dt * 1.9); if (b.k === (b.quer ? 1 : 0)) b.mexe = false; this.poeTabua(b, n); });
@@ -186,8 +187,8 @@ export class Palco {
     this.prato.position.y = Fj.estado === 'pronta' ? 1.24 + Math.sin(t * 2.2) * 0.03 : 1.08; if (this.fogo) this.fogo.color.setScalar((this.luzK || 0.02) * (0.85 + 0.15 * Math.sin(t * 9) + (Fj.estado === 'forjando' ? 0.5 : 0)));
     // Itens no chão e bolas de energia
     for (const [it, r] of this.itens) { if (it.fim || it.t <= 0) { this.g.remove(r); r.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); r.userData.h.material.dispose(); this.itens.delete(it); continue; } r.userData.g.rotation.y = t * 2.2; r.position.y = 0.95 + Math.sin(t * 2.6) * 0.06; r.visible = it.t > 7 || Math.sin(it.t * (it.t > 3 ? 9 : 18)) > -0.2; r.userData.h.material.opacity = 0.26 + Math.sin(t * 5) * 0.08; }
-    for (const b of j.orbes) if (!this.orbes.has(b)) { const s = this.brilho('#c9f04b', 1); s.scale.setScalar(0.55); const n = this.brilho('#ffffff', 1); n.scale.setScalar(0.5); s.add(n); this.g.add(s); this.orbes.set(b, s); }
-    for (const [b, s] of this.orbes) { if (!j.orbes.includes(b)) { this.g.remove(s); s.material.dispose(); this.orbes.delete(b); continue; } s.position.copy(b.pos); if (Math.random() < dt * 60) this.puff(b.pos, 0x9fdc3a, 0.3, 0.25, 0.2, 0.6); }
+    const O = j.orbes; while (this.orbes.length < O.n) { const s = this.orbes[0]?.clone() || this.brilho('#c9f04b', 1); if (!this.orbes.length) { s.scale.setScalar(0.55); const n = this.brilho('#ffffff', 1); n.scale.setScalar(0.5); s.add(n); } this.g.add(s); this.orbes.push(s); } // as cópias dividem o material
+    for (let i = 0; i < this.orbes.length; i++) { const s = this.orbes[i], b = O.l[i]; s.visible = i < O.n; if (!s.visible) continue; s.position.lerpVectors(b.antes, b.pos, alfa); if (Math.random() < dt * 60) this.puff(s.position, 0x9fdc3a, 0.3, 0.25, 0.2, 0.6); }
   }
   dispose() {
     this.zumbido?.para(); const F = this.map.scene.fog; F.near = this.fog0[0]; F.far = this.fog0[1]; F.color.copy(this.fog0[2]); this.map.luzes.forEach(([l, m], i) => { l.intensity = this.lamp0[i][0]; m.color.copy(this.lamp0[i][1]); });
