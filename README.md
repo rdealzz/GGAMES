@@ -55,6 +55,21 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 - **Forja** (5000, 10000 e 15000) evolui a arma da mão em três níveis, com nome e pintura próprios.
 - **Itens** que os zumbis deixam cair: munição máxima, morte súbita, pontos em dobro, bomba e carpinteiro.
 
+### Caça Livre: combate aéreo a jato
+Seis missões: decolagem do porta-aviões ao pôr do sol, duelo de treino só no canhão com piso de altitude, voo rasante contra o relógio num cânion, defesa do navio na tempestade, duelo com um ás de jato furtivo na lua cheia e a Caça Livre, em ondas que não acabam. Quatro caças (Carcará, Harpia, Gavião e Sombra), oito pinturas liberadas por abates, três dificuldades e três câmeras (atrás, cabine e nariz), com cabine e telas que funcionam. As nuvens têm volume e servem para se esconder; curva forte demais escurece a vista.
+
+| Tecla | Ação |
+| --- | --- |
+| Mouse | apontar o avião; botão esquerdo atira de canhão, direito (ou Espaço) lança míssil |
+| W S ou roda do mouse / Shift / X | força do motor / pós-combustor / freio aerodinâmico (com a curva puxada, vira mais fechado) |
+| A D / Q E | rolar / leme |
+| 1 2 ou G / R ou Tab | míssil curto e longo / trocar de alvo |
+| F | iscas contra míssil |
+| C / T / V | câmera / olhar para o alvo / olhar para trás |
+| P ou Esc | pausa |
+
+Também aceita controle e botões na tela do celular.
+
 ## Imagem e desempenho
 
 A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
@@ -71,11 +86,12 @@ A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhad
 
 ## Modelos 3D
 
-Carros, soldados e mãos são esculpidos por código e gravados em `src/assets/malhas`. Só é preciso gerar de novo quando a forma muda:
+Carros, jatos, soldados e mãos são esculpidos por código e gravados em `src/assets/malhas`. Só é preciso gerar de novo quando a forma muda:
 
 ```bash
 npm run carros
 npm run motos
+npm run jatos
 npm run esculpir
 ```
 
@@ -110,3 +126,9 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
+- `src/games/caca-livre/missoes.js`: missões, falas do rádio, prazos e ondas
+- `src/games/caca-livre/partida.js` e `bando.js`: armas, travas, dano e dificuldade (`DIF`), e como os inimigos pensam
+- `src/games/caca-livre/voo.js` e `jatos.js`: como o avião voa e os números de cada caça (`JATOS`)
+- `src/games/caca-livre/ceu.js`, `terra.js` e `mar.js`: horas do dia e nuvens com volume, relevo dos três mapas, ondas
+- `src/games/caca-livre/pintura.js`: pinturas dos caças; `porta.js` e `cabine.js`: porta-aviões e cabine; `efeitos.js`: fogo, fumaça e explosões
+- `tools/jatos.mjs`: forma de cada jato, em metros

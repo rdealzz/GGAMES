@@ -1,6 +1,7 @@
 import './style.css';
 import capaMare from './assets/capa-mare-alta.jpg';
 import capaRodada from './assets/capa-ultima-rodada.jpg';
+import capaCaca from './assets/capa-caca-livre.jpg';
 import { ligar, som } from './abertura.js';
 import { bindDisplay, displaySettings, medirTela } from './shared/opcoes.js';
 import { store } from './shared/store.js';
@@ -14,6 +15,8 @@ const GAMES = [
     dados: () => [...PROVAS.map((q) => recorde(...q)).filter(Boolean).slice(0, 3), store.get('mare.conchas', []).length ? ['Conchas', `${store.get('mare.conchas', []).length} de 15`] : null] },
   { id: 'ultima-rodada', title: 'Última Rodada', text: 'Tiro tático contra bots, em rodadas ou mata-mata, e um modo zumbis em que a horda cresce a cada rodada. Pede teclado e mouse.', cover: capaRodada, pos: '70% 40%', cor: '#c9f04b', on: '#141a04', load: () => import('./games/ultima-rodada/index.js'),
     dados: () => { const m = store.get('rodada.modo', 'rodadas'), z = store.get('rodada.zumbis', 0); return [['Mapa', m === 'zumbis' ? 'Quarentena' : { porto: 'Porto', vila: 'Vila', estacao: 'Estação' }[store.get('rodada.mapa', 'porto')]], ['Modo', { mata: 'Mata-mata', zumbis: 'Zumbis' }[m] || 'Rodadas'], z ? ['Recorde nos zumbis', `Rodada ${z}`] : null]; } },
+  { id: 'caca-livre', title: 'Caça Livre', text: 'Combate aéreo a jato. Decole do porta-aviões, voe rente ao cânion e cace até não sobrar nenhum.', cover: capaCaca, pos: '58% 50%', cor: '#ffa23a', on: '#1d0f02', load: () => import('./games/caca-livre/index.js'),
+    dados: () => { const p = Object.values(store.get('caca.prog', {})), a = store.get('caca.abates', 0), o = store.get('caca.onda', 0); return [p.length ? ['Missões', `${p.length} de 5`] : null, a ? ['Abates', a] : null, o ? ['Recorde de ondas', o] : null]; } },
 ];
 
 const app = document.getElementById('app');
