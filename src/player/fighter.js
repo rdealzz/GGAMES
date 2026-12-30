@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { WEAPONS, newGun } from '../weapons/weapons.js';
 import { MIRA } from '../weapons/medidas.js';
+import { CORPO, altura, desliza, mover } from '../physics/movimento.js';
 
-export const RADIUS = 0.34;
+export const RADIUS = CORPO.raio;
 export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };
-const v = new THREE.Vector3(), eyeV = new THREE.Vector3();
+const PARADO = {}, v = new THREE.Vector3(), eyeV = new THREE.Vector3();
 
 // Um combatente, seja o jogador ou um bot. Só regras e física: o corpo visível é corpo.js.
 export class Fighter {
@@ -29,7 +30,7 @@ export class Fighter {
     this.pos.copy(p); this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
-    this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
+    this.crouch = this.agacha = this.cansa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
     this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.tiroAsk = 0; this.segura = false; this.safe = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
@@ -37,60 +38,27 @@ export class Fighter {
   }
   get gun() { return this.guns[this.slot]; }
   get weapon() { return this.gun.w || WEAPONS[this.gun.id]; } // no modo zumbis cada arma leva os próprios números
-  get height() { return 1.8 - this.crouch * 0.52; }
+  get height() { return altura(this); }
   eye(out = eyeV) { return out.set(this.pos.x, this.pos.y + 1.64 - this.crouch * 0.5, this.pos.z); }
 
   // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
-  askJump() { this.jumpAsk = 0.13; }
+  askJump() { this.jumpAsk = CORPO.adiantado; }
   // O clique também: entre dois tiros de pistola, apertar um pouco cedo não se perde
   pedeTiro() { this.tiroAsk = 0.09; }
 
-  // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
-  move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {
+  // O estado da arma e do corpo decide a corrida máxima; o andar em si é de physics/movimento.js
+  move(dt, wishX, wishZ, { walk = false, duck = false } = PARADO) {
     this.duck = duck;
-    this.crouch = clamp(this.crouch + (duck ? dt : -dt) * 7, 0, 1);
     this.slow = Math.max(0, this.slow - dt * 2.2);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
     if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
-    const l = Math.hypot(wishX, wishZ), max = 5.4 * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
-    if (l) { wishX /= l; wishZ /= l; }
-    const vel = this.vel;
-    this.jumpAsk -= dt;
-    this.air = this.ground ? 0 : this.air + dt;
-    if (this.jumpAsk > 0 && this.air < 0.09 && vel.y <= 0.01) { vel.y = 6.05; this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; }
-    if (this.ground) {
-      const sp = Math.hypot(vel.x, vel.z);
-      if (sp > 0) { const k = Math.max(0, sp - Math.max(sp, 1.9) * 5.4 * dt) / sp; vel.x *= k; vel.z *= k; }
-    }
-    if (l) {
-      const cap = this.ground ? max : 0.75, add = cap - (vel.x * wishX + vel.z * wishZ);
-      if (add > 0) { const a = Math.min(add, (this.ground ? 6 : 14) * max * dt); vel.x += wishX * a; vel.z += wishZ * a; }
-    }
-    vel.y -= 15.5 * dt;
-    this.slide('x', vel.x * dt); this.slide('z', vel.z * dt);
-    const fell = vel.y;
-    this.pos.y += vel.y * dt;
-    this.ground = false;
-    if (this.pos.y <= 0) { this.pos.y = 0; vel.y = 0; this.ground = true; }
-    const s = this.map.overlaps(this.pos, RADIUS, this.height);
-    if (s) {
-      if (fell <= 0) { this.pos.y = s.max.y; this.ground = true; } else this.pos.y = s.min.y - this.height;
-      vel.y = 0;
-    }
-    if (this.ground && fell < -3) { this.landed = -fell; this.slow = Math.max(this.slow, Math.min(0.5, -fell * 0.05)); }
-    if (this.ground) this.step += Math.hypot(vel.x, vel.z) * dt;
+    mover(this, this.map.mundo, dt, wishX, wishZ, CORPO.correr * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (1 - this.slow * 0.55), walk, duck);
   }
-  slide(k, d) {
-    this.pos[k] += d;
-    const s = this.map.overlaps(this.pos, RADIUS, this.height);
-    if (!s) return;
-    this.pos[k] = d > 0 ? s.min[k] - RADIUS - 1e-4 : s.max[k] + RADIUS + 1e-4;
-    this.vel[k] = 0;
-  }
+  slide(k, d) { desliza(this, this.map.mundo, k, d); }
 
   inaccuracy() {
-    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / 5.4;
+    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / CORPO.correr;
     let s = w.scope && this.scoped ? w.scoped : w.spread;
     s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? 0 : 0.09);
     s += Math.min(this.shots, 12) * w.spread * 0.14;

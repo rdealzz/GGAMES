@@ -2,6 +2,8 @@ import { store } from './store.js';
 // Preferências valem para todos os jogos.
 export const opt = {
   get mira() { return store.get('mira', 'segura'); }, set mira(v) { store.set('mira', v); },
+  // Balanço da câmera ao andar, cair e atirar. Quem pede menos movimento no sistema começa com pouco
+  get balanco() { return store.get('balanco', matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1); }, set balanco(v) { store.set('balanco', v); },
   get blur() { return store.get('blur', 0.6); }, set blur(v) { store.set('blur', v); },
   get fps() { return store.get('fps', true); }, set fps(v) { store.set('fps', v); },
   get cheia() { return store.get('cheia', true); }, set cheia(v) { store.set('cheia', v); },

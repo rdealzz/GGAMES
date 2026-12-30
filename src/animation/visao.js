@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/util.js';
 import { canvasTexture } from '../rendering/textures.js';
+import { Spring } from './mola.js';
 import { FUNDO_ARMA, FUNDO_MAO } from '../engine/shell.js';
 import { filtraTudo } from '../rendering/receitas.js';
 import { MAO, PIVOT, RING, buildView, maos } from '../weapons/models.js';
@@ -12,10 +13,6 @@ import { inv } from '../weapons/skins.js';
 import { BOMBA } from '../weapons/weapons.js';
 
 // Mola amortecida: dá peso à arma
-class Spring {
-  constructor(k, c) { Object.assign(this, { k, c, x: 0, v: 0 }); }
-  step(dt, to = 0) { for (let i = 0; i < 2; i++) { const h = dt / 2; this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
-}
 const REST = { rifle: [0.1, -0.136, -0.35], sniper: [0.108, -0.158, -0.4], pistol: [0.085, -0.112, -0.42], knife: [0.1, -0.125, -0.34] };
 export const sua = (t) => t * t * (3 - 2 * t);
 const seg = (t, a, b) => smoothstep(a, b, t), vai = (t, [a, b]) => clamp((t - a) / (b - a), 0, 1);

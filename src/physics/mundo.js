@@ -53,6 +53,12 @@ export class Mundo {
     }
     return achou;
   }
+  /** Altura do que há debaixo dos pés: o topo de caixa mais alto até `y`, ou 0, o chão */
+  apoio(x, y, z, r) {
+    const i0 = this.casaX(x - r), i1 = this.casaX(x + r), j0 = this.casaZ(z - r), j1 = this.casaZ(z + r); let topo = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const casa = this.casas[j * this.nx + i]; for (let k = 0; k < casa.length; k++) { const a = casa[k].min, b = casa[k].max; if (b.y <= y + 1e-6 && b.y > topo && x + r > a.x && x - r < b.x && z + r > a.z && z - r < b.z) topo = b.y; } }
+    return topo;
+  }
   overlaps(p, r, h) { return this.toca(p.x, p.y, p.z, r, h); }
 
   /** Distância do ponto até a primeira caixa ou o chão, no rumo `d` (tamanho 1), até `max`. Não cria objeto nenhum: roda centenas de vezes por quadro */
