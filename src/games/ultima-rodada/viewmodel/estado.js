@@ -11,9 +11,11 @@ const aparencia = (f) => (f.gun.pintura ? { skin: f.gun.pintura } : f.isPlayer |
 // É a única porta entre as regras (Fighter) e o resto desta pasta: daqui para a frente ninguém pergunta nada ao jogador nem à câmera.
 export class Estado {
   constructor() { this.t = 0; this.quem = null; this.girou = this.inclinou = this.arrancoLado = this.arrancoFrente = this.lado = this.frente = this.yaw = this.pitch = 0; }
+  /** Quem segura a arma mudou de lugar de repente (nasceu, começou a rodada): o próximo quadro não conta como movimento */
+  esquece() { this.quem = null; }
   le(f, dt) {
     const w = f.weapon, info = GUN_INFO[f.gun.id], c = Math.cos(f.yaw), s = Math.sin(f.yaw), lado = f.vel.x * c - f.vel.z * s, frente = -f.vel.x * s - f.vel.z * c;
-    if (this.quem !== f) { this.quem = f; this.yaw = f.yaw; this.pitch = f.pitch; this.lado = lado; this.frente = frente; } // outros olhos: nada disto é movimento
+    if ((this.outro = this.quem !== f)) { this.quem = f; this.yaw = f.yaw; this.pitch = f.pitch; this.lado = lado; this.frente = frente; } // outros olhos: nada disto é movimento
     this.t += dt;
     // A arma
     this.id = f.gun.id; this.info = info; this.look = aparencia(f); this.luneta = !!w.scope; this.bomba = !!info.bomba;

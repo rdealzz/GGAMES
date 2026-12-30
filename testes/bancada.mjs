@@ -40,10 +40,18 @@ export function efeito(id, op, s, inicio, cada) {
 }
 const fim = (l) => l.at(-1), pico = (l, k, s = 1) => l.reduce((m, o) => (o[k] * s > m[k] * s ? o : m));
 
-/** Virando sem parar para a direita, a `graus` por segundo. atraso > 0: a boca do cano fica para trás do giro */
-export function giro(id, graus, op = {}) { const o = fim(efeito(id, op, 0.35, null, (c) => [(graus / GRAU) * c.dt, 0])); return { punho_mm: r1(o.x), atraso_graus: r1(o.gy, 2), boca_px: r1(o.bx, 0) }; }
+/** Virando sem parar para a direita, a `graus` por segundo. atraso > 0: a boca do cano fica para trás do giro. meio_ms: quanto ela leva para chegar à metade do atraso */
+export function giro(id, graus, op = {}) { const l = efeito(id, op, 0.6, null, (c) => [(graus / GRAU) * c.dt, 0]), o = fim(l); return { punho_mm: r1(o.x), atraso_graus: r1(o.gy, 2), boca_px: r1(o.bx, 0), meio_ms: Math.round((l.find((q) => Math.abs(q.gy) >= Math.abs(o.gy) / 2)?.t || 0) * 1000) }; }
 /** Virando para baixo. atraso > 0: o cano fica para cima */
-export function desce(id, graus, op = {}) { const o = fim(efeito(id, op, 0.35, null, (c) => [0, (graus / GRAU) * c.dt])); return { punho_mm: r1(o.y), atraso_graus: r1(o.gx, 2) }; }
+export function desce(id, graus, op = {}) { const o = fim(efeito(id, op, 0.6, null, (c) => [0, (graus / GRAU) * c.dt])); return { punho_mm: r1(o.y), atraso_graus: r1(o.gx, 2) }; }
+const PASSO_CURVA = 32 / 960;
+/** Uma virada de 120° em 0,2 s, medida a cada 1/30 s. mouse: quantas vezes por segundo ele avisa que andou (0 = sempre); conta: o menor giro que ele sabe dar, em radianos */
+export function virada(id, { hz, mouse = 0, conta = 0 }) {
+  const ang = (t) => { if (mouse) t = Math.floor(t * mouse + 1e-9) / mouse; t = Math.min(1, t / 0.2); const a = (120 / GRAU) * t * t * (3 - 2 * t); return conta ? Math.round(a / conta) * conta : a; };
+  return efeito(id, { hz }, 0.9, null, (c, t) => [ang(t + c.dt) - ang(t), 0]).filter((o) => { const k = o.t / PASSO_CURVA; return Math.abs(k - Math.round(k)) < 1e-6; });
+}
+/** A maior distância entre duas curvas medidas nos mesmos instantes */
+export function distancia(a, b) { const m = { mm: 0, graus: 0 }; a.forEach((o, i) => { for (const [n, ks] of [['mm', 'xyz'], ['graus', ['gx', 'gy', 'gz']]]) for (const k of ks) m[n] = Math.max(m[n], Math.abs(o[k] - b[i][k])); }); return m; }
 export function tiro(id, op = {}) {
   const l = efeito(id, { hz: 480, ...op }, 1, (c) => c.faz('fire', WEAPONS[id])), z = pico(l, 'z'), depois = l.filter((o) => o.t > z.t && Math.abs(o.z) > z.z * 0.05);
   return { recuo_mm: r1(z.z), sobe_graus: r1(pico(l, 'gx').gx, 2), pico_ms: Math.round(z.t * 1000), assenta_ms: Math.round((depois.length ? fim(depois).t : z.t) * 1000) };

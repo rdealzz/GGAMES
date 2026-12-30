@@ -1,9 +1,11 @@
-import { clamp, damp } from '../../../shared/util.js';
+import { damp } from '../../../shared/util.js';
 import { Mola } from '../mola.js';
 import { Recuo } from './recuo.js';
 
 export const EIXOS = ['x', 'y', 'z', 'gx', 'gy', 'gz'];
 const afina = (m, [w, z]) => { m.w = w; m.z = z; }, nova = () => new Mola(1, 0.5);
+/** Limite sem batente: no começo quase não segura, e perto do máximo segura cada vez mais. Vai na saída da mola; antes dela, o resultado mudaria com o FPS e com o ritmo do mouse */
+const macio = (v, max) => max * Math.tanh(v / max);
 const onda = (l, t) => { let v = 0; for (const [w, a, k] of l) v += Math.sin(t * w + a) * k; return v; };
 
 // Cada camada olha o estado e escreve os seus sinais em `s`, na ordem de `sinais`. Não sabe onde a arma está nem quanto vai movê-la:
@@ -12,11 +14,11 @@ const onda = (l, t) => { let v = 0; for (const [w, a, k] of l) v += Math.sin(t *
 
 /** A vista vira e a arma chega depois */
 class Atraso {
-  sinais = ['x', 'y', 'rola']; X = nova(); Y = nova(); R = nova();
+  sinais = ['x', 'y', 'rola']; X = nova(); Y = nova(); R = nova(); x = 0; y = 0;
   liga(p) { afina(this.X, p.molaX); afina(this.Y, p.molaY); afina(this.R, p.molaRola); }
   passo(dt, E, p, s) {
-    const solta = 1 - E.mira * p.cai, x = clamp(clamp(E.girou, -9, 9) * p.porGiro, -p.maxX, p.maxX), y = clamp(-clamp(E.inclinou, -7, 7) * p.porGiro * p.vertical, -p.maxY, p.maxY);
-    s[0] = this.X.passo(dt, x) * solta; s[1] = this.Y.passo(dt, y) * solta; s[2] = this.R.passo(dt, x) * solta;
+    this.X.passo(dt, E.girou * p.porGiro); this.Y.passo(dt, -E.inclinou * p.porGiro * p.vertical); this.R.passo(dt, E.girou * p.porGiro); const solta = 1 - E.mira * p.cai;
+    this.x = macio(this.X.x, p.maxX); this.y = macio(this.Y.x, p.maxY); s[0] = this.x * solta; s[1] = this.y * solta; s[2] = macio(this.R.x, p.maxX) * solta;
   }
 }
 /** O corpo anda, arranca e freia, e a arma tem massa: arrancar joga a arma para trás, frear joga para a frente */
@@ -24,25 +26,25 @@ class Embalo {
   sinais = ['lado', 'frente']; L = nova(); F = nova();
   liga(p) { afina(this.L, p.lado.mola); afina(this.F, p.frente.mola); }
   passo(dt, E, { lado: l, frente: f }, s) {
-    this.L.bate(clamp(-E.arrancoLado, -1.2, 1.2) * l.arranco); this.F.bate(clamp(-E.arrancoFrente, -1.2, 1.2) * f.arranco);
-    s[0] = this.L.passo(dt, clamp(E.lado * l.v, -l.max, l.max)); s[1] = this.F.passo(dt, clamp(E.frente * f.v, -f.max, f.max));
+    this.L.bate(-E.arrancoLado * l.arranco); this.F.bate(-E.arrancoFrente * f.arranco);
+    s[0] = macio(this.L.passo(dt, E.lado * l.v), l.max); s[1] = macio(this.F.passo(dt, E.frente * f.v), f.max);
   }
 }
 /** Balanço de andar, no mesmo passo da câmera e do som */
 class Passo {
   sinais = ['lado', 'pe', 'volta']; forca = 0;
   passo(dt, E, p, s) {
-    this.forca = damp(this.forca, E.chao ? E.corrida : 0, p.resposta, dt); const a = this.forca * (1 - E.agachado * p.agachado), b = (E.passada - p.defasa) * Math.PI;
+    this.forca = damp(this.forca, E.chao ? E.corrida : 0, p.resposta, dt); const a = this.forca * p.forca * (1 - E.agachado * p.agachado), b = (E.passada - p.defasa) * Math.PI;
     s[0] = Math.sin(b) * a; s[1] = ((1 + Math.cos(b * 2)) / 2) * a; s[2] = Math.sin(b * 2) * a;
   }
 }
-class Folego { sinais = ['ar']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * (1 - E.agachado * p.agachado); } }
-class Tremor { sinais = ['mao']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * (1 - E.agachado * p.agachado); } }
+class Folego { sinais = ['ar']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * p.forca * (1 - E.agachado * p.agachado); } }
+class Tremor { sinais = ['mao']; passo(dt, E, p, s) { s[0] = onda(p.ondas, E.t) * p.forca * (1 - E.agachado * p.agachado); } }
 class Queda {
   sinais = ['v']; V = nova();
   liga(p) { afina(this.V, p.mola); }
   empurra(v) { this.V.bate(v); }
-  passo(dt, E, p, s) { s[0] = this.V.passo(dt, E.chao ? 0 : clamp(E.velY * p.porV, -p.max, p.max)); }
+  passo(dt, E, p, s) { s[0] = this.V.passo(dt, E.chao ? 0 : macio(E.velY * p.porV, p.max)); }
 }
 /** A câmera acompanha só parte do recuo; o resto a arma mostra, apontando para onde a bala vai */
 class Rumo { sinais = ['lado', 'cima']; passo(dt, E, p, s) { const k = E.faca ? 0 : (1 - E.mira) * p.sobra; s[0] = E.desvioX * k; s[1] = E.desvioY * k; } }
@@ -69,6 +71,8 @@ export class Camadas {
     let g = this.ganhos.get(perfil); if (!g) this.ganhos.set(perfil, (g = this.l.map(({ nome, c }) => [corridos(nome, c.sinais, perfil[nome].quadril), corridos(nome, c.sinais, perfil[nome].mira)])));
     this.l.forEach((l, i) => { l.p = perfil[l.nome]; l.g = g[i]; l.c.liga?.(l.p); });
   }
+  /** Todas as molas em repouso */
+  zera() { for (const { c } of this.l) for (const m of Object.values(c)) if (m instanceof Mola) m.zera(); }
   passo(dt, E) {
     const Q = this.quadril.fill(0), M = this.mira.fill(0);
     for (const { c, s, p, g: [q, m] } of this.l) { c.passo(dt, E, p, s); for (let i = 0; i < s.length; i++) for (let j = 0; j < 6; j++) { Q[j] += s[i] * q[i * 6 + j]; M[j] += s[i] * m[i * 6 + j]; } }

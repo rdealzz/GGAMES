@@ -240,7 +240,7 @@ export async function start(root, exit) {
       fumo.nova(sm.pos, { de: sm, amb: m(1.6, 1.25), chao: m(-0.6, 0.8), sol: new THREE.Vector3(ef.solCor.r, ef.solCor.g, ef.solCor.b).multiplyScalar(ao) }); fumo.U.sol.value.copy(ef.solDir);
     }
     if (type === 'round') {
-      ef.limpaFuros(); spect = 0; vm.equip();
+      ef.limpaFuros(); spect = 0; vm.nasce();
       for (const f of [...fx]) if (f.max > 10) f.life = 0;
       if (game.horda) { say(map.def.name, 'Eles chegam pelas janelas'); return; }
       if (game.ffa) { say('Mata-mata', `Primeiro a ${RULES.dmKills} abates. ${input.toque ? 'Toque em Armas para trocar' : 'B troca de arma'}`); return; }
@@ -248,7 +248,7 @@ export async function start(root, exit) {
       say(`Rodada ${game.round}`, atk ? 'Ataque: invada o terminal A ou B' : 'Defesa: proteja os terminais');
       if (mode === 'play') toggleBuy(true); // na primeira rodada quem abre a loja é abrePartida
     }
-    if (type === 'spawn' && a[0] === p) { vm.equip(); ui.msg.classList.remove('show'); shell.post.cutBlur(); }
+    if (type === 'spawn' && a[0] === p) { vm.nasce(); ui.msg.classList.remove('show'); shell.post.cutBlur(); }
     if (type === 'live') { toggleBuy(false); audio.tone({ freq: 520, to: 780, dur: 0.25, gain: 0.2, type: 'triangle' }); }
     if (type === 'use') audio.tone({ freq: 880, to: 1200, dur: 0.12, gain: 0.25 * at(a[0].pos, 30).gain, type: 'square' });
     if (type === 'hacked') { say(`Terminal ${a[0]} invadido`, game.attack === 'mare' ? `Segure por ${RULES.hackTime} segundos` : `Chegue lá e segure ${input.toque ? 'Desligar' : 'E para desligar'}`, 3); beep = 0; for (const f of [660, 660, 990]) audio.tone({ freq: f, dur: 0.2, gain: 0.2, type: 'square', delay: f === 990 ? 0.4 : 0 }); }

@@ -41,6 +41,8 @@ export class ViewModel {
   // ── O que acontece com quem segura
   set(id, look) { if (!this.arma.poe(id, look)) return; this.bracos.segura(id, look.knife); this.equip(); }
   equip() { this.controle.saca(); }
+  /** Apareceu num lugar novo, com a arma na mão */
+  nasce() { this.estado.esquece(); this.equip(); }
   /** Facada rápida: a faca aparece já no golpe, sem ser sacada */
   facada(look) { this.set('faca', look); this.controle.pronta(); }
   inspect() { this.controle.inspeciona(); }
@@ -62,9 +64,9 @@ export class ViewModel {
   /** f: de quem são os olhos. A câmera do jogo só interessa à luz */
   update(dt, f, camera, bateSol) {
     const { controle: C, camadas: K, arma, luz } = this, E = this.estado.le(f, dt); this.set(E.id, E.look); arma.fogo.passo(dt);
-    const p = (this.perfil = perfil(E.id, E.classe)); K.liga(p); K.passo(dt, E); C.passo(dt, E, p, this.sente);
+    const p = (this.perfil = perfil(E.id, E.classe)); K.liga(p); if (E.outro) K.zera(); K.passo(dt, E); C.passo(dt, E, p, this.sente);
     this.postura.poe(p, K, C.desvio, E.mira); this.lente.ajusta(p, E.mira); arma.mexe(C, p, E.faca); this.giro.passo(dt, arma.pecas, E.faca, arma.knife, C.saque, C.olhar);
-    const m = this.molas; m.x = K.uma.atraso.X.x; m.y = K.uma.atraso.Y.x; m.tranco = K.uma.recuo.T.x; this.bracos.passo(dt, E, C, arma, p, this.giro.abre, m); this.bracos.mostra(this.visivel, E.faca);
+    const m = this.molas; m.x = K.uma.atraso.x; m.y = K.uma.atraso.y; m.tranco = K.uma.recuo.T.x; this.bracos.passo(dt, E, C, arma, p, this.giro.abre, m); this.bracos.mostra(this.visivel, E.faca);
     luz.passo(dt, camera, bateSol, BOCA.set(0, 0.06, E.info.muzzle - 0.05).add(arma.raiz.position), E.faca ? SEM_CLARAO : C.tiro, arma.brilho);
   }
   get visivel() { return this.arma.raiz.visible; }
