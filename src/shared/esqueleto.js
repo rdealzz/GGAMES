@@ -4,6 +4,12 @@ import { clamp } from './util.js';
 
 // Esqueleto usado por todas as pessoas dos jogos. Mesmas medidas de tools/esculpir.mjs. Frente em +Z.
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// Vetores e rotações de rascunho, para as contas de uma pose: saem de uma roda e são reaproveitados 512 pedidos depois.
+// Servem para usar na hora. O que fica guardado de um quadro para o outro continua nascendo de v3
+const RODA_V = Array.from({ length: 512 }, () => new THREE.Vector3()), RODA_Q = Array.from({ length: 512 }, () => new THREE.Quaternion()), ANG = new THREE.Euler(); let iV = 0, iQ = 0;
+export const rv = (x = 0, y = 0, z = 0) => RODA_V[(iV = (iV + 1) & 511)].set(x, y, z);
+export const rq = () => RODA_Q[(iQ = (iQ + 1) & 511)];
+export const giro = (x, y, z) => rq().setFromEuler(ANG.set(x, y, z, 'YXZ'));
 export const J = { hips: [null, 0, 0.96, 0], spine: ['hips', 0, 1.08, 0], chest: ['spine', 0, 1.24, 0], neck: ['chest', 0, 1.48, -0.01], head: ['neck', 0, 1.56, 0], upperL: ['chest', 0.18, 1.43, -0.01], foreL: ['upperL', 0.357, 1.207, -0.01], handL: ['foreL', 0.515, 1.007, 0.01], thighL: ['hips', 0.095, 0.93, 0], shinL: ['thighL', 0.108, 0.505, 0.012], footL: ['shinL', 0.115, 0.09, -0.02] };
 export const ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperL', 'foreL', 'handL', 'thighL', 'shinL', 'footL', 'upperR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'];
 for (const n of ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot']) { const [p, x, y, z] = J[n + 'L']; J[n + 'R'] = [p.replace(/L$/, 'R'), -x, y, z]; }

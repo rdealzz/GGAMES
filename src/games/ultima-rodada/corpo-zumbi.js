@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { Boneco, materialGente, montar } from '../../shared/boneco.js';
-import { v3 } from '../../shared/esqueleto.js';
+import { Boneco, esfera, materialGente, montar } from '../../shared/boneco.js';
+import { giro, rq, rv, v3 } from '../../shared/esqueleto.js';
 import { canvasTexture } from '../../shared/textures.js';
+import { detalhe } from '../../shared/shell.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
-import { tombar } from './corpo.js';
+import { LONGE, enxuga, tombar, vultoDe } from './corpo.js';
 import { coleteLeve, vestir } from './equipa.js';
+import { presa, soNaSombra } from './lod.js';
 
 // Zumbis: as mesmas pessoas do jogo, com pele morta, roupa suja e um jeito de andar próprio.
 // Cada visual é montado uma vez só e repetido por quantos zumbis precisar.
@@ -32,7 +34,7 @@ export function preparar() {
 /** Todos os visuais prontos, como [tipo, número] */
 export const visuais = () => Object.entries(prontos).flatMap(([t, l]) => l.map((_, i) => [t, i]));
 export function soltarZumbis() {
-  for (const l of Object.values(prontos)) for (const p of l) for (const g of [p.corpo.perto, p.corpo.longe, p.kit]) g?.dispose();
+  for (const l of Object.values(prontos)) for (const p of l) for (const g of [p.corpo.perto, p.corpo.longe, p.kit, ...(p.vulto || [])]) g?.dispose();
   for (const k in prontos) delete prontos[k]; feitos = 0; MAT?.dispose(); OLHO?.m.map.dispose(); OLHO?.m.dispose(); OLHO?.g.dispose(); MAT = OLHO = null;
 }
 
@@ -60,15 +62,22 @@ function olhos() {
   return (OLHO ??= { g: new THREE.PlaneGeometry(0.2, 0.1), m: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.62, 0.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, map: canvasTexture(128, 64, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, 128, 64); x.globalCompositeOperation = 'lighter'; for (const c of [43, 85]) { const g = x.createRadialGradient(c, 32, 0, c, 32, 24); g.addColorStop(0, '#fff'); g.addColorStop(0.2, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 64); } }, false) }) });
 }
 
-const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), X1 = v3(1, 0, 0), seg = (t, a, b) => smoothstep(a, b, t), TAU = Math.PI * 2;
+const E = giro, PARTES = [['L', 1], ['R', -1]], G0 = { up: 0, dn: 0 }, PE = { L: [0, 0, 0], R: [0, 0, 0] }, X1 = v3(1, 0, 0), seg = (t, a, b) => smoothstep(a, b, t), TAU = Math.PI * 2;
+
+// Onde vai o pé em cada ponto do passo: [frente, altura, inclinação]. `st`: parte do ciclo com o pé no chão; `mk`: perna que manca
+function passo(o, k, mk, ciclo, st, h0, c) {
+  k = ((k % 1) + 1) % 1; const L = ciclo * st * (mk ? 0.7 : 1), a = mk ? 0.25 : 1, m = mk ? 0.06 : 0; if (k < st) { const u = k / st; o[0] = L * (0.5 - u) - m; o[1] = h0 + 0.05 * a * Math.max(0, (u - 0.62) / 0.38) ** 2; o[2] = u > 0.6 ? ((u - 0.6) / 0.4) ** 1.5 * lerp(0.5, 0.9, c) : 0; return o; }
+  const u = (k - st) / (1 - st), e = u * u * (3 - 2 * u); o[0] = L * (-0.5 + e) - m; o[1] = h0 + (0.05 * (1 - u) + Math.sin(u * Math.PI) * lerp(0.035, 0.26, c)) * a; o[2] = lerp(lerp(0.5, 1.1, c), mk ? 0.25 : -0.2, e); return o;
+}
 
 export class CorpoZumbi extends Boneco {
   constructor(z, cena, qual = Math.floor(z.semente * 997)) {
     const l = prontos[z.tipo] || prontos.comum, p = l[qual % l.length];
     super(p.look, 'dois', p.corpo);
     for (const m of [this.perto, this.longe]) m.material = material();
-    if (p.look.colete) this.colete = [vestir(this, null, coleteMat(), 0, (p.kit ??= coleteLeve(this, { colete: '#34382c', fita: '#24271f', time: '#6b1d14', nome: 'PORTO' })))];
-    const J = this.J, o = (this.brilho = new THREE.Mesh(olhos().g, olhos().m)); o.position.set(0, J.palpebra[2] - J.head[2], J.palpebra[3] - J.head[3] + 0.035); this.bones.head.add(o);
+    if (p.look.colete) this.colete = [vestir(this, null, coleteMat(), 0, (p.kit ??= enxuga(coleteLeve(this, { colete: '#34382c', fita: '#24271f', time: '#6b1d14', nome: 'PORTO' }))))];
+    const V = (p.vulto ??= vultoDe(p.corpo.longe, p.kit)); this.fundo = [presa(this, V[0], material(), esfera)]; if (V[1]) { this.colete[0].boundingSphere = esfera; this.fundo.push(presa(this, V[1], coleteMat(), esfera)); }
+    const J = this.J; this.olho = v3(0, J.palpebra[2] - J.head[2], J.palpebra[3] - J.head[3] + 0.035); this.oP = v3(); this.oQ = new THREE.Quaternion(); this.z = z; this.dist = 0; this.nivel = -1; this.soSombra = false; this.ultimo = v3().copy(z.pos); soNaSombra(this, this.root);
     this.root.scale.multiplyScalar(z.esc); this.esc = this.root.scale.x;
     const R = (k) => { const q = Math.sin((z.semente + 0.1) * k * 91.7) * 43758.5; return q - Math.floor(q); };
     this.jeito = { manco: R(1) < 0.45 ? (R(2) < 0.5 ? 1 : -1) : 0, curva: 0.1 + R(3) * 0.24, cab: (R(4) - 0.5) * 0.8, torto: (R(5) - 0.5) * 0.3, braco: Math.floor(R(6) * 4), rit: 0.9 + R(7) * 0.25 };
@@ -76,15 +85,20 @@ export class CorpoZumbi extends Boneco {
     cena.add(this.root);
   }
   /** Copia o estado do zumbi para o corpo. `vez` é a posição na fila de distância: só os primeiros ganham o corpo detalhado, e os do fundo se mexem quadro sim, quadro não */
-  follow(z, dt, cam, quadro, vez = 0) {
-    const d = cam.distanceTo(z.pos), P = this.root.position; P.copy(z.pos); this.root.rotation.y = z.yaw + Math.PI;
-    this.sobra += dt; const pula = d > 34 ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
-    const sombra = d < 26; this.perto.castShadow = this.longe.castShadow = sombra; if (this.colete) this.colete[0].castShadow = sombra;
+  follow(z, dt, cam, quadro, vez = 0, ve = 3) {
+    const d = this.dist, P = this.root.position, dormia = !this.root.visible || !this.posado; P.copy(z.pos); this.root.rotation.y = z.yaw + Math.PI; this.sobra += dt; z.cabeca.add(z.pos).sub(this.ultimo); this.ultimo.copy(z.pos); // sem pose nova, a cabeça que o tiro procura ao menos acompanha o corpo
+    this.root.visible = ve > 0; this.soSombra = ve === 1; if (!ve) return;
+    const real = cam.distanceTo(z.pos) * Boneco.zoom, pula = ve < 3 || d > 34 ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5), real);
+    const sombra = d < 26; if (sombra !== this.fazSombra) { this.fazSombra = sombra; this.perto.castShadow = this.longe.castShadow = sombra; for (const m of this.fundo) m.castShadow = sombra; if (this.colete) this.colete[0].castShadow = sombra; }
     if (!z.alive) {
-      this.brilho.visible = false; if (z.explodiu) { const k = Math.min(1, z.morto * 1.8); P.y += Math.sin(k * Math.PI) * 0.55; P.x += Math.sin(z.yaw) * k * 0.9 * -z.fallDir; P.z += Math.cos(z.yaw) * k * 0.9 * -z.fallDir; }
+      if (z.explodiu) { const k = Math.min(1, z.morto * 1.8); P.y += Math.sin(k * Math.PI) * 0.55; P.x += Math.sin(z.yaw) * k * 0.9 * -z.fallDir; P.z += Math.cos(z.yaw) * k * 0.9 * -z.fallDir; }
       if (z.morto > 5) P.y -= (z.morto - 5) * 0.28; if (this.caido) return;
-    } else if ((quadro + this.troca) % pula) return;
-    this.pose(Math.min(0.1, this.sobra), z, d); this.sobra = 0;
+    } else if (!dormia && (quadro + this.troca) % pula) return;
+    this.pose(Math.min(0.1, this.sobra), z, d); this.sobra = 0; this.posado = true;
+  }
+  lod(d, real = d) {
+    if (!this.fundo) return super.lod(d); const n = real > LONGE ? 2 : d < 9 * detalhe.perto ? 0 : 1; if (n === this.nivel) return; this.nivel = n;
+    this.perto.visible = n === 0; this.longe.visible = n === 1; if (this.colete) this.colete[0].visible = n < 2; for (const m of this.fundo) m.visible = n === 2;
   }
   pose(dt, z) {
     const S = this.jeito, est = z.estado, v = z.alive ? Math.hypot(z.vel.x, z.vel.z) * (est === 'pula' || est === 'brota' ? 0 : 1) : 0, b = this.bones; this.t += dt;
@@ -92,34 +106,44 @@ export class CorpoZumbi extends Boneco {
     const c = (this.corr = damp(this.corr, clamp((v - 1.9) / 1.9, 0, 1), 6, dt)), anda = clamp(v / 0.45, 0, 1), vn = v / z.esc, ciclo = lerp(lerp(0.72, 1.16, clamp(vn / 1.6, 0, 1)), 2.35, c), st = lerp(0.66, 0.38, c); this.fase = (this.fase + (vn * dt) / ciclo) % 1;
     const w = this.fase * TAU, h0 = this.pe0, t = this.t * S.rit, tr = this.tranco, manco = S.manco * (1 - c * 0.7), bal = Math.sin(t * 1.3), esp = Math.max(0, Math.sin(t * 2.1) * Math.sin(t * 5.3) - 0.72) * 3.4; // espasmo de vez em quando
     // Golpe: braços sobem, descem e voltam. Puxando tábua: agarra e arranca
-    const g = z.golpe, G = g >= 0 ? { up: seg(g, 0, 0.3) * (1 - seg(g, 0.3, 0.42)), dn: seg(g, 0.3, 0.42) * (1 - seg(g, 0.55, 0.95)) } : { up: 0, dn: 0 }; if (g >= 0 && !this.batia) this.lado *= -1; this.batia = g >= 0;
+    const g = z.golpe, G = G0; G.up = g >= 0 ? seg(g, 0, 0.3) * (1 - seg(g, 0.3, 0.42)) : 0; G.dn = g >= 0 ? seg(g, 0.3, 0.42) * (1 - seg(g, 0.55, 0.95)) : 0; if (g >= 0 && !this.batia) this.lado *= -1; this.batia = g >= 0;
     const q = est === 'quebra' && g < 0 ? clamp(z.puxa ?? 1, 0, 1) : -1, agarra = q >= 0 ? 1 - seg(q, 0.55, 0.95) * 0.35 : 0, arranca = q >= 0 ? seg(q, 0.32, 0.0) : 0;
     const pu = est === 'pula' ? clamp(z.t / z.salto, 0, 1) : 0, sobe = Math.sin(pu * Math.PI), br = est === 'brota' ? 1 : 0;
     this.alc = damp(this.alc, z.perto ? 1 : 0, 3, dt);
     const inc = lerp(S.curva, 0.42, c) + G.dn * 0.32 - G.up * 0.22 + sobe * 0.85 - tr * 0.3 - arranca * 0.35 + agarra * 0.12, tq = Math.cos(w) * lerp(0.2, 0.24, c) * anda, rol = manco * Math.max(0, Math.sin(w + (manco > 0 ? 0 : Math.PI))) * 0.16 * anda;
-    const passo = (k, mk) => { k = ((k % 1) + 1) % 1; const L = ciclo * st * (mk ? 0.7 : 1), a = mk ? 0.25 : 1; if (k < st) { const u = k / st; return [L * (0.5 - u) - (mk ? 0.06 : 0), h0 + 0.05 * a * Math.max(0, (u - 0.62) / 0.38) ** 2, u > 0.6 ? ((u - 0.6) / 0.4) ** 1.5 * lerp(0.5, 0.9, c) : 0]; } const u = (k - st) / (1 - st), e = u * u * (3 - 2 * u); return [L * (-0.5 + e) - (mk ? 0.06 : 0), h0 + (0.05 * (1 - u) + Math.sin(u * Math.PI) * lerp(0.035, 0.26, c)) * a, lerp(lerp(0.5, 1.1, c), mk ? 0.25 : -0.2, e)]; };
-    const PL = passo(this.fase, manco > 0), PR = passo(this.fase + 0.5, manco < 0), lx = Math.sin(w + 0.4) * lerp(0.04, 0.01, c) * anda + bal * 0.02 * (1 - anda);
+    passo(PE.L, this.fase, manco > 0, ciclo, st, h0, c); passo(PE.R, this.fase + 0.5, manco < 0, ciclo, st, h0, c); const lx = Math.sin(w + 0.4) * lerp(0.04, 0.01, c) * anda + bal * 0.02 * (1 - anda);
     b.hips.position.set(lx, 0.915 + this.q0 - S.curva * 0.08 - c * 0.06 + Math.cos(w * 2) * lerp(-0.02, 0.035, c) * anda - Math.abs(rol) * 0.18 - sobe * 0.36 - G.dn * 0.05, this.qz - inc * 0.12 - sobe * 0.05);
     this.set('hips', E(inc * 0.35, tq * 0.7, Math.sin(w) * 0.05 * anda + rol)); this.set('spine', E(inc * 0.8, tq * 0.1, S.torto * 0.6 - rol * 0.5 + bal * 0.03));
     this.set('chest', E(inc * 1.05 + Math.sin(t * 1.9) * 0.02, -tq * 0.8 + tr * 0.5 * this.lado + (G.up - G.dn) * 0.35 * this.lado, S.torto - rol * 0.4 + bal * 0.05));
     this.set('neck', E(inc * 0.55, -tq * 0.2 + S.cab * 0.25, S.cab * 0.4 + S.torto)); this.set('head', E(-0.04 + S.curva * 0.25 - G.up * 0.35 + G.dn * 0.2 - tr * 0.45 + sobe * 0.1 + esp * 0.12 + Math.sin(t * 1.1) * 0.06, S.cab * 0.3 + Math.sin(t * 0.8) * 0.12 + esp * 0.3 * this.lado + tr * 0.35 * this.lado, S.cab + esp * 0.22 + Math.sin(t * 0.9 + 1) * 0.06));
-    for (const [k, sg, P] of [['L', 1, PL], ['R', -1, PR]]) {
-      const al = v3(sg * lerp(0.12, 0.08, anda), lerp(h0, P[1], anda), lerp(sg > 0 ? 0.06 : -0.07, P[0] - 0.02, anda)), arrasta = manco === sg ? 0.45 : 0;
-      if (sobe > 0.01) al.lerp(v3(sg * 0.13, h0 + (sg > 0 ? 0.1 : 0.16), sg > 0 ? lerp(0.42, 0.12, pu) : lerp(0.05, -0.42, sobe)), Math.min(1, sobe * 1.6));
-      this.ik('leg' + k, al, v3(sg * (0.14 + arrasta * 0.4), 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) + sobe * (sg > 0 ? 0 : 0.8), sg * (lerp(0.22, 0.1, anda) + arrasta), 0));
+    for (const [k, sg] of PARTES) {
+      const P = PE[k];
+      const al = rv(sg * lerp(0.12, 0.08, anda), lerp(h0, P[1], anda), lerp(sg > 0 ? 0.06 : -0.07, P[0] - 0.02, anda)), arrasta = manco === sg ? 0.45 : 0;
+      if (sobe > 0.01) al.lerp(rv(sg * 0.13, h0 + (sg > 0 ? 0.1 : 0.16), sg > 0 ? lerp(0.42, 0.12, pu) : lerp(0.05, -0.42, sobe)), Math.min(1, sobe * 1.6));
+      this.ik('leg' + k, al, rv(sg * (0.14 + arrasta * 0.4), 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) + sobe * (sg > 0 ? 0 : 0.8), sg * (lerp(0.22, 0.1, anda) + arrasta), 0));
       // Braços: caídos, um esticado ou os dois; perto de você, todos esticam
-      const o = this.where('upper' + k, v3()), bb = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda, est1 = S.braco === 0 || (S.braco === 1 && sg > 0) || (S.braco === 2 && sg < 0) ? 1 : 0, es = Math.max(est1, this.alc) * (1 - c * 0.35);
-      const h = v3(sg * 0.075, -0.475, 0.05 + bb * 0.09).lerp(v3(-sg * 0.03, -0.045 + Math.sin(t * 2.3 + sg) * 0.045, 0.455 + Math.sin(t * 1.7 + sg * 2) * 0.03), es); h.lerp(v3(sg * 0.03, -0.1 + bb * 0.17, 0.38 + bb * 0.1), c * 0.75);
-      const usa = z.tipo === 'bruto' || S.braco === 0 || this.lado === sg ? 1 : 0.35; if (G.up) h.lerp(v3(sg * 0.13, 0.36, 0.16), G.up * usa); if (G.dn) h.lerp(v3(-sg * 0.14, -0.2, 0.47), G.dn * usa);
-      if (agarra) h.lerp(v3(sg * 0.02, 0.1 - arranca * 0.12, 0.47 - arranca * 0.24), agarra); if (sobe) h.lerp(v3(sg * 0.12, -0.36, 0.3 - pu * 0.45), Math.min(1, sobe * 1.4)); if (br) h.lerp(v3(sg * 0.1, 0.3 + bal * 0.08 * sg, 0.3), 0.85); if (tr) h.addScaledVector(v3(sg * 0.12, 0.06, -0.12), tr);
-      h.multiplyScalar(this.br); this.ik('arm' + k, o.clone().add(h), v3(sg * 0.45, -0.75, -0.5));
-      const fd = v3().copy(h).normalize().lerp(v3(0, -0.45, 0.6), 0.35 * es).normalize(); this.mao(k, fd, v3(sg * (1 - es), Math.max(0.15, es), 0.1)); this.dedos(k, lerp(0.35, 0.62, es) + (agarra ? 0.5 : 0) + Math.sin(t * 3 + sg) * 0.08);
+      const o = this.where('upper' + k, rv()), bb = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda, est1 = S.braco === 0 || (S.braco === 1 && sg > 0) || (S.braco === 2 && sg < 0) ? 1 : 0, es = Math.max(est1, this.alc) * (1 - c * 0.35);
+      const h = rv(sg * 0.075, -0.475, 0.05 + bb * 0.09).lerp(rv(-sg * 0.03, -0.045 + Math.sin(t * 2.3 + sg) * 0.045, 0.455 + Math.sin(t * 1.7 + sg * 2) * 0.03), es); h.lerp(rv(sg * 0.03, -0.1 + bb * 0.17, 0.38 + bb * 0.1), c * 0.75);
+      const usa = z.tipo === 'bruto' || S.braco === 0 || this.lado === sg ? 1 : 0.35; if (G.up) h.lerp(rv(sg * 0.13, 0.36, 0.16), G.up * usa); if (G.dn) h.lerp(rv(-sg * 0.14, -0.2, 0.47), G.dn * usa);
+      if (agarra) h.lerp(rv(sg * 0.02, 0.1 - arranca * 0.12, 0.47 - arranca * 0.24), agarra); if (sobe) h.lerp(rv(sg * 0.12, -0.36, 0.3 - pu * 0.45), Math.min(1, sobe * 1.4)); if (br) h.lerp(rv(sg * 0.1, 0.3 + bal * 0.08 * sg, 0.3), 0.85); if (tr) h.addScaledVector(rv(sg * 0.12, 0.06, -0.12), tr);
+      h.multiplyScalar(this.br); this.ik('arm' + k, rv().copy(o).add(h), rv(sg * 0.45, -0.75, -0.5));
+      const fd = rv().copy(h).normalize().lerp(rv(0, -0.45, 0.6), 0.35 * es).normalize(); this.mao(k, fd, rv(sg * (1 - es), Math.max(0.15, es), 0.1)); this.dedos(k, lerp(0.35, 0.62, es) + (agarra ? 0.5 : 0) + Math.sin(t * 3 + sg) * 0.08);
     }
     b.palpebra.quaternion.setFromAxisAngle(X1, z.alive ? 0.06 : 0.35); b.queixo.quaternion.setFromAxisAngle(X1, clamp(0.12 + Math.sin(t * 1.6) * 0.07 + (G.up + G.dn) * 0.22 + esp * 0.1, 0, 0.42));
     if (!z.alive) { z.fall = Math.min(1, z.morto * (z.explodiu ? 2.2 : 1.55)); tombar(this, z.fall, z.fallDir || 1); if (z.fall >= 1) this.caido = true; }
+    this.oQ.copy(b.head.userData.q); this.where('head', this.oP).add(rv().copy(this.olho).applyQuaternion(this.oQ));
     // Centro da cabeça no mundo: é onde o tiro procura
-    const H = this.where('head', z.cabeca); H.add(v3(0, 0.1, 0.02).applyQuaternion(b.head.userData.q)).multiplyScalar(this.esc).applyQuaternion(this.root.quaternion).add(z.pos);
+    const H = this.where('head', z.cabeca); H.add(rv(0, 0.1, 0.02).applyQuaternion(b.head.userData.q)).multiplyScalar(this.esc).applyQuaternion(this.root.quaternion).add(z.pos);
   }
   dispose() { this.colete = null; super.dispose(); }
 }
-let CM = null; const coleteMat = () => (CM ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+
+/** O brilho dos olhos da horda inteira: uma malha repetida, um pedido de desenho */
+export class Olhos {
+  constructor(cena, max = 48) { this.m = new THREE.InstancedMesh(olhos().g, olhos().m, max); this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.m.frustumCulled = false; this.m.count = 0; cena.add(this.m); }
+  comeca() { this.n = 0; }
+  poe(c) { if (this.n >= this.m.instanceMatrix.count) return; const R = c.root; Mo.compose(rv().copy(c.oP).multiplyScalar(c.esc).applyQuaternion(R.quaternion).add(R.position), rq().multiplyQuaternions(R.quaternion, c.oQ), rv(c.esc, c.esc, c.esc)); this.m.setMatrixAt(this.n++, Mo); }
+  fim() { this.m.count = this.n; this.m.visible = this.n > 0; if (this.n) this.m.instanceMatrix.needsUpdate = true; }
+  dispose() { this.m.removeFromParent(); this.m.dispose(); }
+}
+const Mo = new THREE.Matrix4(); let CM = null; const coleteMat = () => (CM ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));

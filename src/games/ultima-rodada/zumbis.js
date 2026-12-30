@@ -196,7 +196,7 @@ export class Horda extends Game {
       if (a.estado !== 'caca' || !p.alive || p.pos.y > 0.9) continue; const x = a.pos.x - p.pos.x, z = a.pos.z - p.pos.z, m = 0.36 * a.esc + RADIUS * 0.8, l = Math.hypot(x, z); if (l > m || l < 1e-3) continue; const k = ((m - l) / l) * Math.min(1, dt * 18) * 0.5; a.empurra(x * k, z * k); p.slide('x', -x * k); p.slide('z', -z * k);
     }
     for (const z of L) if (!z.alive) { z.morto += dt; z.pos.y = z.estado === 'brota' ? z.pos.y : Math.max(0, z.pos.y - dt * 4); }
-    this.zumbis = L.filter((z) => z.alive || z.morto < 7);
+    let n = 0; for (const z of L) if (z.alive || z.morto < 7) L[n++] = z; else z.fora = true; L.length = n;
   }
 
   // ── Pontos e dano ──

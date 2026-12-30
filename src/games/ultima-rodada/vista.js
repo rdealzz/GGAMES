@@ -10,7 +10,7 @@ import { fazSombra, geometria, solta } from './pecas.js';
 // Para as sombras vale outra pergunta: não basta a casa estar escondida, o volume da sombra dela também tem de estar.
 const CASA = 6, RUMOS = 512, PASSO = (Math.PI * 2) / RUMOS, CAMADAS = 4, SENO = new Float64Array(RUMOS), COSS = new Float64Array(RUMOS);
 for (let i = 0; i < RUMOS; i++) { SENO[i] = Math.sin(i * PASSO); COSS[i] = Math.cos(i * PASSO); }
-const DUAS = Math.PI * 2, volta = (a) => a - DUAS * Math.round(a / DUAS), M = new THREE.Matrix4(), F = new THREE.Frustum(), E = new THREE.Vector3();
+const DUAS = Math.PI * 2, volta = (a) => a - DUAS * Math.round(a / DUAS), M = new THREE.Matrix4(), F = new THREE.Frustum(), E = new THREE.Vector3(), G6 = new Float64Array(6);
 const morton = (x, y) => { let r = 0; for (let b = 0; b < 8; b++) r |= (((x >> b) & 1) << (2 * b)) | (((y >> b) & 1) << (2 * b + 1)); return r; };
 
 export class Vista {
@@ -96,6 +96,11 @@ export class Vista {
   quadro(cam) {
     this.olha(E.setFromMatrixPosition(cam.matrixWorld)); F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); const { cx, ve, pe, tapa, olho: e } = this, lim = this.ate > 0 ? this.ate * this.ate : -1; ve[0] = 1; pe[0] = lim > 0 ? 1 : 0;
     for (let c = 1; c < this.casas; c++) { const v = !tapa[c] && noQuadro(F, cx, c * 6); ve[c] = v ? 1 : 0; if (!v) { pe[c] = 0; continue; } const o = c * 6, x = Math.max(cx[o] - e.x, 0, e.x - cx[o + 3]), z = Math.max(cx[o + 2] - e.z, 0, e.z - cx[o + 5]); pe[c] = x * x + z * z < lim ? 1 : 0; }
+  }
+  /** Quem anda: 0 não aparece nem a sombra, 1 só a sombra pode aparecer, 2 fora do quadro (mas o reflexo e a sombra alcançam), 3 à vista. `r`: meia largura; `h`: altura. Vale para a última câmera passada em `quadro` */
+  gente(p, r, h, sombra = true) {
+    const x0 = p.x - r, x1 = p.x + r, z0 = p.z - r, z1 = p.z + r, y1 = p.y + h; if (this.tapado(x0, z0, x1, z1, y1)) return sombra && !this.sombraTapada(x0, z0, x1, z1, y1) ? 1 : 0;
+    G6[0] = x0; G6[1] = p.y - 0.2; G6[2] = z0; G6[3] = x1; G6[4] = y1; G6[5] = z1; return noQuadro(F, G6, 0) ? 3 : 2;
   }
   /** Casas que entram num dos mapas de sombra: o de longe pega o mapa inteiro, o de perto só a volta do jogador */
   sombra(F) {

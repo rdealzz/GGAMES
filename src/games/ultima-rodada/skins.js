@@ -23,6 +23,12 @@ const tx = {};
 function art(id) { const c = document.createElement('canvas'); c.width = W; c.height = H; ART[id](c.getContext('2d')); return c; }
 /** Um quadrado da pintura, já pequeno: serve para a amostra redonda do inventário sem desenhar a tela inteira */
 export function amostra(id, x, lado, [a, b, t] = [620, 200, 620]) { x.save(); x.scale(lado / t, lado / t); x.translate(-a, -b); ART[id](x); x.restore(); }
+const tons = {};
+/** Cor média da pintura: de longe, é só o que se vê dela */
+export function tomDaSkin(id) {
+  if (tons[id]) return tons[id]; const c = document.createElement('canvas'), n = 16; c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(skinTexture(id).image, 0, 0, n, n);
+  const d = x.getImageData(0, 0, n, n).data, t = new THREE.Color(0, 0, 0), k = new THREE.Color(); for (let i = 0; i < d.length; i += 4) t.add(k.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace)); return (tons[id] = t.multiplyScalar(1 / (n * n)));
+}
 export function skinTexture(id) {
   if (tx[id]) return tx[id];
   const t = new THREE.CanvasTexture(art(id));

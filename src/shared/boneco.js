@@ -1,7 +1,7 @@
 import { detalhe } from './shell.js';
 import * as THREE from 'three';
 import url from '../assets/malhas/gente.bin?url';
-import { Esqueleto, basis, v3 } from './esqueleto.js';
+import { Esqueleto, basis, giro, rq, rv, v3 } from './esqueleto.js';
 import { opt } from './opcoes.js';
 import { caixaRuido, ruido3 } from './ruido.js';
 import { clamp, damp, lerBytes, lerp } from './util.js';
@@ -425,8 +425,8 @@ export function sortear(R, praia = false) {
     baixo: praia ? p(f ? ['biquini', 'biquini', 'short', 'saia'] : ['sunga', 'bermuda', 'bermuda']) : p(f ? ['short', 'jeans', 'legging', 'saia'] : ['bermuda', 'jeans', 'jeans', 'calca']), corBaixo: p(['#283759', '#2b4a78', '#202327', '#5b4a38', '#6f7a80', '#23766f']), pes: praia ? p(['chinelo', 'nu']) : p(['chinelo', 'tenis', 'tenis', 'trilha', 'bota']), corPes: R() < 0.8 ? p(['#ece8df', '#ece8df', '#202327', '#202327', '#80868b', '#6b4a30', '#8a6a48']) : p(CORES_ROUPA), cabeca: R() < 0.12 ? 'bone' : R() < 0.05 ? 'boneTras' : praia && R() < 0.2 ? 'chapeu' : 'nada', corCabeca: R() < 0.6 ? '#202327' : p(CORES_ROUPA), oculos: R() < (praia ? 0.4 : 0.15), corrente: R() < 0.15, altura: 0.96 + R() * 0.08 }; if (L.blusa === 'jaqueta' || L.blusa === 'social') { L.baixo = 'jeans'; if (L.pes === 'chinelo') L.pes = 'tenis'; } if (L.cabeca === 'chapeu') L.corCabeca = LOOK.corCabeca; return L;
 }
 
-const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-const esfera = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.4);
+const E = giro;
+export const esfera = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.4);
 const tmpA = v3(0, 0, 0), X1 = v3(1, 0, 0), Y1 = v3(0, 1, 0), ORD = () => D.ossos;
 export class Boneco extends Esqueleto {
   static zoom = 1; // luneta aproxima: quem está longe precisa da versão detalhada
@@ -449,12 +449,12 @@ export class Boneco extends Esqueleto {
   lod(d) { if (this.perto && this.longe) { const p = d < 9 * detalhe.perto; this.perto.visible = p; this.longe.visible = !p; } }
   dispose() { this.limpa(); this.root.removeFromParent(); this.skel.dispose(); }
   // Mão apontando numa direção, com o dorso para outro lado
-  mao(l, dir, dorso) { this.set('hand' + l, basis(dir, dorso, new THREE.Quaternion()).clone().multiply(this.H[l].inv)); }
+  mao(l, dir, dorso) { this.set('hand' + l, basis(dir, dorso, rq()).multiply(this.H[l].inv)); }
   dedos(l, a) { const { eixo, dorso } = this.H[l], b = this.bones; b['dedos' + l].quaternion.setFromAxisAngle(eixo, a * 0.95); b['pontas' + l].quaternion.setFromAxisAngle(eixo, a * 1.15); b['polegar' + l].quaternion.setFromAxisAngle(dorso, (l === 'L' ? 1 : -1) * a * 0.32); }
   // Olhos: piscam sozinhos e procuram pontos em volta
   rosto(dt, s) {
     this.piscar -= dt; if (this.piscar < -0.16) this.piscar = 1.6 + Math.random() * 4; if (Math.random() < dt * 0.5) this.alvoO = [(Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.14]; const a = this.alvoO || [0, 0]; for (const i of [0, 1]) this.olhar[i] = damp(this.olhar[i], a[i], 26, dt);
-    const f = this.piscar < 0 ? Math.sin(((-this.piscar) / 0.16) * Math.PI) : 0, [y, p] = s.olho || this.olhar, b = this.bones; b.palpebra.quaternion.setFromAxisAngle(X1, clamp(0.09 + f * 0.86 + p * 0.5 + (s.sono || 0), 0, 0.95)); for (const l of ['L', 'R']) b['olho' + l].quaternion.setFromEuler(new THREE.Euler(p, y, 0, 'YXZ')); b.queixo.quaternion.setFromAxisAngle(X1, s.fala ? Math.max(0, Math.sin(this.t * 13) * Math.sin(this.t * 4.3)) * 0.07 : 0);
+    const f = this.piscar < 0 ? Math.sin(((-this.piscar) / 0.16) * Math.PI) : 0, [y, p] = s.olho || this.olhar, b = this.bones; b.palpebra.quaternion.setFromAxisAngle(X1, clamp(0.09 + f * 0.86 + p * 0.5 + (s.sono || 0), 0, 0.95)); for (const l of ['L', 'R']) b['olho' + l].quaternion.copy(E(p, y, 0)); b.queixo.quaternion.setFromAxisAngle(X1, s.fala ? Math.max(0, Math.sin(this.t * 13) * Math.sin(this.t * 4.3)) * 0.07 : 0);
   }
 
   /** s: { modo, vel, chao, olhar (rad), curva, … } */
@@ -471,10 +471,10 @@ export class Boneco extends Esqueleto {
   // Alvo do pulso, direção dos dedos, dorso, cotovelo e quanto a mão fecha, para cada pose parada
   gesto(sg) {
     const { pose, lado } = this.jeito, M = this.med, J = this.J, h = J.hips[2], p = J.chest[2], z0 = J.hips[3], um = sg === lado;
-    if (pose === 'cintura' || (pose === 'umcintura' && um)) return { p: this.junto('hips', v3(sg * (M.cintura + 0.055), h + 0.075, z0 - 0.005)), d: v3(-sg * 0.42, -0.5, 0.76), o: v3(sg * 0.85, 0.35, 0.5), c: v3(sg, 0.1, -0.35), f: 0.55 };
-    if (pose === 'bolso' || (pose === 'umbolso' && um)) return { p: this.junto('hips', v3(sg * (M.quadril + 0.012), h - 0.005, z0 + 0.045)), d: v3(-sg * 0.34, -0.92, 0.12), o: v3(sg * 0.9, -0.25, 0.35), c: v3(sg * 0.75, 0, -1), f: 0.35 };
-    if (pose === 'frente') return { p: this.junto('hips', v3(sg * 0.062, h - 0.03 + (sg > 0 ? 0.012 : 0), M.barriga + 0.055 + (sg > 0 ? 0.03 : 0))), d: v3(-sg * 0.72, -0.62, 0.1), o: v3(sg * 0.25, 0.1, 1), c: v3(sg * 0.9, -0.2, -0.45), f: sg > 0 ? 0.8 : 1.15 };
-    if (pose === 'cruzado') { const cima = um; return { p: this.junto('chest', v3(-sg * (cima ? 0.075 : 0.05), p - 0.035 + (cima ? 0.028 : -0.02), M.peito + (cima ? 0.095 : 0.05))), d: v3(-sg * 0.95, cima ? 0.16 : 0.1, cima ? -0.32 : -0.2), o: v3(-sg * 0.25, cima ? 0.3 : 0.2, 1), c: v3(sg * 0.62, -1, 0.12), f: cima ? 0.85 : 1.1 }; }
+    if (pose === 'cintura' || (pose === 'umcintura' && um)) return { p: this.junto('hips', rv(sg * (M.cintura + 0.055), h + 0.075, z0 - 0.005)), d: rv(-sg * 0.42, -0.5, 0.76), o: rv(sg * 0.85, 0.35, 0.5), c: rv(sg, 0.1, -0.35), f: 0.55 };
+    if (pose === 'bolso' || (pose === 'umbolso' && um)) return { p: this.junto('hips', rv(sg * (M.quadril + 0.012), h - 0.005, z0 + 0.045)), d: rv(-sg * 0.34, -0.92, 0.12), o: rv(sg * 0.9, -0.25, 0.35), c: rv(sg * 0.75, 0, -1), f: 0.35 };
+    if (pose === 'frente') return { p: this.junto('hips', rv(sg * 0.062, h - 0.03 + (sg > 0 ? 0.012 : 0), M.barriga + 0.055 + (sg > 0 ? 0.03 : 0))), d: rv(-sg * 0.72, -0.62, 0.1), o: rv(sg * 0.25, 0.1, 1), c: rv(sg * 0.9, -0.2, -0.45), f: sg > 0 ? 0.8 : 1.15 };
+    if (pose === 'cruzado') { const cima = um; return { p: this.junto('chest', rv(-sg * (cima ? 0.075 : 0.05), p - 0.035 + (cima ? 0.028 : -0.02), M.peito + (cima ? 0.095 : 0.05))), d: rv(-sg * 0.95, cima ? 0.16 : 0.1, cima ? -0.32 : -0.2), o: rv(-sg * 0.25, cima ? 0.3 : 0.2, 1), c: rv(sg * 0.62, -1, 0.12), f: cima ? 0.85 : 1.1 }; }
     return null;
   }
   update(dt, s) {
@@ -496,37 +496,37 @@ export class Boneco extends Esqueleto {
     const ol = clamp((s.olhar || 0) + (s.olhar || s.fone ? 0 : jt.olha * par), -1.1, 1.1), oy = s.olharY || 0; this.set('neck', E(inc * 0.5 + 0.08 - oy * 0.4, ol * 0.45 - tq * 0.3, 0)); this.set('head', E(inc * 0.1 - oy * 0.9 + 0.01 * r, ol, bal * 0.02 * par + pa * 0.045));
     for (const [k, sg, P] of [['L', 1, PL], ['R', -1, PR]]) {
       const solta = clamp(0.5 - pa * sg * 0.5, 0, 1) * par, troca = 4 * solta * (1 - solta) * par * (1 - Math.abs(pa)); // perna de descanso: à frente, aberta e com o joelho mole
-      const alvo = v3(sg * (lerp(0.088, 0.07, anda) + solta * 0.045) + lx * 0.2 * anda, lerp(h0, P[1], anda) + troca * 0.02, lerp(-0.015 + solta * 0.075, P[0] + 0.0 - 0.02, anda));
-      if (this.ar > 0.01) alvo.lerp(v3(sg * 0.1, 0.935 - (sg > 0 ? 0.62 : 0.74), sg > 0 ? 0.24 : -0.22), this.ar * 0.92);
-      this.ik('leg' + k, alvo, v3(sg * 0.12, 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) * (1 - this.ar) + this.ar * 0.5, sg * (lerp(0.13, 0.05, anda) + solta * 0.24), 0));
+      const alvo = rv(sg * (lerp(0.088, 0.07, anda) + solta * 0.045) + lx * 0.2 * anda, lerp(h0, P[1], anda) + troca * 0.02, lerp(-0.015 + solta * 0.075, P[0] + 0.0 - 0.02, anda));
+      if (this.ar > 0.01) alvo.lerp(rv(sg * 0.1, 0.935 - (sg > 0 ? 0.62 : 0.74), sg > 0 ? 0.24 : -0.22), this.ar * 0.92);
+      this.ik('leg' + k, alvo, rv(sg * 0.12, 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) * (1 - this.ar) + this.ar * 0.5, sg * (lerp(0.13, 0.05, anda) + solta * 0.24), 0));
       // braço contrário à perna; cotovelo fecha correndo
-      const o = this.where('upper' + k, v3()), b = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda * jt.balanco, h = v3(sg * (lerp(0.05, 0.03, c) + jt.abre), lerp(-0.478, -0.3, c) + Math.abs(b) * lerp(0.02, 0.07, c), lerp(0.062 + b * -0.19, 0.17 + b * -0.24, c));
-      if (this.ar > 0.01) h.lerp(v3(sg * 0.32, -0.2, 0.16), this.ar * 0.8);
+      const o = this.where('upper' + k, rv()), b = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda * jt.balanco, h = rv(sg * (lerp(0.05, 0.03, c) + jt.abre), lerp(-0.478, -0.3, c) + Math.abs(b) * lerp(0.02, 0.07, c), lerp(0.062 + b * -0.19, 0.17 + b * -0.24, c));
+      if (this.ar > 0.01) h.lerp(rv(sg * 0.32, -0.2, 0.16), this.ar * 0.8);
       h.multiplyScalar(this.br); const m = s.braco?.[k]; if (m) h.lerp(m.p, m.k);
-      h.applyQuaternion(E(0, -tq * 0.5, 0)); const G = gk > 0.01 ? this.gesto(sg) : null; jt['f' + k] = G ? G.f : 0.42; const cot = v3(sg * 0.22, -0.15, -1), al = o.clone().add(h); if (G) { al.lerp(G.p, gk); al.addScaledVector(v3(sg * 0.3, 0, 1), Math.sin(gk * Math.PI) * 0.07); cot.normalize().lerp(G.c.normalize(), gk); } this.ik('arm' + k, al, cot);
-      const fd = v3().copy(h).normalize().lerp(v3(-sg * 0.1, -0.35, 0.9), 0.18 + c * 0.5); if (m?.d) fd.lerp(m.d, m.k); if (G) fd.lerp(G.d, gk); this.mao(k, fd.normalize(), m?.o || (G ? v3(sg, 0.1, 0).lerp(G.o, gk) : v3(sg, 0.1, 0.12)));
+      h.applyQuaternion(E(0, -tq * 0.5, 0)); const G = gk > 0.01 ? this.gesto(sg) : null; jt['f' + k] = G ? G.f : 0.42; const cot = rv(sg * 0.22, -0.15, -1), al = o.clone().add(h); if (G) { al.lerp(G.p, gk); al.addScaledVector(rv(sg * 0.3, 0, 1), Math.sin(gk * Math.PI) * 0.07); cot.normalize().lerp(G.c.normalize(), gk); } this.ik('arm' + k, al, cot);
+      const fd = rv().copy(h).normalize().lerp(rv(-sg * 0.1, -0.35, 0.9), 0.18 + c * 0.5); if (m?.d) fd.lerp(m.d, m.k); if (G) fd.lerp(G.d, gk); this.mao(k, fd.normalize(), m?.o || (G ? rv(sg, 0.1, 0).lerp(G.o, gk) : rv(sg, 0.1, 0.12)));
     }
   }
   base(hx, hy, hz, inc, giro = 0) { this.bones.hips.position.set(hx, hy, hz + this.qz); this.set('hips', E(inc[0], giro, 0)); this.set('spine', E(inc[1], giro * 0.8, 0)); this.set('chest', E(inc[2] + Math.sin(this.t * 1.7) * 0.006, giro * 0.6, 0)); }
   // Sentado: s.assento (altura), s.reclina
   senta(s) {
     const a = s.assento ?? 0.45, k = s.reclina ?? 0.12, b = Math.sin(this.t * 0.6); this.base(0, a + 0.09, 0, [-0.25 - k, -k, -k * 0.6]); this.set('neck', E(0.1, (s.olhar || 0) * 0.5, 0)); this.set('head', E(0.05 + b * 0.05, (s.olhar || 0) + b * 0.16, 0));
-    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, v3(sg * 0.13, 0.09, 0.44 + (sg > 0 ? 0.05 : 0)), v3(sg * 0.12, 1, 0.5)); this.set('foot' + l, E(0, sg * 0.15, 0)); const kn = this.where('shin' + l, v3()); if (s.fone && sg < 0) { this.ik('armR', v3(-0.07, a + 0.42, 0.27), v3(-0.6, -0.8, -0.2)); this.mao('R', v3(0.3, 0.55, 0.75), v3(-0.9, 0.1, 0.4)); } else { this.ik('arm' + l, kn.add(v3(-sg * 0.01, 0.095, -0.07)), v3(sg * 0.7, -0.3, -0.6)); this.mao(l, v3(-sg * 0.12, -0.25, 1).normalize(), v3(0, 1, 0.1)); } }
+    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, rv(sg * 0.13, 0.09, 0.44 + (sg > 0 ? 0.05 : 0)), rv(sg * 0.12, 1, 0.5)); this.set('foot' + l, E(0, sg * 0.15, 0)); const kn = this.where('shin' + l, rv()); if (s.fone && sg < 0) { this.ik('armR', rv(-0.07, a + 0.42, 0.27), rv(-0.6, -0.8, -0.2)); this.mao('R', rv(0.3, 0.55, 0.75), rv(-0.9, 0.1, 0.4)); } else { this.ik('arm' + l, kn.add(rv(-sg * 0.01, 0.095, -0.07)), rv(sg * 0.7, -0.3, -0.6)); this.mao(l, rv(-sg * 0.12, -0.25, 1).normalize(), rv(0, 1, 0.1)); } }
     if (s.fone) this.set('head', E(0.42, -0.08, 0));
   }
   // Deitado na toalha, de costas
   deita() {
     this.base(0, 0.13, 0, [-1.52, -1.5, -1.47]); this.set('neck', E(-1.35, 0, 0)); this.set('head', E(-1.25 + Math.sin(this.t * 0.3) * 0.03, 0.12, 0));
-    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, v3(sg * 0.12, sg > 0 ? 0.08 : 0.06, sg > 0 ? 0.55 : 0.85), v3(0, 1, 0.02)); this.set('foot' + l, E(sg > 0 ? 0 : -1.15, sg * 0.3, 0)); if (sg > 0) { this.ik('armL', v3(0.13, 0.12, -0.72), v3(1, 0, -0.4)); this.mao('L', v3(-1, 0, -0.1), v3(0, -1, 0)); } else { this.ik('armR', v3(-0.36, 0.05, -0.02), v3(-1, 0.1, 0)); this.mao('R', v3(0.05, 0, 1), v3(0, 1, 0)); } }
+    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, rv(sg * 0.12, sg > 0 ? 0.08 : 0.06, sg > 0 ? 0.55 : 0.85), rv(0, 1, 0.02)); this.set('foot' + l, E(sg > 0 ? 0 : -1.15, sg * 0.3, 0)); if (sg > 0) { this.ik('armL', rv(0.13, 0.12, -0.72), rv(1, 0, -0.4)); this.mao('L', rv(-1, 0, -0.1), rv(0, -1, 0)); } else { this.ik('armR', rv(-0.36, 0.05, -0.02), rv(-1, 0.1, 0)); this.mao('R', rv(0.05, 0, 1), rv(0, 1, 0)); } }
   }
   // Dirigindo: s.volante = {x,y,z,r} no espaço do corpo, s.dir = ângulo
   dirige(s) {
     const a = s.assento, V = s.volante, g = s.dir || 0; this.base(0, a + 0.09, 0, [-0.42, -0.3, -0.2]); this.set('neck', E(0.02, g * 0.12, 0)); this.set('head', E(0.03, g * 0.35 + (s.olhar || 0), 0));
-    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, v3(sg * 0.13, a - 0.1, 0.72), v3(sg * 0.25, 1, 0.2)); this.set('foot' + l, E(-0.75, sg * 0.1, 0)); const an = g * 1.6 + (sg > 0 ? 0.15 : Math.PI - 0.15); this.ik('arm' + l, v3(V.x + Math.cos(an) * (V.r + 0.035), V.y + Math.sin(an) * V.r * 0.92 - 0.01, V.z - 0.068 + Math.sin(an) * V.r * 0.4), v3(sg * 0.7, -0.8, -0.1)); this.mao(l, v3(-sg * 0.3 + Math.sin(an) * -0.25, 0.16 + Math.cos(an) * sg * 0.05, 0.95).normalize(), v3(sg * 0.8 * Math.abs(Math.cos(an)) + 0.001, 0.55 + 0.4 * Math.sin(an), -0.1)); }
+    for (const [l, sg] of [['L', 1], ['R', -1]]) { this.ik('leg' + l, rv(sg * 0.13, a - 0.1, 0.72), rv(sg * 0.25, 1, 0.2)); this.set('foot' + l, E(-0.75, sg * 0.1, 0)); const an = g * 1.6 + (sg > 0 ? 0.15 : Math.PI - 0.15); this.ik('arm' + l, rv(V.x + Math.cos(an) * (V.r + 0.035), V.y + Math.sin(an) * V.r * 0.92 - 0.01, V.z - 0.068 + Math.sin(an) * V.r * 0.4), rv(sg * 0.7, -0.8, -0.1)); this.mao(l, rv(-sg * 0.3 + Math.sin(an) * -0.25, 0.16 + Math.cos(an) * sg * 0.05, 0.95).normalize(), rv(sg * 0.8 * Math.abs(Math.cos(an)) + 0.001, 0.55 + 0.4 * Math.sin(an), -0.1)); }
   }
   // Pilotando moto: s.moto = { banco:[y,z], guidao:[x,y,z], pedal:[x,y,z], inc } no espaço da moto
   pilota(s) {
     const M = s.moto, i = M.inc + (s.abaixa || 0), d = s.pende || 0; this.base(d * 0.09, M.banco[0] + 0.1, M.banco[1], [i * 0.62, i * 0.95, i * 1.08], 0); this.set('neck', E(i * 0.55, d * 0.1, -d * 0.12)); this.set('head', E(i * 0.12, d * 0.4 + (s.olhar || 0), -d * 0.22));
-    for (const [l, sg] of [['L', 1], ['R', -1]]) { const pe = s.parado && sg > 0 ? v3(0.33, 0.09 - (s.chao || 0), M.pedal[2] + 0.22) : v3(sg * M.pedal[0], M.pedal[1] + 0.07, M.pedal[2] - 0.03); this.ik('leg' + l, pe, v3(sg * (0.42 + Math.max(0, -d * sg) * 1.2), 0.25, 1)); this.set('foot' + l, E(s.parado && sg > 0 ? 0 : 0.22, sg * 0.12, 0)); const g = M.guidao, st = (s.dir || 0) * sg; this.ik('arm' + l, v3(sg * (g[0] - 0.045), g[1] + 0.045, g[2] - 0.075 - st * 0.08), v3(sg * 0.85, -0.25 - i * 0.3, -0.35)); this.mao(l, v3(-sg * 0.22, -0.28, 0.93).normalize(), v3(sg * 0.12, 0.95, 0.3)); }
+    for (const [l, sg] of [['L', 1], ['R', -1]]) { const pe = s.parado && sg > 0 ? rv(0.33, 0.09 - (s.chao || 0), M.pedal[2] + 0.22) : rv(sg * M.pedal[0], M.pedal[1] + 0.07, M.pedal[2] - 0.03); this.ik('leg' + l, pe, rv(sg * (0.42 + Math.max(0, -d * sg) * 1.2), 0.25, 1)); this.set('foot' + l, E(s.parado && sg > 0 ? 0 : 0.22, sg * 0.12, 0)); const g = M.guidao, st = (s.dir || 0) * sg; this.ik('arm' + l, rv(sg * (g[0] - 0.045), g[1] + 0.045, g[2] - 0.075 - st * 0.08), rv(sg * 0.85, -0.25 - i * 0.3, -0.35)); this.mao(l, rv(-sg * 0.22, -0.28, 0.93).normalize(), rv(sg * 0.12, 0.95, 0.3)); }
   }
 }

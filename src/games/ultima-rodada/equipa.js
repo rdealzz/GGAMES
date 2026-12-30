@@ -197,7 +197,7 @@ export function colete(b, look, pronto = null) {
 export function coleteLeve(b, look) { DET = 0.3; try { return colete(b, look); } finally { DET = 1; } }
 
 // Peça rígida presa num osso; posições no corpo em repouso
-function prende(b, osso, m, lista) { const [, x, y, z] = b.J[osso], novo = Array.isArray(lista), o = new THREE.Mesh(novo ? mergeGeometries(lista) : lista, m); if (novo) o.geometry.translate(-x, -y, -z); o.castShadow = o.receiveShadow = true; b.bones[osso].add(o); return o; }
+function prende(b, osso, m, lista) { const [, x, y, z] = b.J[osso], novo = Array.isArray(lista), o = new THREE.Mesh(novo ? mergeGeometries(lista) : lista, m); if (novo) o.geometry.translate(-x, -y, -z); o.castShadow = o.receiveShadow = true; b.bones[osso].add(o); if (osso === 'head') o.ehFone = true; return o; }
 
 export function fones(b, pronto = null) {
   if (pronto) return prende(b, 'head', materiais().polimero, pronto);

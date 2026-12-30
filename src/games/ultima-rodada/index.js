@@ -7,7 +7,7 @@ import { store } from '../../shared/store.js';
 import { clamp, damp, lerp } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
 import { TEAM_COLOR } from './fighter.js';
-import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from './corpo.js';
+import { Corpo, armaDeLonge, proximoCorpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
@@ -19,7 +19,7 @@ import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
 import { Visao, sua } from './visao.js';
 import { Toque, optToque } from './toque.js';
-import { CorpoZumbi, preparar, soltarZumbis, visuais } from './corpo-zumbi.js';
+import { CorpoZumbi, Olhos, preparar, soltarZumbis, visuais } from './corpo-zumbi.js';
 import { Palco } from './palco.js';
 import { Painel } from './painel.js';
 import { Horda, PINTURA_FORJA, Zumbi } from './zumbis.js';
@@ -38,7 +38,7 @@ export async function start(root, exit) {
   const shell = new Shell(root, 'rodada'); shell.sombraAlterna = true;
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
-  let map = null, scene = null, radarImg = null, bodies = new Map(), palco = null, painel = null, mortos = new Map(), quadro = 0;
+  let map = null, scene = null, radarImg = null, bodies = new Map(), palco = null, painel = null, mortos = new Map(), quadro = 0, olhos = null; const fila = []; // fila: os corpos da horda, do mais perto para o mais longe
   const muzzle = new THREE.PointLight(0xffb060, 0, 9, 2);
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
@@ -224,7 +224,7 @@ export async function start(root, exit) {
 
   // ── Zumbis ──
   function horda(type, a) {
-    if (type === 'z-surge') mortos.set(a[0], new CorpoZumbi(a[0], scene));
+    if (type === 'z-surge') { const b = new CorpoZumbi(a[0], scene); mortos.set(a[0], b); fila.push(b); }
     if (type === 'z-golpe') { const s = at(a[0].pos, 26); audio.gemido({ gain: 0.42 * s.gain, pan: s.pan, freq: a[0].voz * 1.25, dur: 0.55, raiva: 1 }); audio.burst({ freq: 700, type: 'bandpass', gain: 0.25 * s.gain, dur: 0.14, pan: s.pan, delay: 0.3 }); }
     if (type === 'z-pontos') painel.pontos(a[0]);
     if (type === 'z-pega') painel.pegou(a[0]);
@@ -301,7 +301,7 @@ export async function start(root, exit) {
     toggleBuy(false); palco?.pausa(true); partida(); adianta(); tema(lobby.sol, { ...lobby.look, tint: '#ffffff', shadow: '#000000' });
     if (lobby.parada !== 'base') lobby.vai('base');
   }
-  function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
+  function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } fila.length = 0; olhos?.dispose(); olhos = null; palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
   // Uma peça de cada efeito: vai para a placa de vídeo ao abrir a partida, não no primeiro tiro
   function efeitos() {
     const g = new THREE.Group(); ef.amostra(map.def.horda ? map.janelas[0].dentro : new THREE.Vector3(map.sites.A.x, 1, map.sites.A.z)); ef.passo(0.001, camera); shell.post.aquece();
@@ -334,7 +334,7 @@ export async function start(root, exit) {
     }
     game.begin();
     const tudo = efeitos(); // e as armas de todo mundo
-    for (const f of game.fighters) if (!f.isPlayer) { if (await passo(0.38 + (0.12 * (k++ - game.fighters.length)) / game.fighters.length)) return; for (const id of Object.keys(GUN_INFO)) tudo.add(buildGun(id, true, { ...f.skins(id), longe: true })); }
+    for (const f of game.fighters) if (!f.isPlayer) { if (await passo(0.38 + (0.12 * (k++ - game.fighters.length)) / game.fighters.length)) return; for (const id of Object.keys(GUN_INFO)) { const L = f.skins(id), g = buildGun(id, true, { ...L, longe: true }), { longe } = armaDeLonge(id, L, g); longe.visible = true; tudo.add(g, longe); } }
     scene.add(tudo); return [null, tudo];
   }
   async function novaHorda() {
@@ -345,6 +345,7 @@ export async function start(root, exit) {
     game.begin(); palco.update(0.016, game);
     // Um de cada visual entra só para a placa de vídeo receber tudo agora, e não no meio da horda
     const amostra = visuais().map(([t, i]) => new CorpoZumbi(new Zumbi(map, t, 1, 1, map.janelas[0]), scene, i)), itens = ['municao', 'dobro'].map((tipo) => ({ tipo, pos: map.janelas[0].toca, t: 9 })); for (const i of itens) palco.item(i);
+    olhos = new Olhos(scene); olhos.comeca(); for (const c of amostra) olhos.poe(c); olhos.fim();
     const fx0 = efeitos(); scene.add(fx0); return [() => { for (const c of amostra) c.dispose(); for (const i of itens) i.fim = true; }, fx0];
   }
   function resume() {
@@ -485,8 +486,13 @@ export async function start(root, exit) {
     camera.fov = luneta ? M.fov : v.weapon.scope ? largo - ads * 22 : lerp(largo, M?.fov || largo, ads); shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
     Boneco.zoom = shell.level > 1 ? Math.max(0.35, Math.tan((camera.fov * Math.PI) / 360) / 0.7536) : 1;
-    for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
-    if (game.horda) { quadro++; for (const [z, b] of mortos) if (!game.zumbis.includes(z)) { b.dispose(); mortos.delete(z); } const D = (z) => (z.alive ? 0 : 50) + camera.position.distanceToSquared(z.pos); [...mortos].sort((a, b) => D(a[0]) - D(b[0])).forEach(([z, b], i) => b.follow(z, dt, camera.position, quadro, i)); palco.update(dt, game); vozes(dt); }
+    camera.updateMatrixWorld(); map.vista.quadro(camera); const V = map.vista; for (const [f, b] of bodies) b.follow(f, dt, camera.position, f === v ? 0 : V.gente(f.pos, f.alive ? 0.95 : 2, 2.1)); // quem está atrás de prédio não é posado nem desenhado
+    if (game.horda) {
+      // Na ordem de quem está mais perto: os primeiros ganham o corpo detalhado. A lista quase não muda de um quadro para o outro, então é só acertar os vizinhos
+      quadro++; let n = 0; for (const b of fila) { if (b.z.fora) { b.dispose(); mortos.delete(b.z); continue; } b.dist = camera.position.distanceTo(b.z.pos); b.peso = b.dist + (b.z.alive ? 0 : 50); let k = n++; while (k > 0 && fila[k - 1].peso > b.peso) { fila[k] = fila[k - 1]; k--; } fila[k] = b; } fila.length = n;
+      (olhos ??= new Olhos(scene)).comeca(); let vez = 0; for (const b of fila) { const z = b.z, e = z.esc, ve = V.gente(z.pos, (z.alive ? 0.9 : z.explodiu ? 3 : 2) * e, 2.1 * e, b.dist < 26); b.follow(z, dt, camera.position, quadro, ve === 3 ? vez++ : 9, ve); if (z.alive && ve > 1) olhos.poe(b); } olhos.fim();
+      palco.update(dt, game); vozes(dt);
+    }
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
 
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
@@ -582,7 +588,7 @@ export async function start(root, exit) {
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
+  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, get mortos() { return mortos; }, get fila() { return fila; }, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
   const fim = () => { clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }
