@@ -13,7 +13,7 @@ npm run dev
 
 `npm run arquivo` gera um único `dist-arquivo/index.html` com tudo dentro, para abrir com dois cliques, sem internet.
 
-`npm test` confere a física.
+`npm test` confere a física e a arma em primeira pessoa. `npm run regua` mostra as medidas dela (atraso, recuo, balanço, cadência).
 
 ## Jogos
 

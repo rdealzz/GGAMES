@@ -12,7 +12,8 @@ import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, afinaArmas, brass, loadArmas, buildGun, loadHands } from './models.js';
+import { GUN_INFO, MIRA, noOlho } from './medidas.js';
+import { afinaArmas, brass, loadArmas, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { desliga, religa, vesteRebate } from './rebate.js';
 import { LEVE, Troca } from '../../shared/leve.js';
@@ -20,7 +21,7 @@ import { prontaMagra } from './magra.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from './superficies.js';
 import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
-import { Visao, sua } from './visao.js';
+import { Visao } from './visao.js';
 import { Toque, optToque } from './toque.js';
 import { CorpoZumbi, preparar, soltarZumbis, visuais } from './corpo-zumbi.js';
 import { Palco } from './palco.js';
@@ -490,7 +491,7 @@ export async function start(root, exit) {
 
   function updateView(dt, t) {
     const v = viewed(), own = v === game.player && v.alive;
-    const ads = own ? sua(v.ads) : 0, pn = lerp(0.55, 1, ads), M = MIRA[v.gun.id]; // mirando, a câmera segue o recuo inteiro: o ponto está sempre onde o tiro vai
+    const ads = own ? noOlho(v.ads) : 0, pn = lerp(0.55, 1, ads), M = MIRA[v.gun.id]; // mirando, a câmera segue o recuo inteiro: o ponto está sempre onde o tiro vai
     if (v.hopped) { vm.jump(); olhos.pula(); }
     if (v.landed) { vm.land(v.landed); olhos.pousa(v.landed); }
     olhos.update(dt, v, ads, v.alive ? opt.balanco : 0);

@@ -3,7 +3,8 @@ import { Spring, clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { canvasTexture } from '../../shared/textures.js';
 import { PROFUNDIDADE } from '../../shared/shell.js';
 import { filtraTudo } from '../../shared/receitas.js';
-import { GUN_INFO, MAO, MIRA, PIVOT, RING, buildView, maos } from './models.js';
+import { GUN_INFO, MIRA, noOlho } from './medidas.js';
+import { MAO, PIVOT, RING, buildView, maos } from './models.js';
 import { BOMBEIA, CICLO, CORTA, OLHA, PUXA, SACA, TROCA, TUBO } from './gestos.js';
 import { NP, junto, mistura } from './maos.js';
 import { PEGADAS } from './pegadas.js';
@@ -14,7 +15,6 @@ import { LEVE } from '../../shared/leve.js';
 import { MOV } from './movimento.js';
 
 const REST = { rifle: [0.1, -0.136, -0.35], sniper: [0.108, -0.158, -0.4], pistol: [0.085, -0.112, -0.42], knife: [0.1, -0.125, -0.34] };
-export const sua = (t) => t * t * (3 - 2 * t);
 const seg = (t, a, b) => smoothstep(a, b, t), vai = (t, [a, b]) => clamp((t - a) / (b - a), 0, 1);
 const COTO = { d: [0.235, -0.37, 0.06], e: [-0.1, -0.45, -0.13], pistol: [-0.2, -0.37, -0.02] }; // onde ficam os cotovelos, no espaço da câmera
 // Mão esquerda solta, relaxada, fora do quadro (espaço da câmera)
@@ -94,7 +94,7 @@ export class Visao {
     this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt;
     this.amp = damp(this.amp || 0, f.ground ? run : 0, 9, dt);
     const a = this.amp * (1 - f.crouch * 0.4), b = (f.passada - 0.2) * Math.PI, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c, [tx, tz] = f.tranco(); // b: o mesmo passo da câmera e do som, com a arma chegando um pouco depois
-    const kick = S.kick.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.009 + tx * 0.012, -0.07, 0.07)), push = S.fwd.step(dt, clamp(fwd * 0.0018 + tz * 0.006, -0.02, 0.02)), ix = S.ix.step(dt, clamp(-side * 0.0012 - tx * 0.006, -0.02, 0.02)); // tx, tz: ao arrancar a arma fica para trás, ao frear ela passa da mão
+    const kick = S.kick.step(dt), roll = S.roll.step(dt), e = noOlho(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.009 + tx * 0.012, -0.07, 0.07)), push = S.fwd.step(dt, clamp(fwd * 0.0018 + tz * 0.006, -0.02, 0.02)), ix = S.ix.step(dt, clamp(-side * 0.0012 - tx * 0.006, -0.02, 0.02)); // tx, tz: ao arrancar a arma fica para trás, ao frear ela passa da mão
     const R = REST[w.scope ? 'sniper' : hold], n = this.idle, breathe = Math.sin(n * 1.7) * 0.0015 + Math.sin(n * 0.73 + 1) * 0.0008, vago = (Math.sin(n * 0.61) + Math.sin(n * 1.13 + 2)) * 0.0022, T = this.shot, passo = (1 + Math.cos(b * 2)) / 2; // 1 = pé batendo
 
     // Qual gesto manda agora. Ao trocar, guarda onde estava e emenda

@@ -3,7 +3,8 @@ import { Spring, clamp, damp, lerp } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
 import { Boneco, USO, montar } from '../../shared/boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
-import { buildGun, GUN_INFO } from './models.js';
+import { GUN_INFO } from './medidas.js';
+import { buildGun } from './models.js';
 import { entre } from './soltos.js';
 import { MOV, tamanhoDoPasso } from './movimento.js';
 

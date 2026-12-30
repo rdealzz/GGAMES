@@ -14,6 +14,7 @@
     "armas": "node tools/armas.mjs",
     "mao": "node tools/mao.mjs",
     "pegada": "node tools/pegada.mjs",
+    "regua": "node tools/regua.mjs",
     "motos": "node tools/motos.mjs",
     "jatos": "node tools/jatos.mjs"
   },

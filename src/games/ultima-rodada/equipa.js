@@ -6,7 +6,8 @@ import { letras } from '../../shared/letras.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
 import { v3 } from '../../shared/esqueleto.js';
 import { caixaRuido, ruido3 } from '../../shared/ruido.js';
-import { GUN_INFO, buildGun } from './models.js';
+import { GUN_INFO } from './medidas.js';
+import { buildGun } from './models.js';
 import { inv } from './skins.js';
 
 // Operador do lobby: uma pessoa de verdade com colete, coldre e fone moldados no próprio corpo.

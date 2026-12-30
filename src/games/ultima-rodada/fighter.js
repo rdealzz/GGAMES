@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp } from '../../shared/util.js';
 import { MOV, acelera, aceleraNoAr, anda as passos, freia, limita } from './movimento.js';
 import { WEAPONS, newGun } from './weapons.js';
-import { MIRA } from './models.js';
+import { MIRA } from './medidas.js';
 import { anda, desloca } from './fisica/andar.js';
 import { Colisao } from './fisica/colisao.js';
 import { G, materia } from './fisica/materiais.js';
