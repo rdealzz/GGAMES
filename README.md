@@ -23,11 +23,12 @@ Cidade de praia com orla de prédios, bairro de casas com quintal, escola, hospi
 | X | segurar para câmera lenta |
 | V | olhar para trás |
 | Espaço | freio de mão (drift) |
-| F | descer e entrar no veículo |
+| F | descer e entrar no veículo, inclusive nos seus que estiverem estacionados |
 | Shift | empinar a moto |
 | T | celular: mapa, imóveis, garagem, veículos, corridas, personagem, banco e ajustes |
 | C / R / H | câmera (perseguição, longe, primeira pessoa) / voltar à pista / buzina |
-| E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa |
+| E ou Enter | largar, dentro de um marcador de corrida; entrar na oficina ou em casa; estacionar na garagem, dirigindo |
+| + | R$ 10.000.000 na hora |
 
 Também aceita controle (gamepad) e botões na tela do celular.
 
@@ -100,6 +101,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/mapa.js`, `cidade.js`, `bairros.js`, `natureza.js` e `relva.js`: ruas e relevo, construções, escola/hospital/indústria e afins, vegetação, capim
 - `src/games/mare-alta/race.js`: provas e rivais
 - `src/games/mare-alta/ape.js`, `gente.js` e `transito.js`: andar a pé, pessoas na rua e trânsito
+- `src/games/mare-alta/garagem.js`: seus veículos estacionados nas vagas de casa e pela cidade
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)

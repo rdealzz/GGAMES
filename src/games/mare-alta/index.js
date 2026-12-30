@@ -17,6 +17,7 @@ import { cambio, corpoDe } from './physics.js';
 import { Piloto } from './piloto.js';
 import { Interior, soltarInterior } from './interior.js';
 import { soltarEspelhos, verAtras } from './espelhos.js';
+import { Garagem } from './garagem.js';
 import { Gente } from './gente.js';
 import { Race, makeMarker, makeRaces } from './race.js';
 import { CASAS, PREMIOS, aoMudar, carregar, casaDe, ganhar, guardados, guardar, pagar, preco, premio, reais, rendeu, save, temVeiculo, vagaLivre } from './save.js';
@@ -70,7 +71,8 @@ export async function start(root, exit) {
   let aPe = false, gps = null; // fora do carro; rota do GPS
   const onde = () => (aPe ? ape.pos : body.pos);
   const shells = new Set(store.get('mare.conchas', []));
-  let body, snd = null, piloto = null; // quem pilota a moto
+  let body; const garagem = new Garagem(scene, world, () => body);
+  let snd = null, piloto = null; // quem pilota a moto
   let cabine = null; // interior do carro: só existe em primeira pessoa
   function cuidarCabine() {
     const quer = !['menu', 'oficina', 'estilo'].includes(mode) && cam === 2 && !aPe && !body.spec.moto; if (cabine && (!quer || cabine.de !== body)) { cabine.dispose(); cabine = null; }
@@ -240,7 +242,7 @@ export async function start(root, exit) {
         ${escolheHora()}
         <button class="quiet" data-a="exit">Voltar para a biblioteca</button>
       </div>`, {
-      car: (i) => { setCar(+i); showMenu(); },
+      car: (i) => { usar(CARS[+i].id); showMenu(); },
       color: (k) => { m.visual.cor = k; guardarMods(c, m); body.model.setLook(m.visual); vestirPiloto(); showMenu(); },
       go: drive, oficina: () => showOficina(showMenu), estilo: () => showEstilo(showMenu), loja: () => cel.abre('loja'),
       race: (id) => beginRace(races.find((r) => r.id === id)),
@@ -272,7 +274,7 @@ export async function start(root, exit) {
       ${race ? '<button data-a="again">Recomeçar corrida</button><button data-a="quit">Abandonar corrida</button>' : ''}
       <div class="m-dupla"><button data-a="oficina">Oficina</button><button data-a="garage">Menu do jogo</button></div>
       <label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label>${escolheHora()}${displaySettings()}
-      <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>Shift</dt><dd>empinar a moto</dd><dt>F</dt><dd>entrar e sair do veículo</dd><dt>T</dt><dd>celular: mapa, casas, veículos</dd><dt>E ou Enter</dt><dd>usar o que aparecer na tela</dd><dt>A pé</dt><dd>mouse olha, Shift corre, Espaço pula</dd><dt>Mouse</dt><dd>gira a câmera</dd><dt>X (segurar)</dt><dd>câmera lenta</dd><dt>C / V</dt><dd>trocar câmera (tem primeira pessoa) / olhar para trás</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
+      <dl><dt>W A S D ou setas</dt><dd>dirigir</dd><dt>Espaço</dt><dd>freio de mão (drift)</dd><dt>Shift</dt><dd>empinar a moto</dd><dt>F</dt><dd>entrar e sair do veículo</dd><dt>T</dt><dd>celular: mapa, casas, veículos</dd><dt>E ou Enter</dt><dd>usar o que aparecer na tela, estacionar em casa</dd><dt>A pé</dt><dd>mouse olha, Shift corre, Espaço pula</dd><dt>Mouse</dt><dd>gira a câmera</dd><dt>X (segurar)</dt><dd>câmera lenta</dd><dt>C / V</dt><dd>trocar câmera (tem primeira pessoa) / olhar para trás</dd><dt>R</dt><dd>voltar para a pista</dd><dt>H</dt><dd>buzina</dd></dl>
       <button class="quiet" data-a="exit">Voltar para a biblioteca</button></div>`, {
       go: drive, again: () => beginRace(race.def), quit: () => { endRace(); drive(); }, garage: () => { endRace(); showMenu(); }, oficina: () => { endRace(); showOficina(); }, exit,
     });
@@ -468,7 +470,10 @@ export async function start(root, exit) {
   }
   function entrar() { aPe = false; ape.aparece(false); estacionado(false); visor(); snapCam = true; camH = body.heading; audio.burst({ freq: 300, gain: 0.4, dur: 0.14 }); }
   const pertoDoCarro = () => Math.hypot(ape.pos.x - body.pos.x, ape.pos.z - body.pos.z) < 3.4;
-  function trocaPe() { if (!aPe) descer(); else if (pertoDoCarro()) entrar(); else big(body.spec.moto ? 'Chegue perto da sua moto' : 'Chegue perto do seu carro', 1, 'small'); }
+  function trocaPe() { if (!aPe) descer(); else { const v = maisPerto(); if (v) assumir(v.id); else if (pertoDoCarro()) entrar(); else big(body.spec.moto ? 'Chegue perto da sua moto' : 'Chegue perto do seu carro', 1, 'small'); } }
+  // Entre o veículo em uso e os outros parados, vale quem está mais perto de você
+  const maisPerto = () => garagem.perto(ape.pos, Math.min(3.4, Math.hypot(ape.pos.x - body.pos.x, ape.pos.z - body.pos.z)));
+  function assumir(id) { const p = { ...save.frota.find((f) => f.id === id).pos }; usar(id); body.place(p.x, p.z, p.h); entrar(); big(body.spec.name, 1, 'small'); lembrar(); }
   // Rua mais próxima, já na faixa certa
   function naRua(p, min = 0) {
     let m = null, d = 1e9; for (const r of world.ruas) for (let i = 0; i < r.pts.length - 1; i += 2) { const a = r.pts[i], q = Math.hypot(a.x - p.x, a.z - p.z); if (q >= min && q < d) { d = q; m = [r, i]; } }
@@ -479,15 +484,17 @@ export async function start(root, exit) {
     if (i >= 0) acao = aPe ? { texto: `${races[i].name}: volte ${V() === 'moto' ? 'de moto' : 'de carro'} para largar`, faz() {} } : { texto: `${races[i].name}: aperte E para largar`, faz: () => beginRace(races[i]) };
     else if (Math.min(L(O), L(O.entrada)) < 10) acao = aPe ? { texto: 'Oficina Maré Alta: traga seu veículo', faz() {} } : lento ? { texto: 'Oficina Maré Alta: aperte E para entrar', faz: () => showOficina(drive, true) } : null;
     else if (L(world.lugares.concessionaria.frente ? { x: world.lugares.concessionaria.frente[0], z: world.lugares.concessionaria.frente[1] } : world.lugares.concessionaria) < 13 && lento) acao = { texto: 'Loja de veículos: aperte E para ver', faz: () => cel.abre('loja') };
-    else for (const c of CASAS) { const q = world.lugares.casas[c.id]; if (aPe ? L(q.porta) < 3.6 : Math.abs(body.speed) < 4 && Math.min(L(q.vaga), L(q.rua)) < 5) { acao = save.casas.includes(c.id) ? { texto: `${c.nome}: aperte E para entrar`, faz: () => showCasa(c.id) } : { texto: `${c.nome} à venda: aperte E para ver`, faz: () => cel.abre('imoveis', c.id) }; break; } }
+    else for (const c of CASAS) { const q = world.lugares.casas[c.id]; if (aPe ? L(q.porta) < 3.6 : Math.abs(body.speed) < 4 && Math.min(L(q.vaga), L(q.rua), ...q.vagas.map(L)) < 5) { acao = save.casas.includes(c.id) ? { texto: aPe ? `${c.nome}: aperte E para entrar` : `${c.nome}: aperte E para estacionar`, faz: () => showCasa(c.id) } : { texto: `${c.nome} à venda: aperte E para ver`, faz: () => cel.abre('imoveis', c.id) }; break; } }
+    const outro = !acao && aPe && maisPerto(); if (outro) acao = { texto: `${outro.b.spec.name}: aperte F para ${outro.b.spec.moto ? 'pilotar' : 'dirigir'}`, faz: trocaPe };
     if (!acao && aPe && pertoDoCarro()) acao = { texto: `${body.spec.name}: aperte F para ${V() === 'moto' ? 'pilotar' : 'dirigir'}`, faz: trocaPe };
     if (acao && !cel.aberto && input.pressed('Enter', 'KeyE')) acao.faz();
   }
-  function usar(id) { const i = CARS.findIndex((c) => c.id === id); if (i !== carIdx) setCar(i); }
+  function usar(id) { const i = CARS.findIndex((c) => c.id === id); if (i === carIdx) return; const f = save.frota.find((q) => q.id === id); if (f) f.pos = null; garagem.deixar(aPe); setCar(i); garagem.passo(onde(), !!race, aPe); }
   function showCasa(id) {
-    mode = 'casa'; input.unlock(); lembrar(); const c = casaDe(id), q = world.lugares.casas[id], L = guardados(id), sai = () => { mode = 'drive'; drive(); };
-    menu(`<div class="m-card"><h2>${c.nome}</h2><p>${L.length ? 'Escolha com qual veículo sair.' : 'Nenhum veículo mora aqui ainda. Compre pelo celular.'}</p>${L.map((f) => `<button data-a="pega" data-v="${f.id}">${CARS.find((k) => k.id === f.id).name}${f.id === save.ativo ? ' (em uso)' : ''}</button>`).join('')}<button data-a="roupa">Guarda-roupa</button><button class="primary" data-a="sai">Sair de casa</button></div>`, {
-      pega: (v) => { usar(v); if (aPe) entrar(); body.place(q.rua.x, q.rua.z, q.rua.h); snapCam = true; sai(); }, roupa: () => showEstilo(() => showCasa(id)), sai,
+    mode = 'casa'; input.unlock(); lembrar(); const c = casaDe(id), q = world.lugares.casas[id], L = guardados(id), sai = () => { mode = 'drive'; drive(); }, cabe = !aPe && garagem.cabeMais(id, save.ativo);
+    menu(`<div class="m-card"><h2>${c.nome}</h2><p>Garagem: ${L.length} de ${c.vagas} ${c.vagas > 1 ? 'vagas ocupadas' : 'vaga ocupada'}. ${L.length ? 'Escolha com qual veículo sair.' : 'Nenhum veículo mora aqui ainda.'}</p>${cabe ? `<button class="primary" data-a="para">Estacionar ${body.spec.name}</button>` : ''}${L.map((f) => `<button data-a="pega" data-v="${f.id}">${CARS.find((k) => k.id === f.id).name}${f.id === save.ativo ? ' (em uso)' : ''}</button>`).join('')}<button data-a="roupa">Guarda-roupa</button><button ${cabe ? '' : 'class="primary" '}data-a="sai">${aPe ? 'Sair de casa' : 'Voltar para a rua'}</button></div>`, {
+      para: () => { const e = garagem.estacionar(id); sai(); if (e) return big(e, 1.6, 'small'); descer(); snapCam = true; big(`${body.spec.name} estacionado: ${guardados(id).length} de ${c.vagas}`, 1.6, 'small'); },
+      pega: (v) => { usar(v); if (aPe) entrar(); const r = garagem.livre(q.rua) ? q.rua : naRua(q.rua, 8); body.place(r.x, r.z, r.h); snapCam = true; sai(); }, roupa: () => showEstilo(() => showCasa(id)), sai,
     });
   }
   // Editor do personagem: ele aparece de frente para a câmera
@@ -533,6 +540,7 @@ export async function start(root, exit) {
   }
   const cel = new Celular(hud, on, {
     audio, foto, lugares, mapa: { img: mapImg, HALF, SIZE }, numeros: (c) => numeros(c, modsDe(c)), gps: () => gps, posicao: () => ({ x: onde().x, z: onde().z, h: aPe ? ape.h : body.heading }), perto: () => lugares().find((l) => l.id !== 'carro' && l.d > 12),
+    parado: (f) => (f.id !== save.ativo && f.pos && !garagem.casaEm(f.pos) ? 'Estacionado na cidade' : ''),
     soltaFotos: () => { filaFotos.length = 0; }, // foto pedida por uma tela que já saiu não segura a da tela atual
     toque: () => { audio.start(); audio.tone({ freq: 900, to: 1100, dur: 0.035, gain: 0.05 }); }, compra: () => [659, 880, 1175].forEach((f, i) => audio.tone({ freq: f, dur: 0.18, delay: i * 0.07, gain: 0.14 })), abriu: () => { input.unlock(); audio.start(); }, fechou: () => { if (mode === 'drive') input.lock(); if (mode === 'menu') showMenu(); },
     corridas: () => races.map((r) => ({ id: r.id, nome: r.name, nota: r.note, tempo: best(r.id) })), irPara: (id) => { const l = lugares().find((q) => q.id === id); if (l) tracar(l); if (mode === 'menu') drive(); }, semRota: () => { gps = null; }, pintou: (c, cor) => { const m = modsDe(c); m.visual.cor = cor; guardarMods(c, m); },
@@ -540,13 +548,12 @@ export async function start(root, exit) {
     carona: (id) => { const l = lugares().find((q) => q.id === id); if (race) return 'Termine a corrida primeiro.'; if (!pagar(40, 'Carona')) return 'Saldo insuficiente.'; if (!aPe) { body.speed = 0; descer(); } const q = naRua(l, 4); ape.poe(q.x, q.z, Math.atan2(l.x - q.x, l.z - q.z)); post.cutBlur(); transito.passou = gente.passou = false; if (gps?.id === id) gps = null; if (mode === 'menu') drive(); return null; },
     trazer: (id) => { if (race) return 'Termine a corrida primeiro.'; const dentro = !aPe; usar(id); if (!dentro) { const q = naRua(ape.pos, 5); body.place(q.x, q.z, q.h); estacionado(true); } else snapCam = true; big(body.spec.name, 1, 'small'); return null; },
   });
-  // Um dos veículos guardados fica à vista na garagem da casa
-  let nagar = null;
-  function cuidarGaragem() {
-    if (qVaga++ % 30) return; const p = onde(), id = save.casas.filter((c) => Math.hypot(world.lugares.casas[c].vaga.x - p.x, world.lugares.casas[c].vaga.z - p.z) < 130)[0], f = id && guardados(id).find((v) => v.id !== save.ativo), k = f ? id + f.id : null; if ((nagar?.k ?? null) === k) return;
-    if (nagar) { scene.remove(nagar.m.group); nagar.m.dispose(); world.soltos.splice(world.soltos.indexOf(nagar.box), 1); nagar = null; } if (!k || race) return;
-    const c = CARS.find((q) => q.id === f.id), v = world.lugares.casas[id].vaga, m = buildCar(c, modsDe(c).visual), b = corpoDe(c, m, world); scene.add(m.group); b.place(v.x, v.z, v.h); nagar = { k, m, box: caixaDe({}, b) }; world.soltos.push(nagar.box);
-  }
+  // Dinheiro na hora: a tecla + dá dez milhões, em qualquer tela do jogo
+  on(window, 'keydown', (e) => {
+    if ((e.key !== '+' && e.code !== 'NumpadAdd') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input, select, textarea')) return;
+    ganhar(10000000, 'Dinheiro extra'); if (cel.aberto) cel.pinta(true); else if (mode === 'menu') showMenu(); else big('+ ' + reais(10000000), 1.2, 'small');
+    audio.start(); [784, 988, 1319].forEach((f, i) => audio.tone({ freq: f, dur: 0.16, delay: i * 0.07, gain: 0.14 }));
+  });
   // Placas de "vende-se" na frente das casas
   const placas = CASAS.map((c) => {
     const q = world.lugares.casas[c.id], a = ANG[c.id][0], s = Math.sin(a), k = Math.cos(a), g = new THREE.Group(), cv = document.createElement('canvas'); cv.width = 512; cv.height = 320; const x = cv.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 320); x.fillStyle = '#0a55c9'; x.fillRect(0, 0, 512, 176); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = "850 84px 'Archivo Variable'"; x.fillText('VENDE-SE', 256, 116); x.fillStyle = '#14202b'; x.font = "800 66px 'Archivo Variable'"; x.fillText(reais(c.preco), 256, 250); x.font = "600 30px 'Archivo Variable'"; x.fillText('Maré Imóveis', 256, 296);
@@ -632,7 +639,7 @@ export async function start(root, exit) {
       body.updateModel(aPe && !body.spec.moto ? 0.0001 : dt); const f = mode === 'estilo' ? ape.pos : onde(), visao = { x: camera.position.x, z: camera.position.z, h: Math.atan2(look.x - camera.position.x, look.z - camera.position.z) }; if (aPe) visao.h = ape.camH;
       transito.update(dt, f, { jogador: aPe ? null : body, parado: aPe ? body : null, pessoas: aPe ? [...gente.posicoes, ape.pos] : gente.posicoes, cam: visao, audio: mode === 'drive' ? audio : null });
       gente.update(dt, f, { carros: aPe ? transito.carros.filter((c) => c.vivo).map((c) => c.b) : [body, ...transito.carros.filter((c) => c.vivo).map((c) => c.b)], jogador: aPe ? ape.pos : null, cam: visao });
-      cuidarGaragem(); if (mode === 'drive') seguirRota(dt);
+      if (qVaga++ % 15 === 0) garagem.passo(onde(), !!race); if (mode === 'drive') seguirRota(dt);
     }
     updateDust(mode === 'pause' ? 0 : dt);
     if (mode === 'drive') { for (const b of [aPe ? null : body, ...(race?.rivals.map((r) => r.body) || [])]) if (b) vida.risca(b, clamp((Math.abs(b.slip) - 2.6) / 6, 0, 0.62) * (hora.molhado ? 0.35 : 1)); if (hora.molhado) for (const b of [body, ...transito.carros.filter((c) => c.vivo).map((c) => c.b)]) if (b.onGround && b.surface === 'road' && Math.abs(b.speed) > 11 && Math.random() < 0.35 && b.pos.distanceTo(camera.position) < 60) puff(b, clamp(Math.abs(b.speed) / 260, 0.04, 0.16)); }
@@ -672,7 +679,7 @@ export async function start(root, exit) {
   });
 
   // Usado nos testes automáticos
-  const api = { hora, vida, espelho, mudaHora, AGORA, ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
+  const api = { hora, garagem, ganhar, vida, espelho, mudaHora, AGORA, ape, cel, transito, gente, save, descer, entrar, showEstilo, showCasa, get aPe() { return aPe; }, get gps() { return gps; }, buildCar, CARS, world, races, beginRace, drive, showMenu, showOficina, setCar, usar, get body() { return body; }, get race() { return race; }, get mode() { return mode; }, set cam(v) { cam = v; snapCam = true; }, snap: () => (snapCam = true), shell, scene, camera };
   if (import.meta.env.DEV) window.__game = Object.assign(api, { tapado });
   const fim = () => { lembrar(); aoMudar(null); endRace(); piloto?.dispose(); cabine?.dispose(); soltarInterior(); soltarEspelhos(); soltarGente(); sonda.dispose(); world.relva.soltar(); world.bosque.soltar(); tapado.dispose(); espelho.dispose(); world.ceuPronto?.dispose(); shell.dispose(scene); desligar(); limparPintura(); soltarCarros(); soltarObra(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'drive', pausa: showPause });
