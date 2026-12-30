@@ -10,7 +10,7 @@ import { BOMBEIA, CICLO, CORTA, OLHA, PUXA, SACA, TROCA, TUBO } from './gestos.j
 import { NP, junto, mistura } from './maos.js';
 import { PEGADAS } from './pegadas.js';
 import { inv } from '../weapons/skins.js';
-import { BOMBA } from '../weapons/weapons.js';
+import { BOMBA, COICE } from '../weapons/weapons.js';
 
 // Mola amortecida: dá peso à arma
 const REST = { rifle: [0.1, -0.136, -0.35], sniper: [0.108, -0.158, -0.4], pistol: [0.085, -0.112, -0.42], knife: [0.1, -0.125, -0.34] };
@@ -35,9 +35,10 @@ export class Visao {
     // Primeira peça da fila, sem triângulos: aperta a profundidade só depois do mapa de sombra, para a arma nunca atravessar parede
     const faixa = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial()); faixa.geometry.setDrawRange(0, 0); faixa.frustumCulled = false; faixa.renderOrder = -99; faixa.onBeforeRender = (r) => r.getContext().depthRange(0, 0.02); this.scene.add(faixa);
     this.views = {};
-    this.S = { kick: new Spring(420, 26), roll: new Spring(300, 20), sx: new Spring(190, 19), sy: new Spring(190, 19), dip: new Spring(170, 17), tilt: new Spring(90, 15), fwd: new Spring(110, 17) };
+    // kick, sobe, gira e guina: tranco do tiro, afinados pela assinatura da arma (COICE). ombro: o corpo cede devagar numa rajada
+    this.S = { kick: new Spring(420, 26), sobe: new Spring(420, 26), gira: new Spring(420, 26), guina: new Spring(420, 26), ombro: new Spring(95, 17), roll: new Spring(300, 20), sx: new Spring(190, 19), sy: new Spring(190, 19), dip: new Spring(170, 17), tilt: new Spring(90, 15), fwd: new Spring(110, 17) };
     this.bob = this.idle = 0; this.lit = 1; this.amb = 0.5; this.chave = 1.55; // luz do ambiente e luz do céu aberto na mão e na arma
-     this.shot = 9; this.since = 9; this.look = 99;
+     this.shot = 9; this.since = 9; this.look = 99; this.guarda = 0; this.adianta = 0;
     // Mãos: pose de agora, e a de antes para emendar um gesto no outro sem pulo
     this.off = new Float64Array(6); this.antes = { off: new Float64Array(6), d: new Float32Array(NP), e: new Float32Array(NP), t: 9, dur: 0.25 }; this.pd = new Float32Array(NP); this.pe = new Float32Array(NP); this.gesto = ''; this.abre = 0; this.reto = 0;
     const tex = canvasTexture(256, 256, (x) => {
@@ -71,55 +72,68 @@ export class Visao {
   set(id, look) {
     const v = this.get(id, look);
     if (this.view === v && this.root.children.includes(v)) return;
-    this.id = id; this.view = v; this.info = GUN_INFO[id]; this.knife = look.knife;
+    this.id = id; this.view = v; this.info = GUN_INFO[id]; this.knife = look.knife; const C = (this.C = COICE[id]); for (const k of ['kick', 'sobe', 'gira', 'guina']) { this.S[k].afina(C.hz, C.freio); this.S[k].zera(); }
     this.root.clear(); this.root.add(v, this.flash); this.P = poses(id, id === 'faca' ? look.knife : '');
     this.flash.position.set(0, this.info.eject[1] || 0.05, this.info.muzzle - 0.05);
     this.equip();
   }
-  equip() { this.shot = 9; this.since = 0; this.look = 99; this.emenda = 0; this.gesto = 'saca'; this.antes.t = 9; }
+  /** Troca de arma: a de agora desce primeiro. O tempo sai do saque da próxima, então a regra não muda */
+  troca() { if (this.guarda > 0) return; if (this.view && this.root.visible) this.guarda = GUARDA; else this.equip(); }
+  baixa(dt) {
+    const antes = this.guarda, a = (t) => -0.66 * (1 - Math.max(0, t) / GUARDA) ** 2, { d, e } = this.maos; this.guarda -= dt; const g = a(this.guarda) - a(antes);
+    this.root.position.applyAxisAngle(AX, g); this.root.quaternion.premultiply(Q.setFromAxisAngle(AX, g)); d.g.rotation.x = e.g.rotation.x = a(this.guarda); this.flash.visible = false; this.clarao.intensity = 0; this.shot += dt;
+  }
+  solta() { this.guarda = 0; if (this.maos) this.maos.d.g.rotation.x = this.maos.e.g.rotation.x = 0; }
+  equip() { this.solta(); this.adianta = 0; this.shot = 9; this.since = 0; this.look = 99; this.emenda = 0; this.gesto = 'saca'; this.antes.t = 9; }
   fire(w, heavy) {
     this.shot = 0; this.look = 99;
     const S = this.S;
     if (w.melee) { this.heavy = heavy; this.side = -(this.side || -1); return; }
-    const p = clamp(w.kick * 48, 0.5, 2.2);
-    S.kick.v += 1.35 * p; S.roll.v += (Math.random() - 0.5) * 1.6 * p; S.sx.v += (Math.random() - 0.5) * 0.25 * p;
-    this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar((0.13 + Math.random() * 0.1) * (w.mudo ? 0.28 : 1)); this.brilho = w.mudo ? 0.18 : 1;
+    const C = this.C, um = 0.88 + Math.random() * 0.24, L = () => (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.45); // nenhum tiro sai igual ao outro, mas todos são da mesma arma
+    S.kick.bate(C.tras * um); S.sobe.bate(C.sobe * um); S.gira.bate(C.gira * L()); S.guina.bate(C.guina * L()); S.ombro.v += C.tras * 5;
+    this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar((0.13 + Math.random() * 0.1) * C.fogo * (w.mudo ? 0.28 : 1)); this.brilho = w.mudo ? 0.18 : C.fogo;
   }
   land(v) { this.S.dip.v -= Math.min(1.1, v * 0.11); }
   jump() { this.S.dip.v += 0.35; }
 
   update(dt, f, dx, dy, camera, light) {
+    let trocou = false;
+    if (this.guarda > 0) { this.baixa(dt); if (this.guarda > 0) return; this.equip(); trocou = true; }
     this.set(f.gun.id, f.gun.pintura ? { skin: f.gun.pintura } : f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
+    if (trocou) this.adianta = GUARDA;
     const S = this.S, w = f.weapon, info = this.info, U = this.view.userData, sp = Math.hypot(f.vel.x, f.vel.z), run = clamp(sp / 5.2, 0, 1), hold = info.hold, melee = hold === 'knife', pist = hold === 'pistol';
     this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt;
     if (f.ground) this.bob += sp * dt * 1.8;
     this.amp = damp(this.amp || 0, f.ground ? run : run * 0.15, 10, dt);
     const a = this.amp * (1 - f.crouch * 0.4), b = this.bob, c = Math.cos(f.yaw), s = Math.sin(f.yaw), side = f.vel.x * c - f.vel.z * s, fwd = -f.vel.x * s - f.vel.z * c;
-    const kick = S.kick.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
+    const kick = S.kick.step(dt), sobe = S.sobe.step(dt), gira = S.gira.step(dt), guina = S.guina.step(dt), ombro = S.ombro.step(dt), roll = S.roll.step(dt), e = sua(f.isPlayer ? f.ads : 0), solta = 1 - e * 0.93, sx = S.sx.step(dt, clamp(-dx * 0.0013 / Math.max(dt * 60, 0.3), -0.055, 0.055)) * solta, sy = S.sy.step(dt, clamp(dy * 0.0011 / Math.max(dt * 60, 0.3), -0.045, 0.045)) * solta, dip = S.dip.step(dt, f.ground ? 0 : clamp(-f.vel.y * 0.006, -0.035, 0.035)), tilt = S.tilt.step(dt, clamp(side * 0.011, -0.06, 0.06)), push = S.fwd.step(dt, clamp(fwd * 0.0022, -0.014, 0.014));
     const R = REST[w.scope ? 'sniper' : hold], n = this.idle, breathe = Math.sin(n * 1.7) * 0.0015 + Math.sin(n * 0.73 + 1) * 0.0008, vago = (Math.sin(n * 0.61) + Math.sin(n * 1.13 + 2)) * 0.0022, T = this.shot, passo = (1 - Math.cos(b * 2)) / 2;
 
+    this.ritmo = Math.max(0.5, (this.C.saca - this.adianta) / 0.55); // arma pesada sobe devagar
     // Qual gesto manda agora. Ao trocar, guarda onde estava e emenda
     const total = f.rec?.t || w.reload, rec = f.reloading && !melee ? clamp(1 - f.reloading / total, 0, 1) : -1, O = OLHA[w.scope ? 'sniper' : hold], bomba = !!info.bomba, ciclo = (w.scope && T < 1.3) || (bomba && T < BOMBEIA.fim), golpe = melee && T < (this.heavy ? 0.82 : 0.54);
-    const g = rec >= 0 ? 'troca' : golpe ? 'golpe' + this.side : ciclo ? 'ciclo' : this.look < O.fim ? 'olha' : this.since < 0.65 ? 'saca' : '';
+    const g = rec >= 0 ? 'troca' : golpe ? 'golpe' + this.side : ciclo ? 'ciclo' : this.look < O.fim ? 'olha' : this.since < 0.65 * this.ritmo ? 'saca' : '';
     const N = this.antes; N.t += dt;
-    if (g !== this.gesto) { if (g !== 'saca') { N.off.set(this.off); N.d.set(this.pd); N.e.set(this.pe); N.t = 0; N.dur = T < 0.05 ? 0.13 : 0.3; } this.gesto = g; if (g === 'troca') { this.vazia = f.gun.ammo === 0; this.rec0 = 0; } }
+    if (g !== this.gesto) { if (g !== 'saca') { N.off.set(this.off); N.d.set(this.pd); N.e.set(this.pe); N.t = 0; N.dur = T < 0.05 ? 0.13 : 0.3; } this.gesto = g; if (g === 'troca') { this.vazia = f.rec ? f.rec.vazia : f.gun.ammo === 0; this.rec0 = rec; } }
     if (bomba) this.cartuchos(f, rec, total); // qual cartucho está na mão agora
-    const alvo = g === 'troca' ? bomba ? this.deitada : TROCA[hold][this.vazia ? 'vazia' : 'cheia'](rec) : g.startsWith('golpe') ? CORTA[this.heavy ? 'forte' : this.side > 0 ? 'leve' : 'volta'](T) : g === 'ciclo' ? (bomba ? BOMBEIA : CICLO).corpo(T) : g === 'olha' ? O.corpo(this.look) : g === 'saca' ? SACA[hold](this.since) : ZERO, emenda = N.t < N.dur ? mola(N.t / N.dur) : 1, F = this.off;
-    for (let i = 0; i < 6; i++) F[i] = lerp(N.off[i], alvo[i], emenda);
+    const alvo = g === 'troca' ? bomba ? this.deitada : TROCA[hold][this.vazia ? 'vazia' : 'cheia'](rec) : g.startsWith('golpe') ? CORTA[this.heavy ? 'forte' : this.side > 0 ? 'leve' : 'volta'](T) : g === 'ciclo' ? (bomba ? BOMBEIA : CICLO).corpo(T) : g === 'olha' ? O.corpo(this.look) : g === 'saca' ? SACA[hold](this.since / this.ritmo) : ZERO, emenda = N.t < N.dur ? mola(N.t / N.dur) : 1, F = this.off, vira = g === 'troca' ? this.C.vira : 1;
+    for (let i = 0; i < 6; i++) F[i] = lerp(N.off[i], alvo[i] * vira, emenda);
 
     const P = this.root.position, A = this.root.rotation;
-    P.set(R[0] + Math.cos(b) * 0.0085 * a + sx * 0.32 - side * 0.0012 + F[0], R[1] - passo * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 - f.crouch * 0.008 + F[1], R[2] + kick * 0.62 + push + F[2]);
-    A.set(kick * 0.62 + sy * 0.9 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + breathe * 1.6 - (melee ? 0.2 : 0) + F[3], (melee ? 0.62 : 0.045) + sx * 0.85 + Math.cos(b) * 0.007 * a + vago + F[4], roll * 0.5 - tilt * 1.5 + sx * 0.7 + (melee ? 0.2 : 0) + Math.cos(b) * 0.012 * a + vago * 1.4 + F[5], 'YXZ');
+    P.set(R[0] + Math.cos(b) * 0.0085 * a + sx * 0.32 - side * 0.0012 + F[0], R[1] - passo * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 - f.crouch * 0.008 - ombro * 0.3 + F[1], R[2] + kick + ombro + push + F[2]);
+    A.set(sobe + sy * 0.9 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + breathe * 1.6 - (melee ? 0.2 : 0) + F[3], (melee ? 0.62 : 0.045) + sx * 0.85 + guina + Math.cos(b) * 0.007 * a + vago + F[4], roll * 0.5 + gira - tilt * 1.5 + sx * 0.7 + (melee ? 0.2 : 0) + Math.cos(b) * 0.012 * a + vago * 1.4 + F[5], 'YXZ');
     if (e > 0 && !melee) { // arma no olho: a mira fica no centro exato da tela
       const M = MIRA[this.id], arco = Math.sin(e * Math.PI), pesa = 1 - e;
-      P.set(lerp(P.x, Math.cos(b) * 0.0009 * a, e), lerp(P.y, -M.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
-      A.set(lerp(A.x, kick * 0.045 + F[3] * 0.5, e), lerp(A.y, 0, e), lerp(A.z, roll * 0.12 - tilt * 0.35, e) + arco * 0.07 * pesa);
+      A.set(lerp(A.x, sobe * 0.16 + F[3] * 0.5, e), lerp(A.y, 0, e), lerp(A.z, roll * 0.12 + gira * 0.3 - tilt * 0.35, e) + arco * 0.07 * pesa);
+      TMP.set(0, M.y, M.z).applyEuler(A); // a arma empina e tomba em volta da mira, não do punho: o ponto não sai do centro
+      P.set(lerp(P.x, Math.cos(b) * 0.0009 * a - TMP.x, e), lerp(P.y, -TMP.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.55 + ombro * 0.5, e));
     }
     { const f = this.cam.aspect < 1 ? 74 : 54; this.cam.fov = lerp(f, MIRA[this.id]?.arma || f, e); } this.cam.updateProjectionMatrix();
 
     // Peças que se mexem: ferrolho recua a cada tiro e trava aberto com o pente vazio
-    let bolt = w.scope || bomba ? 0 : Math.max(0, 1 - T / 0.085) * (T < 0.012 ? T / 0.012 : 1), ergue = 0, mg = null;
-    if (pist && f.gun.ammo === 0 && (rec < 0 || rec < 0.79)) bolt = 1;
+    let bolt = w.scope || bomba ? 0 : Math.max(0, 1 - T / this.C.ferro) * (T < 0.012 ? T / 0.012 : 1), ergue = 0, mg = null;
+    const E = f.gun.etapa, semPente = E === 1 && rec < 0;
+    if (pist && (rec >= 0 ? this.vazia && rec < 0.79 : E === 2 || (f.gun.ammo === 0 && !(E === 1 && f.gun.camara)))) bolt = 1;
     if (bomba) { mg = rec >= 0 ? this.cart : null; bolt = Math.max(g === 'ciclo' ? BOMBEIA.telha(T)[0] : 0, this.telha); }
     else if (rec >= 0) {
       mg = TROCA[hold].pente(rec); if (this.vazia && !w.scope) bolt = Math.max(rec < 0.79 && pist ? 1 : 0, PUXA(rec)[0] * (pist ? 1.12 : 1));
@@ -130,7 +144,7 @@ export class Visao {
     if (g === 'ciclo' && !bomba) { const k = CICLO.ferrolho(T); ergue = k[0]; bolt = k[1]; }
     if (!melee) {
       U.bolt.position.z = bolt * (bomba ? 0.076 : pist ? 0.034 : w.scope ? 0.075 : 0.042); U.bolt.rotation.z = ergue * 0.95; U.bolt.position.y = 0.066 * (1 - Math.cos(ergue * 0.95)); U.bolt.position.x = 0.066 * Math.sin(ergue * 0.95);
-      if (mg) { U.mag.position.set(mg[0], mg[1], mg[2]); U.mag.rotation.set(mg[3], 0, mg[4]); } else { U.mag.position.set(0, 0, 0); U.mag.rotation.set(0, 0, 0); }
+      U.mag.visible = !semPente; if (mg) { U.mag.position.set(mg[0], mg[1], mg[2]); U.mag.rotation.set(mg[3], 0, mg[4]); } else { U.mag.position.set(0, 0, 0); U.mag.rotation.set(0, 0, 0); }
     }
     this.flourish(U, melee, dt);
     this.poeMaos(dt, f, g, rec, emenda, U, O);
@@ -165,7 +179,7 @@ export class Visao {
     // ── Esquerda: apoio, carregador, ferrolho
     if (!melee) {
       E.set(P.apoio); if (this.info.bomba) E[2] += U.bolt.position.z; // a mão vai junto com a telha
-      if (g === 'saca') { this.livre(A1); mistura(A1, P.apoio, vai(this.since, pist ? [0.06, 0.36] : [0.08, 0.42]), E); }
+      if (g === 'saca') { this.livre(A1); mistura(A1, P.apoio, vai(this.since / this.ritmo, pist ? [0.06, 0.36] : [0.08, 0.42]), E); }
       if (rec >= 0 && this.info.bomba) {
         const m = this.punhado, r = this.leva; M5.compose(TMP.set(m[0], m[1], m[2]), Q2.setFromEuler(EU.set(m[3], 0, m[4])), UM); junto(P.pente, M5, A1);
         if (r < 1) { A2.set(E); mistura(A2, A1, r, E, ARCO_E); } else E.set(A1);
@@ -183,11 +197,18 @@ export class Visao {
         if (O.tambor) for (let i = 0; i < 4; i++) { const x = (t - O.tambor - (3 - i) * 0.09) / 0.34, h = x > 0 && x < 2 ? Math.sin(x * Math.PI) ** 2 * (x < 1 ? 1 : 0.7) : 0; E[8 + i * 4] -= h * 0.3; E[9 + i * 4] -= h * 0.22; } // tamborila no guarda-mão
       }
     }
+    // Tranco: a arma empina mais que o punho, os dedos apertam e a mão da frente fica um pouco para trás dela
+    if (!melee) {
+      const S = this.S, C = this.C, k = clamp(S.kick.x / C.tras, -0.4, 1.4), q = S.sobe.x; M5.makeRotationX(-q * (pist ? 0.3 : 0.22)); junto(D, M5, D);
+      for (let i = 1; i < 4; i++) { D[12 + (i - 1) * 4] += k * 0.035; D[13 + (i - 1) * 4] += k * 0.05; } D[24] -= k * 0.05;
+      if (pist) junto(E, M5, E); else if (rec < 0 && !olha) E[2] -= k * C.tras * 0.3;
+      if (rec < 0) for (let i = 0; i < 4; i++) { E[8 + i * 4] += k * 0.03; E[9 + i * 4] += k * 0.045; }
+    }
     // Dedos nunca ficam parados: cada um respira no seu ritmo
     for (let i = 0; i < 5; i++) { const o = Math.sin(n * (0.9 + i * 0.17) + i * 1.9) * 0.012, u = Math.sin(n * (1.05 + i * 0.13) + i * 2.3) * 0.016; if (i) D[9 + i * 4] += o; E[8 + i * 4] += u * 0.6; E[9 + i * 4] += u; }
     if (emenda < 1) { A1.set(D); mistura(N.d, A1, emenda, D); if (!melee) { A1.set(E); mistura(N.e, A1, emenda, E); } }
     // Para o espaço da câmera, com o cotovelo quase parado: é o pulso que dobra
-    const S = this.S, C = (c, W, p, out) => out.set(c[0] + (W[0] - p[0]) * 0.55 + S.sx.x * 0.5, c[1] + (W[1] - p[1]) * 0.5 + S.sy.x * 0.3 - S.kick.x * 0.25, c[2] + (W[2] - p[2]) * 0.6 - S.kick.x * 0.5), R = REST[hold];
+    const S = this.S, C = (c, W, p, out) => out.set(c[0] + (W[0] - p[0]) * 0.55 + S.sx.x * 0.5, c[1] + (W[1] - p[1]) * 0.5 + S.sy.x * 0.3 - S.ombro.x * 0.5, c[2] + (W[2] - p[2]) * 0.6 - S.kick.x * 0.55 + S.ombro.x * 0.9), R = REST[hold];
     junto(D, this.root.matrix, A1); d.aplica(A1, C(COTO.d, A1, [R[0] + P.punho[0], R[1] + P.punho[1], R[2] + P.punho[2]], TMP));
     if (!melee) { junto(E, this.root.matrix, A2); e.aplica(A2, C(pist ? COTO.pistol : COTO.e, A2, [R[0] + P.apoio[0], R[1] + P.apoio[1], R[2] + P.apoio[2]], TMP)); }
   }
@@ -245,7 +266,7 @@ export class Visao {
     r.getContext().depthRange(0, 1);
   }
 }
-const ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
+const GUARDA = 0.1, ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
 const PARADO = [0, 0, 0, 0, 0], Q2 = new THREE.Quaternion(), EU = new THREE.Euler(), UM = new THREE.Vector3(1, 1, 1);
 // O que `marca` troca por quadro: peça opaca vira só profundidade, peça transparente sai de cena
 const troca = [], some1 = (m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible;

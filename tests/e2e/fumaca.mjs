@@ -19,6 +19,8 @@ const quadros = async (n) => { const q = await p.evaluate(() => window.__q); awa
 await p.keyboard.press('F3'); await p.keyboard.down('KeyW'); await quadros(60); await p.keyboard.press('Space'); await quadros(20); await p.keyboard.down('KeyC'); await quadros(25); await p.keyboard.up('KeyC'); await p.keyboard.up('KeyW');
 // Clica de verdade, um tiro por vez: vale para pistola e para automática
 for (let i = 0; i < 3; i++) { await p.evaluate(() => { const I = __game.shell.input; I.buttons.add(0); I.hits.add('Mouse0'); }); await quadros(12); await p.evaluate(() => __game.shell.input.buttons.delete(0)); await quadros(6); }
+// Bala que fura: a tela tem de marcar a saída e a parede de trás
+const furos = await p.evaluate(() => { const G = __game, P = G.game.player, V = (x) => P.pos.clone().setY(1).add({ x, y: 0, z: 0 }), n = G.ef.furo; G.game.emit('bala', P, 'fura', V(2), V(6), [0, -1], 'metal', [0, 1, 'madeira']); return G.ef.furo - n; }); if (furos !== 2) erros.push(`bala que fura marcou ${furos} furos, esperava 2`);
 await p.keyboard.press('KeyR'); await quadros(30);
 if (imagem) { await p.evaluate(() => { const s = __game.shell; s.resize = s.normal; s.resize(); }); await quadros(3); }
 const r = await p.evaluate((antes) => { const g = __game.game, P = g.player; return { modo: __game.mode, andou: Math.hypot(P.pos.x - antes[0], P.pos.z - antes[2]), tiros: window.__tiros, vivo: P.alive, y: P.pos.y, medidor: document.querySelector('.perfil pre')?.textContent }; }, antes);

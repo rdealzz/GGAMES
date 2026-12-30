@@ -3,7 +3,8 @@ import { clamp } from '../core/util.js';
 import { TICK } from '../engine/passos.js';
 import { Brain, LEVELS } from '../ai/bot.js';
 import { Fighter } from '../player/fighter.js';
-import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from '../weapons/weapons.js';
+import { BOMBA, GEAR, WEAPONS, avancaRecarga, newGun, recarga, recoilStep } from '../weapons/weapons.js';
+import { trajeto } from '../weapons/balistica.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
@@ -108,13 +109,13 @@ export class Game {
   equip(f, slot) {
     if (!f.guns[slot] || f.slot === slot) return;
     f.last = f.slot; f.slot = slot; f.tiroAsk = 0;
-    f.cool = 0.55; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
+    f.cool = f.weapon.coice.saca; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
     if (f.isPlayer) this.emit('equip');
   }
   reload(f) {
     const g = f.gun, w = f.weapon;
-    if (w.melee || f.reloading || g.ammo >= w.mag || g.reserve <= 0) return;
-    f.rec = recarga(w, g); f.reloading = f.rec.t; f.scoped = false;
+    if (w.melee || f.reloading || (!g.etapa && (g.ammo >= w.mag || g.reserve <= 0))) return;
+    f.rec = recarga(w, g); f.reloading = f.rec.t * (1 - f.rec.de); f.scoped = false; // continua de onde parou
     this.emit('reload', f);
   }
 
@@ -123,7 +124,7 @@ export class Game {
     const w = f.weapon, g = f.gun;
     if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
-    if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
+    if (!w.melee && (g.ammo <= 0 || g.etapa)) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
     // O que passou do ponto desconta do próximo intervalo: sem isso a cadência caía conforme o tamanho do passo
     const passou = f.cool > -TICK * 1.01 ? f.cool : 0;
     f.cool = passou + (heavy ? 1.05 : 60 / w.rpm);
@@ -150,7 +151,7 @@ export class Game {
     f.gun.ammo--;
     if (f.isPlayer) { const k = recoilStep(w, f.shots), q = 1 - 0.2 * f.ads; f.punch.y += k.up * q; f.punch.x += k.side * q; }
     f.shots++;
-    if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = -0.55; } // sai da luneta para puxar o ferrolho e volta sozinho
+    if (w.scope && f.isPlayer) { f.scoped = false; f.pronta = f.levanta - 0.87; } // sai da luneta para puxar o ferrolho e volta sozinho
   }
   fire(f, heavy = false) {
     if (!this.gatilho(f, heavy)) return false;
@@ -158,38 +159,46 @@ export class Game {
     f.eye(o);
     if (w.chumbos) return this.chumbos(f, w);
     this.direcao(f, w.melee ? 0 : f.inaccuracy(), d);
-    const max = w.melee ? 1.9 : 150, wall = this.map.ray(o, d, max);
-    let best = null, who = null;
-    for (const t of this.fighters) {
-      if (t === f || !t.alive || !this.enemy(f, t)) continue;
-      const h = t.hit(o, d, best ? best.dist : wall.dist);
-      if (h) { best = h; who = t; }
-    }
     if (!w.melee) this.coice(f);
     f.sinceShot = 0;
-    const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
-    this.emit('shot', f, end, best ? null : wall.normal, wall.feito);
-    if (who) {
-      let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
-      if (best.part === 'head') dmg *= w.head || 1.6;
-      if (best.part === 'legs') dmg *= 0.75;
-      if (w.melee && Math.cos(who.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
-      this.damage(who, dmg, f, best.part, w.pen ?? 0.8, w.name);
+    const A = this.bala(f, w, w.melee ? 1.9 : 150);
+    this.emit('shot', f, A.fim[0], A.normal, A.feito); this.contaTrechos(f, A);
+    if (A.quem) {
+      let dmg = w.dmg * A.forca * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, A.dist / 1.4));
+      if (A.part === 'head') dmg *= w.head || 1.6;
+      if (A.part === 'legs') dmg *= 0.75;
+      if (w.melee && Math.cos(A.quem.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
+      this.damage(A.quem, dmg, f, A.part, w.pen ?? 0.8, w.name);
     }
     return true;
   }
+  /** Solta uma bala de `o` no rumo `d` e segue trecho a trecho (ver balistica.js) até acertar alguém ou parar.
+   *  fim: ponto final de cada trecho; normal e feito: o que o primeiro trecho atingiu; quem, part, dist, forca: o acerto */
+  bala(f, w, max) {
+    const T = trajeto(this.map, o, d, w, max), A = { fim: [], normal: null, feito: undefined, quem: null, part: '', dist: 0, forca: 1, T };
+    for (let i = 0; i < T.n; i++) {
+      const t = T[i]; let best = null, who = null;
+      for (const q of this.fighters) { if (q === f || !q.alive || !this.enemy(f, q)) continue; const h = q.hit(t.o, t.d, best ? best.dist : t.l); if (h) { best = h; who = q; } }
+      A.fim.push(t.o.clone().addScaledVector(t.d, best ? best.dist : t.l));
+      if (!i) { A.normal = best ? null : t.normal; A.feito = t.feito; }
+      if (who) return Object.assign(A, { quem: who, part: best.part, dist: t.antes + best.dist, forca: t.forca });
+    }
+    return A;
+  }
+  /** Avisa os trechos depois do primeiro: por onde a bala saiu, até onde foi e no que bateu */
+  contaTrechos(f, A) {
+    for (let i = 1; i < A.fim.length; i++) { const t = A.T[i], fim = i === A.fim.length - 1; this.emit('bala', f, t.como, t.o.clone(), A.fim[i], fim && A.quem ? null : t.normal, t.feito, t.sai); }
+  }
   // Tiro de escopeta: cada chumbo tem seu caminho; o dano de quem levou vários é somado
   chumbos(f, w) {
-    const soma = new Map(), abre = f.inaccuracy() + w.cone * (1 - 0.35 * f.ads), saidas = [];
+    const soma = new Map(), abre = f.inaccuracy() + w.cone * (1 - 0.35 * f.ads);
     for (let k = 0; k < w.chumbos; k++) {
-      this.direcao(f, abre, d); const wall = this.map.ray(o, d, 150); let best = null, who = null;
-      for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
-      if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
-      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito]);
+      this.direcao(f, abre, d); const A = this.bala(f, w, 150);
+      if (A.quem) { const q = soma.get(A.quem) || { dano: 0, part: A.part }; q.dano += w.dmg * A.forca * Math.pow(w.falloff, A.dist / 1.4) * (A.part === 'head' ? w.head : A.part === 'legs' ? 0.75 : 1); if (A.part === 'head') q.part = 'head'; soma.set(A.quem, q); }
+      this.emit(k ? 'z-chumbo' : 'shot', f, A.fim[0], A.normal, A.feito); this.contaTrechos(f, A);
     }
     this.coice(f); f.sinceShot = 0;
-    this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
-    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name);
+    for (const [t, q] of soma) this.damage(t, q.dano, f, q.part, w.pen, w.name);
     return true;
   }
   damage(t, dmg, by, part, pen, how) {
@@ -309,15 +318,18 @@ export class Game {
       f.cool -= dt; f.sinceShot += dt;
       const calm = f.sinceShot > 60 / (f.weapon.rpm || 600) + 0.06;
       if (calm) f.shots = Math.max(0, f.shots - dt * 22);
-      const k = Math.exp(-(calm ? 9 : 1.6) * dt);
+      const k = Math.exp(-(calm ? f.weapon.coice.volta : 1.6) * dt);
       f.punch.x *= k; f.punch.y *= k;
       if (f.reloading > 0 && f.weapon.bomba) { // cartucho a cartucho
         const R = f.rec, i = clamp(Math.floor(((R.t - f.reloading) / R.k - BOMBA.entra) / BOMBA.cada + 0.24), 0, R.n);
         if (i > R.postos) { const n = Math.min(f.gun.reserve, Math.floor((i * R.falta) / R.n) - Math.floor((R.postos * R.falta) / R.n)); f.gun.ammo += n; f.gun.reserve -= n; R.postos = i; this.emit('cartucho', f); }
       }
-      if (f.reloading > 0 && (f.reloading -= dt) <= 0) {
-        const g = f.gun, n = Math.min(f.weapon.mag - g.ammo, g.reserve);
-        g.ammo += n; g.reserve -= n; f.reloading = 0;
+      const g = f.gun, w = f.weapon;
+      if (g.etapa && !f.reloading && f.alive && f.cool <= 0 && !(f.use > 0)) this.reload(f); // voltou à arma com a recarga pela metade: termina
+      if (f.reloading > 0) {
+        f.reloading -= dt; const etapa = w.bomba ? '' : avancaRecarga(w, g, f.rec, 1 - Math.max(0, f.reloading) / f.rec.t);
+        if (etapa) this.emit('peca', f, etapa);
+        if (f.reloading <= 0) f.reloading = 0;
       }
     }
   }

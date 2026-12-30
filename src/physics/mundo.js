@@ -59,6 +59,18 @@ export class Mundo {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const casa = this.casas[j * this.nx + i]; for (let k = 0; k < casa.length; k++) { const a = casa[k].min, b = casa[k].max; if (b.y <= y + 1e-6 && b.y > topo && x + r > a.x && x - r < b.x && z + r > a.z && z - r < b.z) topo = b.y; } }
     return topo;
   }
+  /** Caixa que contém o ponto, sem contar as que deixam tiro passar, ou null */
+  contem(x, y, z) {
+    const casa = this.casas[this.casaZ(z) * this.nx + this.casaX(x)];
+    for (let k = 0; k < casa.length; k++) { const s = casa[k], a = s.min, b = s.max; if (!s.vaza && x > a.x && x < b.x && y > a.y && y < b.y && z > a.z && z < b.z) return s; }
+    return null;
+  }
+  /** De dentro da caixa `s`, quanto falta até sair dela no rumo `d`. A face da saída fica em `eixo` */
+  saida(s, o, d) {
+    let t = Infinity; this.eixo = -1;
+    for (let e = 0; e < 3; e++) { const v = d.getComponent(e); if (Math.abs(v) < 1e-9) continue; const q = ((v > 0 ? s.max : s.min).getComponent(e) - o.getComponent(e)) / v; if (q < t) { t = q; this.eixo = e; } }
+    return Math.max(0, t);
+  }
   overlaps(p, r, h) { return this.toca(p.x, p.y, p.z, r, h); }
 
   /** Distância do ponto até a primeira caixa ou o chão, no rumo `d` (tamanho 1), até `max`. Não cria objeto nenhum: roda centenas de vezes por quadro */

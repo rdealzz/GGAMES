@@ -57,7 +57,7 @@ const COMUM = `#include <common>
 // gG = inclinação do grão no espaço da mão; gA = altura contínua, em metros
 const RELEVO = `vec3 g=vJ0*gG.x+vJ1*gG.y+vJ2*gG.z; g/=max(length(vJ0),1e-5); g-=normal*dot(g,normal); normal=normalize(normal-g);
   vec3 q=-vViewPosition,dx=dFdx(q),dy=dFdy(q),r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(gA)*r1+dFdy(gA)*r2));`;
-const OCLUI = '{reflectedLight.indirectDiffuse*=mix(vec3(oc),pow(vec3(oc),vec3(.62,1.02,1.16)),PE);reflectedLight.indirectSpecular*=oc*oc;}', SEM_BORRAO = '#include <dithering_fragment>\ngl_FragColor.a=2.;';
+const OCLUI = '{reflectedLight.indirectDiffuse*=mix(vec3(oc),pow(vec3(oc),vec3(.80,1.,1.08)),PE);reflectedLight.indirectSpecular*=oc*oc;}', SEM_BORRAO = '#include <dithering_fragment>\ngl_FragColor.a=2.;';
 
 // A luz do céu vem mais de cima e da esquerda de quem joga: um lado da mão clareia e o outro escurece, em qualquer mapa
 const CONTRASTE = `{ float k=dot(normal,normalize(vec3(-.42,.80,.42))),q=smoothstep(-.85,.95,k); reflectedLight.indirectDiffuse*=mix(.34,1.42,q)*mix(SOMBRA,LUZ,smoothstep(-.4,.5,k)); }`;
@@ -68,11 +68,11 @@ const PELE_LUZ = `#include <lights_physical_pars_fragment>
   vec3 gN;float gDedo,gUnha,gCav,gSom=1.;
   float brilho(vec3 N,vec3 V,vec3 L,float r,float f0){ float a=r*r; vec3 H=normalize(V+L); float vh=saturate(dot(V,H)); return D_GGX(a,saturate(dot(N,H)))*V_GGX_SmithCorrelated(a,saturate(dot(N,L)),saturate(dot(N,V)))*(f0+(1.-f0)*pow(1.-vh,5.)); }
   void RE_Pele(const in IncidentLight dl,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 cc,const in PhysicalMaterial m,inout ReflectedLight r){
-    vec3 L=dl.direction,W=mix(vec3(.17,.065,.03),vec3(.50,.20,.09),gDedo)*(1.-gUnha*.7); float kn=dot(N,L),kg=dot(gN,L);
+    vec3 L=dl.direction,W=mix(vec3(.17,.065,.03),vec3(.34,.165,.09),gDedo)*(1.-gUnha*.7); float kn=dot(N,L),kg=dot(gN,L);
     vec3 k=mix(vec3(kg),vec3(kn),vec3(.45,.75,.95)),f=pow(clamp((k+W)/(1.+W),0.,1.),1.+W)*(2.+W)/(2.+2.*W);
-    float s=mix(gSom,1.,smoothstep(.10,-.06,kg)*.75); vec3 S=pow(vec3(s),vec3(.55,.92,1.))*dl.color; // a borda da sombra da arma também sangra
+    float s=mix(gSom,1.,smoothstep(.10,-.06,kg)*.55); vec3 S=pow(vec3(s),vec3(.74,.95,1.))*dl.color; // a borda da sombra da arma também sangra
     r.directDiffuse+=S*f*m.diffuseContribution*RECIPROCAL_PI;
-    r.directDiffuse+=dl.color*mix(gSom,1.,.4)*pow(saturate(dot(V,-normalize(L+gN*.4))),3.)*gDedo*(1.-gUnha)*vec3(.20,.030,.010); // dedo contra a luz
+    r.directDiffuse+=dl.color*mix(gSom,1.,.4)*pow(saturate(dot(V,-normalize(L+gN*.4))),3.)*gDedo*(1.-gUnha)*vec3(.11,.026,.011); // dedo contra a luz
     float e=mix(brilho(N,V,L,m.roughness,.028)*.80+brilho(normalize(mix(gN,N,.7)),V,L,m.roughness*.56,.028)*.34,brilho(N,V,L,m.roughness,.045),gUnha);
     r.directSpecular+=dl.color*gSom*saturate(kn)*e*gCav; }
   #undef RE_Direct
@@ -96,19 +96,20 @@ export function materialPele(lado, { cor, relevo }, quadro) {
         UN=max(max(max(unha(d,vec2(-.0563,-.1660),vec2(.0062,.0068)),unha(d,vec2(-.0121,-.1826),vec2(.0064,.0070))),max(unha(d,vec2(.0254,-.1730),vec2(.0060,.0066)),unha(d,vec2(.0487,-.1394),vec2(.0050,.0056)))),unha(d,vec2(-.0915,-.0775),vec2(.0076,.0082)))*smoothstep(.2,.45,vE.x);
         vec3 g=tres(tPele,p,w,34.);float h=gH,poro=gB,s1=nn(p*26.),s2=nn(p*75.),s3=nn(p*9.+4.);
         C=mix(C,C*C*1.45,.45*(1.-UN*.6))*tom*mix(vec3(1.14,1.17,1.24),vec3(1.),dor*(.6+.4*braco)+(1.-dor)*braco*.45); // sol nas costas da mão, palma mais clara
-        C=mix(C,C*vec3(1.10,.86,.82),smoothstep(.45,.85,s2*.55+s3*.45)*.45*(1.-UN)); C*=.93+.14*s1; // sangue mais perto da superfície
+        C=mix(C,C*vec3(1.06,.90,.87),smoothstep(.45,.85,s2*.55+s3*.45)*.45*(1.-UN)); C*=.93+.14*s1; // sangue mais perto da superfície
         C*=1.-(1.-h)*.16*(1.-UN); C*=1.-.24*poro*fino*(1.-UN); C*=mix(.80,1.06,smoothstep(.40,.66,h0)); // fundo dos vincos e dos poros
         float pl=texture2D(tPelos,d*vec2(17.,-17.)+vec2(.37,.1)).r*dor*(smoothstep(.02,.10,p.z)*(.55+.6*s1)+.12*smoothstep(-.02,-.06,p.z)*step(-.13,p.z)); gA=pl*.00010*fino; C=mix(C,vec3(.040,.022,.014),clamp(pl,0.,1.)*.72);
-        oc=1.-smoothstep(.03,.40,vE.y)*.60; C*=mix(vec3(1.),vec3(.84,.62,.56),smoothstep(.05,.42,vE.y)); if(vE.z>-.02){float s=smoothstep(-.0065,0.,vE.z);C*=1.-.40*s;oc*=1.-.55*s;} // sombra na borda da luva
+        { float lua=max(max(max(unha(d,vec2(-.0563,-.1600),vec2(.0040,.0026)),unha(d,vec2(-.0121,-.1764),vec2(.0041,.0027))),max(unha(d,vec2(.0254,-.1672),vec2(.0038,.0025)),unha(d,vec2(.0487,-.1344),vec2(.0031,.0021)))),unha(d,vec2(-.0915,-.0702),vec2(.0050,.0032))); C=mix(C,C*vec3(1.08,1.16,1.18),lua*UN*.8); C*=1.-.9*UN*(1.-UN); } // meia-lua e linha da cutícula
+        oc=1.-smoothstep(.03,.40,vE.y)*.60; C*=mix(vec3(1.),vec3(.84,.71,.66),smoothstep(.05,.42,vE.y)); if(vE.z>-.02){float s=smoothstep(-.0065,0.,vE.z);C*=1.-.40*s;oc*=1.-.55*s;} // sombra na borda da luva
         R=.47-.10*h+.16*s1+(.5-h0)*.5; R=mix(R,.36,smoothstep(.55,.9,s2)*.4*(1.-braco*.5)); R=mix(R,.20,UN); gG=g*mix(.27,.02,UN)*fino; PE=1.-UN*.5; diffuseColor.rgb=C; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(R,.05,1.);').replace('#include <normal_fragment_maps>', `{${RELEVO.replace('dFdx(gA)', '(dFdx(gA)+dR.x)').replace('dFdy(gA)', '(dFdy(gA)+dR.y)')}}`)
       .replace('#include <lights_physical_pars_fragment>', PELE_LUZ).replace('#include <lights_fragment_begin>', 'gN=nonPerturbedNormal;gUnha=UN;gCav=oc;gDedo=max(smoothstep(-.085,-.115,vP.w),smoothstep(-.050,-.066,vP.x)*step(vP.y,-.02));\n' + PELE_SOMBRA)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        ${CONTRASTE.replace('SOMBRA', 'vec3(.96,.80,.76)').replace('LUZ', 'vec3(1.02,1.,.985)')}
+        ${CONTRASTE.replace('SOMBRA', 'vec3(.96,.87,.84)').replace('LUZ', 'vec3(1.02,1.,.985)')}
         { float fr=pow(1.-saturate(dot(normal,geometryViewDir)),3.5); reflectedLight.indirectSpecular+=reflectedLight.indirectDiffuse*fr*.55*(.4+.6*saturate(dot(normal,vec3(-.3,.9,.2))))*oc; } // óleo e penugem na contraluz`)
       .replace('#include <aomap_fragment>', OCLUI).replace('#include <dithering_fragment>', SEM_BORRAO);
   };
-  m.customProgramCacheKey = () => 'pele4'; return m;
+  m.customProgramCacheKey = () => 'pele5'; return m;
 }
 
 /** Luva: cor e relevo pintados em luvas.js, grão de pano ou couro por cima. `U` guarda as texturas, trocadas quando muda a luva */

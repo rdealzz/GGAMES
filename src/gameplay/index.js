@@ -137,7 +137,7 @@ export async function start(root, exit) {
   const radar = $('.u-radar').getContext('2d');
   const toque = new Toque(input, on, { pausa: () => showPause(), loja: () => toggleBuy(!buyOpen), lojaAberta: () => buyOpen, vivo: () => !!game?.player.alive }); ui.hud.append(toque.el);
   const text = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
-  const crossBars = [...ui.cross.children]; let crossGap = -1;
+  const crossBars = [...ui.cross.children]; let crossGap = -1, crossSai = '';
 
   function say(title, sub = '', secs = 2.4) { ui.msg.children[0].textContent = title; ui.msg.children[1].textContent = sub; ui.msg.classList.add('show'); msgT = secs; }
   const viewed = () => {
@@ -163,6 +163,12 @@ export async function start(root, exit) {
         if (!own) ef.clarao(from, w.mudo ? 0.14 : 0.5);
         if (normal) { bate(end, normal, feito, w.chumbos ? 0.6 : clamp(w.dmg / 40, 0.7, 1.6)); if (Math.random() < 0.3) audio.burst({ freq: feito === 'metal' ? 5200 : 3000, type: 'bandpass', gain: 0.12 * at(end, 25).gain, pan: at(end).pan, dur: 0.06 }); }
       }
+    }
+    if (type === 'bala') { // o tiro continuou depois da primeira batida (ver balistica.js)
+      const [f, como, de, ate, normal, feito, sai] = a, chumbo = f.weapon.chumbos, forte = chumbo ? 0.4 : 0.75;
+      if (!chumbo || Math.random() < 0.4) ef.risco(de, ate, como === 'raspa' ? [6, 3, 1] : undefined);
+      if (sai) bate(de, sai, sai[2], forte * 1.2); if (normal) bate(ate, normal, feito, forte);
+      if (como === 'raspa') { const s = at(de, 40); for (let i = 0; i < 5; i++) ef.faisca(de, eixoN.copy(ate).sub(de).normalize(), 1.3); if (!chumbo || Math.random() < 0.3) audio.tone({ freq: 2600 + Math.random() * 900, to: 900, dur: 0.22, gain: 0.14 * s.gain, pan: s.pan, type: 'triangle' }); }
     }
     if (type === 'hurt') {
       const [t, by, part, dmg] = a;
@@ -191,8 +197,8 @@ export async function start(root, exit) {
     }
     if (type === 'cartucho') { const s = a[0] === p ? { gain: 0.42, pan: 0 } : at(a[0].pos, 14); audio.burst({ freq: 1500 + Math.random() * 250, type: 'bandpass', q: 2.4, gain: s.gain, pan: s.pan, dur: 0.045 }); audio.burst({ freq: 820, type: 'bandpass', q: 2, gain: s.gain * 0.7, pan: s.pan, dur: 0.05, delay: 0.05 }); }
     if (type === 'reload' && a[0].weapon.bomba) { if (a[0].rec.vazia) for (const [t, k] of [[0.34, 1250], [0.55, 1750]]) audio.burst({ freq: k, type: 'bandpass', q: 1.8, gain: 0.4 * (a[0] === p ? 1 : at(a[0].pos, 16).gain), dur: 0.07, delay: a[0].rec.t - (0.95 - t) * a[0].rec.k }); }
-    else if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
-    if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
+    if (type === 'peca') { const [f, etapa] = a, s = f === p ? { gain: 0.5, pan: 0 } : at(f.pos, 16), [k, k2] = { sai: [1500, 900], entra: [1100, 2300], ferrolho: [2100, 1350] }[etapa]; audio.burst({ freq: k, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05 }); audio.burst({ freq: k2, type: 'bandpass', q: 4, gain: s.gain * 0.5, pan: s.pan, dur: 0.035, delay: 0.035 }); } // o som sai quando a peça se mexe: recarga cortada não deixa som sobrando
+    if (type === 'equip') { vm.troca(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [p.weapon.coice.saca * 0.55, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
     if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
     if (type === 'bounce') audio.tone({ freq: 1300, to: 800, dur: 0.05, gain: 0.25 * at(a[0].pos, 25).gain, type: 'triangle' });
@@ -522,8 +528,9 @@ export async function start(root, exit) {
     // O que está na bolsa, em silhueta: a da mão acesa, as outras apagadas
     const bolsa = [v.guns[1]?.id, v.guns[2]?.id, v.slot, p.granada, p.fumaca, inv.knife].join();
     if (ui.slots.dataset.b !== bolsa) { ui.slots.dataset.b = bolsa; ui.slots.innerHTML = [1, 2, 3].filter((n) => v.guns[n]).map((n) => `<span class="${v.slot === n ? 'usa' : ''}">${icone(v.guns[n].id, v === p ? inv.knife : 'tatica')}<kbd>${n}</kbd></span>`).join('') + `<span class="gr">${p.granada ? `${p.granada > 1 ? `<b>${p.granada}</b>` : ''}${icone('granada')}<kbd>4</kbd>` : ''}${p.fumaca ? `${icone('fumaca')}<kbd>5</kbd>` : ''}</span>`; }
-    // A mira abre conforme a imprecisão real da arma
-    const gap = 3 + (v.inaccuracy() + (w.cone || 0)) * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360);
+    // A mira abre conforme a imprecisão real da arma, e sobe com o coice: sem mirar, a tela segue só parte do recuo e o resto aparece aqui. Ela marca sempre onde a bala vai
+    const px = (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360), gap = 3 + (v.inaccuracy() + (w.cone || 0)) * px, falta = (1 - (v === p ? lerp(0.55, 1, sua(v.ads)) : 0.55)) * px, sai = Math.abs(v.punch.x) + Math.abs(v.punch.y) < 2e-4 ? '0px' : `${(-v.punch.x * falta).toFixed(1)}px ${(-v.punch.y * falta).toFixed(1)}px`;
+    if (sai !== crossSai) ui.cross.style.translate = crossSai = sai;
     ui.cross.hidden = !v.alive || !!w.scope; ui.cross.style.opacity = v === p ? clamp(1 - v.ads * 2.4, 0, 1) : 1;
     const abre = Math.round(Math.min(gap, 90) * 4) / 4; if (abre !== crossGap) { crossGap = abre; crossBars.forEach((b, i) => (b.style.transform = `rotate(${i * 90}deg) translateY(${-abre}px)`)); }
     hitT -= dt; ui.hit.style.opacity = hitT > 0 ? 1 : 0;

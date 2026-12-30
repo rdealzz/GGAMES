@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
-import { WEAPONS, newGun } from '../weapons/weapons.js';
+import { WEAPONS, enche, newGun } from '../weapons/weapons.js';
 import { MIRA } from '../weapons/medidas.js';
 import { CORPO, altura, desliza, mover } from '../physics/movimento.js';
 
@@ -32,12 +32,14 @@ export class Fighter {
     this.hp = 100; this.alive = true; this.ground = true;
     this.crouch = this.agacha = this.cansa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
     this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.tiroAsk = 0; this.segura = false; this.safe = 0;
-    for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
+    for (const g of Object.values(this.guns)) if (g.ammo !== undefined) enche(g, WEAPONS[g.id]);
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
   }
   get gun() { return this.guns[this.slot]; }
   get weapon() { return this.gun.w || WEAPONS[this.gun.id]; } // no modo zumbis cada arma leva os próprios números
+  /** Segundos com a arma na mão até dar para mirar: arma pesada demora mais */
+  get levanta() { return this.weapon.coice.saca * 0.58; }
   get height() { return altura(this); }
   eye(out = eyeV) { return out.set(this.pos.x, this.pos.y + 1.64 - this.crouch * 0.5, this.pos.z); }
 
@@ -52,7 +54,7 @@ export class Fighter {
     this.slow = Math.max(0, this.slow - dt * 2.2);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
-    if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
+    if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > this.levanta ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
     mover(this, this.map.mundo, dt, wishX, wishZ, CORPO.correr * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (1 - this.slow * 0.55), walk, duck);
   }
   slide(k, d) { desliza(this, this.map.mundo, k, d); }

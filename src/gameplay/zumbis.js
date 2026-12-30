@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep, wrapAngle } from '../core/util.js';
 import { Fighter, RADIUS } from '../player/fighter.js';
 import { Game } from './game.js';
-import { WEAPONS } from '../weapons/weapons.js';
+import { WEAPONS, enche } from '../weapons/weapons.js';
+import { trajeto } from '../weapons/balistica.js';
 
 // ─────────────────────────────────────────────────────────────
 //  MODO ZUMBIS. Tudo que se equilibra está aqui em cima; as regras vêm depois.
@@ -248,15 +249,18 @@ export class Horda extends Game {
       if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
       this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
     }
-    const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads), saidas = [];
+    const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads);
     for (let k = 0; k < n; k++) {
-      this.direcao(f, abre, d); const muro = this.map.ray(o, d, 150), l = [];
-      for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(o, d, muro.dist); if (h) l.push([h.dist, z, h.part]); }
-      l.sort((a, b) => a[0] - b[0]); const usa = l.slice(0, w.fura || 1); let forca = 1;
-      for (const [dist, z, part] of usa) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * w.falloff ** (dist / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; }
-      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal, muro.feito]);
+      this.direcao(f, abre, d); const T = trajeto(this.map, o, d, w), fim = []; let sobra = w.fura || 1, forca = 1, normal = null;
+      for (let i = 0; i < T.n && sobra; i++) { // trecho a trecho: atrás de caixote a bala chega mais fraca
+        const t = T[i], l = []; for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(t.o, t.d, t.l); if (h) l.push([h.dist, z, h.part]); }
+        l.sort((a, b) => a[0] - b[0]); let ate = t.l;
+        for (const [dist, z, part] of l) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * t.forca * w.falloff ** ((t.antes + dist) / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; if (!--sobra) { ate = dist; break; } }
+        fim.push(t.o.clone().addScaledVector(t.d, ate)); if (!i) normal = sobra ? t.normal : null;
+      }
+      this.emit(k ? 'z-chumbo' : 'shot', f, fim[0], normal, T[0].feito); this.contaTrechos(f, { T, fim, quem: !sobra });
     }
-    this.coice(f); this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
+    this.coice(f);
     for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name);
     return true;
   }
@@ -294,7 +298,7 @@ export class Horda extends Game {
   }
   pega(tipo) {
     const p = this.player;
-    if (tipo === 'municao') { for (const g of Object.values(p.guns)) if (g.ammo !== undefined && !g.w.melee) { g.reserve = g.w.reserve; g.ammo = g.w.mag; } p.granada = Z.granadas; p.reloading = 0; }
+    if (tipo === 'municao') { for (const g of Object.values(p.guns)) if (g.ammo !== undefined && !g.w.melee) enche(g); p.granada = Z.granadas; p.reloading = 0; }
     if (tipo === 'subita' || tipo === 'dobro') this.efeito[tipo] = Z.efeito;
     if (tipo === 'bomba') { for (const z of this.zumbis) if (z.alive) this.mata(z, 'body', 'explosao', 'Bomba', false); this.ganha(Z.pontos.bomba); }
     if (tipo === 'carpinteiro') { for (const J of this.map.janelas) while (J.tabuas < Z.tabuas) { J.tabuas++; this.emit('z-tabua', J, 1, true); } this.ganha(Z.pontos.carpinteiro); }
@@ -337,7 +341,7 @@ export class Horda extends Game {
     if (it.tipo === 'porta') { this.map.abrePorta(it.P.id); this.map.nav.miraEm(p.pos); this.emit('z-porta', it.P); }
     if (it.tipo === 'gerador') { this.luz = true; this.emit('z-luz', it); }
     if (it.tipo === 'granada') { p.granada = Z.granadas; this.emit('z-compra'); }
-    if (it.tipo === 'arma') { const g = this.tem(it.id); if (g) { g.reserve = g.w.reserve; this.emit('z-compra'); } else this.recebe(arma(it.id, 0, p.bebidas)); }
+    if (it.tipo === 'arma') { const g = this.tem(it.id); if (g) { g.reserve = g.w.reserve + (g.etapa === 1 ? g.w.mag : 0); this.emit('z-compra'); } else this.recebe(arma(it.id, 0, p.bebidas)); }
     if (it.tipo === 'bebida') { p.bebidas.add(it.id); if (it.id === 'coco') this.cocos++; if (it.id === 'ferro') { p.vidaMax = Z.vidaFerro; p.hp = Z.vidaFerro; } if (it.id === 'caldo') p.folego = 1.14; for (const g of Object.values(p.guns)) g.w = numeros(g.id, g.nivel, p.bebidas); if (this.forja.arma) this.forja.arma.w = numeros(this.forja.arma.id, this.forja.arma.nivel, p.bebidas); p.cool = Math.max(p.cool, 0.9); this.emit('z-bebida', it.id); }
     if (it.tipo === 'caixa') { const c = this.caixa; if (c.estado === 'fechada') { c.usos++; c.t = 0; c.pato = c.usos > 3 && Math.random() < 0.18 + (c.usos - 4) * 0.12; c.premio = this.sorteiaArma(); c.estado = 'girando'; this.emit('z-caixa', 'abre'); } else { const g = arma(c.premio, 0, p.bebidas); c.estado = 'fechada'; this.recebe(g); this.emit('z-caixa', 'fecha'); } }
     if (it.tipo === 'forja') { const F = this.forja; if (F.estado === 'livre') { const g = p.gun, s = p.slot; F.arma = arma(g.id, g.nivel + 1, p.bebidas); F.antes = g; F.t = 0; F.estado = 'forjando'; delete p.guns[s]; const outra = p.guns[1] ? 1 : p.guns[2] ? 2 : 3; this.equip(p, outra); this.emit('z-forja', 'entra'); } else { const g = F.arma; F.arma = null; F.estado = 'livre'; this.recebe(g); this.emit('z-forja', 'sai'); } }
@@ -346,7 +350,7 @@ export class Horda extends Game {
   sorteiaArma() { const l = Object.entries(SORTE).filter(([id]) => !this.tem(id) && this.forja.arma?.id !== id); let x = Math.random() * l.reduce((s, [, n]) => s + n, 0); for (const [id, n] of l) if ((x -= n) <= 0) return id; return l[0][0]; }
   // Você leva duas armas e a faca: a nova ocupa o lugar vago ou o da arma na mão. Se já tem uma igual, fica com a melhor das duas, cheia
   recebe(g) {
-    const p = this.player, igual = [1, 2].find((k) => p.guns[k]?.id === g.id); if (igual && p.guns[igual].nivel > g.nivel) { const a = p.guns[igual]; a.ammo = a.w.mag; a.reserve = a.w.reserve; g = a; }
+    const p = this.player, igual = [1, 2].find((k) => p.guns[k]?.id === g.id); if (igual && p.guns[igual].nivel > g.nivel) { const a = p.guns[igual]; enche(a); g = a; }
     const s = igual || (!p.guns[1] ? 1 : !p.guns[2] ? 2 : p.slot !== 3 ? p.slot : p.last === 2 ? 2 : 1); if (p.slot !== s) p.last = p.slot; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
   }
   stepUso(dt, usa) {
