@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "arquivo": "vite build --mode arquivo",
     "preview": "vite preview",
     "carros": "node tools/carros.mjs",
     "esculpir": "node tools/esculpir.mjs",

@@ -9,7 +9,9 @@ npm install
 npm run dev
 ```
 
-`npm run build` gera um único arquivo `dist/index.html` com tudo dentro.
+`npm run build` gera a versão para a internet em `dist/`, em arquivos separados: precisa de um servidor (`npm run preview`).
+
+`npm run arquivo` gera um único `dist-arquivo/index.html` com tudo dentro, para abrir com dois cliques, sem internet.
 
 ## Jogos
 
