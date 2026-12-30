@@ -4,6 +4,7 @@ import { v3 } from '../../shared/esqueleto.js';
 import { Boneco, USO, montar } from '../../shared/boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
 import { buildGun, GUN_INFO } from './models.js';
+import { entre } from './soltos.js';
 
 // Elenco: cada time tem três pessoas, cada uma com a própria roupa. A malha de cada um é montada uma vez só
 const BASE = { sexo: 'm', peso: 0, cabelo: 'curto', sobrancelha: 1, estampa: 0, blusa: 'social', manga: 0.36, baixo: 'calca', cargo: true, pes: 'trilha', cano: true, luvas: 'couro', corLuva: '#26221f' };
@@ -43,7 +44,14 @@ export function tombar(b, d, dir) {
   return k;
 }
 
-const q2 = new THREE.Quaternion(), X = v3(1, 0, 0);
+/** Entrega à física um boneco que acabou de cair, na pose em que estava. Devolve o Ragdoll, ou null: aí vale a queda animada */
+export function solta(b, f, mundo) {
+  const r = mundo.derruba(b, f.vel), g = f.fim; if (!r || !g) return r;
+  if (g.sopro) r.explode(g.p.x, g.p.y, g.p.z, (l) => Math.min(6, 8 / (0.8 + l * l))); else { const J = Math.min(170, g.J * 9); r.impulso(g.d.x * J, g.d.y * J + J * 0.06, g.d.z * J, g.p.x, g.p.y, g.p.z); } // o tiro de verdade mal mexe num corpo: aqui ele empurra nove vezes mais, para se ver de onde veio
+  return r;
+}
+
+const q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), pp = v3(), X = v3(1, 0, 0), CANO = v3();
 
 export class Corpo extends Boneco {
   static leve = 1; // nos níveis baixos o modelo leve entra mais perto: ele também é desenhado nos dois mapas de sombra
@@ -140,14 +148,27 @@ export class Corpo extends Boneco {
   sombra(v) { if (v === (this.fazSombra ?? true)) return; this.fazSombra = v; this.root.traverse((o) => { if (o.isMesh) o.castShadow = v && (o.userData.sombra ??= o.castShadow); }); }
   follow(f, dt, cam) {
     const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel;
-    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; }
+    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; this.levanta(); }
     f.fall = f.alive ? 0 : Math.min(1, f.fall + dt * 1.7);
-    this.root.position.copy(f.pos);
+    if (!f.alive) { // quem estava em pé no quadro anterior passa para a física na mesma pose
+      if (this.empe) { this.empe = false; this.mundo = f.map.mundo; if (cam.distanceTo(f.vis) < 45 && (this.rag = solta(this, f, this.mundo))) this.solto = this.mundo.larga(...this.pontoArma(), f.vel, this.curta()); }
+      if (this.rag) { const a = this.mundo.alfa; this.rag.aplica(a); this.armaSolta(a); if (!this.olhosFecham) { this.olhosFecham = true; this.rosto(0.4, { sono: 1.2 }); } const d = cam.distanceTo(this.root.position) * Boneco.zoom; this.lod(d * Corpo.leve); this.sombra(Corpo.leve === 1 || d < 28); return; }
+    }
+    this.root.position.copy(f.vis);
     this.root.rotation.y = f.yaw + Math.PI;
     this.setGun(f.gun.id);
     const k = f.alive ? 1 : 0;
     this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0, since: f.sinceShot });
-    const longe = cam.distanceTo(f.pos) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
+    this.empe = f.alive; const longe = cam.distanceTo(f.vis) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
   }
-  dispose() { this.gun.clear(); super.dispose(); }
+  // ── Arma que escapa da mão ──
+  curta() { const h = GUN_INFO[this.gunId]?.hold; return h === 'pistol' || h === 'knife'; }
+  meioArma() { return CANO.set(0, this.curta() ? -0.02 : -0.03, this.curta() ? -0.03 : -0.1); }
+  pontoArma() { const q = q3.copy(this.root.quaternion).multiply(this.gun.quaternion); return [pp.copy(this.gun.position).multiplyScalar(this.root.scale.x).applyQuaternion(this.root.quaternion).add(this.root.position).add(this.meioArma().applyQuaternion(q)), q]; }
+  armaSolta(k) {
+    const b = this.solto; if (!b || b.some) { this.gun.visible = false; return; } entre(b, k, pp, q3); pp.sub(this.meioArma().applyQuaternion(q3)).sub(this.root.position); q2.copy(this.root.quaternion).invert();
+    this.gun.position.copy(pp).applyQuaternion(q2).divideScalar(this.root.scale.x); this.gun.quaternion.copy(q2).multiply(q3);
+  }
+  levanta() { if (this.rag) { this.mundo.esquece(this.rag); if (this.solto) this.mundo.recolhe(this.solto); } this.rag = this.solto = null; this.empe = this.olhosFecham = false; }
+  dispose() { this.levanta(); this.gun.clear(); super.dispose(); }
 }

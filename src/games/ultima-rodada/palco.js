@@ -15,7 +15,7 @@ const cor3 = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const FONTE = 'Archivo Variable, Arial Black, sans-serif';
 
 // Junta caixas e cilindros por material; cada conjunto vira uma malha só
-class Molde {
+export class Molde {
   constructor() { this.p = {}; }
   por(m, g, c, esc = 1.6) {
     g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3), P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(n * 2);
@@ -139,7 +139,7 @@ export class Palco {
     if (it.tipo === 'subita') { M.por('i', new THREE.SphereGeometry(0.2, 22, 16).scale(0.92, 1, 1).translate(0, 0.07, 0), '#fff2c0'); M.cx('i', 0.2, 0.14, 0.2, 0, -0.13, 0.04, '#fff2c0', 0.03); for (const s of [-1, 1]) M.por('i', new THREE.SphereGeometry(0.058, 14, 10).translate(s * 0.078, 0.05, 0.165), '#1a1c05'); for (let i = -1; i < 2; i++) M.cx('i', 0.012, 0.09, 0.02, i * 0.05, -0.16, 0.14, '#1a1c05', 0.002); }
     if (it.tipo === 'bomba') { M.por('i', new THREE.SphereGeometry(0.16, 22, 16).scale(1, 1.5, 1), '#8fae2a'); for (let i = 0; i < 4; i++) M.cx('i', 0.02, 0.2, 0.17, Math.sin(i * 1.571) * 0.1, 0.27, Math.cos(i * 1.571) * 0.1, A, 0.004, 0, i * 1.571); M.cl('i', 0.05, 0.05, 0.12, 0, 0.24, 0, B); }
     if (it.tipo === 'carpinteiro') { M.cx('i', 0.055, 0.52, 0.055, 0, -0.05, 0, '#d99b4a', 0.015, 0, 0, 0.5); M.cx('i', 0.3, 0.12, 0.12, -0.12, 0.2, 0, '#e8f0d0', 0.02, 0, 0, 0.5); }
-    M.fecha(g, { i: m }); const h = this.brilho('#a8ff2a', 0.3); h.scale.setScalar(1.7); h.position.y = 0.05; const r = new THREE.Group(); r.position.copy(it.pos).setY(0.95); r.add(g, h); r.userData = { g, h }; this.g.add(r); this.itens.set(it, r);
+    M.fecha(g, { i: m }); const h = this.brilho('#a8ff2a', 0.3); h.scale.setScalar(1.7); h.position.y = 0.05; const r = new THREE.Group(); r.position.copy(it.pos); r.position.y += 0.95; r.add(g, h); r.userData = { g, h }; this.g.add(r); this.itens.set(it, r);
   }
 
   // ── Sons ──
@@ -184,7 +184,7 @@ export class Palco {
     for (const [o, a, b] of this.expostas || []) { a.visible = o.distanceToSquared(j.player.pos) < 30; b.visible = !a.visible; } // a mais de 5 m basta a arma simplificada
     this.prato.position.y = Fj.estado === 'pronta' ? 1.24 + Math.sin(t * 2.2) * 0.03 : 1.08; if (this.fogo) this.fogo.color.setScalar((this.luzK || 0.02) * (0.85 + 0.15 * Math.sin(t * 9) + (Fj.estado === 'forjando' ? 0.5 : 0)));
     // Itens no chão e bolas de energia
-    for (const [it, r] of this.itens) { if (it.fim || it.t <= 0) { this.g.remove(r); r.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); r.userData.h.material.dispose(); this.itens.delete(it); continue; } r.userData.g.rotation.y = t * 2.2; r.position.y = 0.95 + Math.sin(t * 2.6) * 0.06; r.visible = it.t > 7 || Math.sin(it.t * (it.t > 3 ? 9 : 18)) > -0.2; r.userData.h.material.opacity = 0.26 + Math.sin(t * 5) * 0.08; }
+    for (const [it, r] of this.itens) { if (it.fim || it.t <= 0) { this.g.remove(r); r.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); r.userData.h.material.dispose(); this.itens.delete(it); continue; } r.userData.g.rotation.y = t * 2.2; r.position.y = it.pos.y + 0.95 + Math.sin(t * 2.6) * 0.06; r.visible = it.t > 7 || Math.sin(it.t * (it.t > 3 ? 9 : 18)) > -0.2; r.userData.h.material.opacity = 0.26 + Math.sin(t * 5) * 0.08; }
     for (const b of j.orbes) if (!this.orbes.has(b)) { const s = this.brilho('#c9f04b', 1); s.scale.setScalar(0.55); const n = this.brilho('#ffffff', 1); n.scale.setScalar(0.5); s.add(n); this.g.add(s); this.orbes.set(b, s); }
     for (const [b, s] of this.orbes) { if (!j.orbes.includes(b)) { this.g.remove(s); s.material.dispose(); this.orbes.delete(b); continue; } s.position.copy(b.pos); if (Math.random() < dt * 60) this.puff(b.pos, 0x9fdc3a, 0.3, 0.25, 0.2, 0.6); }
   }

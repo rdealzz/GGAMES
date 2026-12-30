@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { Brain, LEVELS } from './bot.js';
 import { Fighter } from './fighter.js';
+import { voa } from './fisica/arremesso.js';
+import { PASSO } from './fisica/materiais.js';
 import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
 export const MODES = { rodadas: { name: 'Rodadas', note: '4 contra 4: invadir ou proteger os terminais' }, mata: { name: 'Mata-mata', note: 'Cada um por si, volta em 3 segundos, armas livres' }, zumbis: { name: 'Zumbis', note: 'Sobreviva à horda: ganhe dinheiro, abra portas e evolua as armas' } };
 const d = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3();
+// Embalo da bala em N·s: o corpo leva o mesmo empurrão que a parede ou a caixa levaria
+export const empurra = (w, forte) => (w.melee ? (forte ? 22 : 12) : w.chumbos ? 2.2 : 1.5 + w.dmg * 0.085), golpe = (p, d, J) => ({ p: p.clone(), d: d.clone(), J });
 export const other = (t) => (t === 'mare' ? 'brasa' : 'mare');
 
 // Regras da partida. Não sabe nada de tela: avisa o que aconteceu por `emit`.
@@ -24,6 +28,8 @@ export class Game {
     this.round = 0;
     this.nades = [];
     this.smokes = [];
+    this.mundo = map.mundo; this.mundo.arruma(); this.mundo.som = (b, v, x, y, z, feito) => this.emit('batida', b, v, { x, y, z }, feito);
+    this.gente = () => this.fighters.filter((f) => f.alive);
   }
   povoa() {
     for (const team of ['mare', 'brasa']) for (const n of NAMES[team]) {
@@ -50,7 +56,7 @@ export class Game {
     for (let i = 0; i < 14; i++) { // o ponto mais longe dos inimigos e fora da vista deles
       const p = this.map.anywhere();
       let s = 60;
-      o.set(p.x, 1.5, p.z);
+      o.set(p.x, p.y + 1.5, p.z);
       for (const e of this.fighters) { if (e === f || !e.alive) continue; const r = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); s = Math.min(s, this.map.clear(o, e.eye(q)) ? r * 0.4 : r); }
       if (s > bs) { bs = s; best = p; }
     }
@@ -73,7 +79,7 @@ export class Game {
     this.phase = 'buy';
     this.time = RULES.buy;
     this.hack = null;
-    this.nades = []; this.smokes = [];
+    this.nades = []; this.smokes = []; this.mundo.arruma();
     const count = { T: 0, D: 0 }, site = Math.random() < 0.5 ? 'A' : 'B', posts = ['A', 'B', 'M', Math.random() < 0.5 ? 'A' : 'B'];
     for (const f of this.fighters) {
       if (f.alive === false) f.strip();
@@ -157,13 +163,14 @@ export class Game {
     if (!w.melee) this.coice(f);
     f.sinceShot = 0;
     const end = o.clone().addScaledVector(d, best ? best.dist : wall.dist);
-    this.emit('shot', f, end, best ? null : wall.normal, wall.feito);
+    this.emit('shot', f, end, best ? null : wall.normal, wall.feito, wall.corpo);
+    if (!best && wall.corpo) this.mundo.tiro(wall.corpo, end, d, empurra(w, heavy));
     if (who) {
       let dmg = w.dmg * (w.melee ? (heavy ? 1.45 : 1) : Math.pow(w.falloff, best.dist / 1.4));
       if (best.part === 'head') dmg *= w.head || 1.6;
       if (best.part === 'legs') dmg *= 0.75;
       if (w.melee && Math.cos(who.yaw - f.yaw) > 0.4) dmg *= 3; // golpe pelas costas
-      this.damage(who, dmg, f, best.part, w.pen ?? 0.8, w.name);
+      this.damage(who, dmg, f, best.part, w.pen ?? 0.8, w.name, golpe(end, d, empurra(w, heavy)));
     }
     return true;
   }
@@ -173,15 +180,16 @@ export class Game {
     for (let k = 0; k < w.chumbos; k++) {
       this.direcao(f, abre, d); const wall = this.map.ray(o, d, 150); let best = null, who = null;
       for (const t of this.fighters) { if (t === f || !t.alive || !this.enemy(f, t)) continue; const h = t.hit(o, d, best ? best.dist : wall.dist); if (h) { best = h; who = t; } }
-      if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
-      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito]);
+      if (who) { const s = soma.get(who) || { dano: 0, part: best.part }; s.fim = golpe(o.clone().addScaledVector(d, best.dist), d, empurra(w) * ((s.n = (s.n || 0) + 1))); s.dano += w.dmg * Math.pow(w.falloff, best.dist / 1.4) * (best.part === 'head' ? w.head : best.part === 'legs' ? 0.75 : 1); if (best.part === 'head') s.part = 'head'; soma.set(who, s); }
+      saidas.push([o.clone().addScaledVector(d, best ? best.dist : wall.dist), best ? null : wall.normal, wall.feito, wall.corpo]); if (!best && wall.corpo) this.mundo.tiro(wall.corpo, saidas.at(-1)[0], d, empurra(w));
     }
     this.coice(f); f.sinceShot = 0;
     this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
-    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name);
+    for (const [t, s] of soma) this.damage(t, s.dano, f, s.part, w.pen, w.name, s.fim);
     return true;
   }
-  damage(t, dmg, by, part, pen, how) {
+  /** `fim`: ponto, direção e força do golpe; é o que joga o corpo para trás */
+  damage(t, dmg, by, part, pen, how, fim = null) {
     if (!t.alive || this.phase === 'buy' || this.phase === 'done' || t.safe > 0) return;
     if (part !== 'legs' && t.armor > 0 && (part !== 'head' || t.helmet)) {
       const pass = dmg * pen;
@@ -194,7 +202,7 @@ export class Game {
     this.brain(t)?.hurt(by);
     this.emit('hurt', t, by, part, dmg);
     if (t.hp > 0) return;
-    t.hp = 0; t.alive = false; t.deaths++; t.use = 0; t.back = RULES.respawn;
+    t.fim = fim; t.hp = 0; t.alive = false; t.deaths++; t.use = 0; t.back = RULES.respawn;
     t.fallDir = Math.cos(Math.atan2(-(by.pos.x - t.pos.x), -(by.pos.z - t.pos.z)) - t.yaw) > 0 ? -1 : 1; // cai para longe do tiro
     if (this.enemy(by, t)) { by.kills++; by.money = Math.min(16000, by.money + (Object.values(WEAPONS).find((w) => w.name === how)?.reward ?? 300)); }
     this.emit('kill', by, t, how, part === 'head');
@@ -205,7 +213,7 @@ export class Game {
     f[type]--;
     f.eye(o);
     d.set(-Math.sin(f.yaw) * Math.cos(f.pitch), Math.sin(f.pitch) + 0.16, -Math.cos(f.yaw) * Math.cos(f.pitch)).normalize();
-    this.nades.push({ type, by: f, pos: o.clone().addScaledVector(d, 0.35), vel: d.clone().multiplyScalar(17).addScaledVector(f.vel, 0.6), fuse: type === 'granada' ? 1.6 : 1.8 });
+    this.nades.push({ type, by: f, pos: o.clone().addScaledVector(d, Math.max(0, Math.min(0.35, this.map.ray(o, d, 0.5).dist - 0.06))), vel: d.clone().multiplyScalar(15.5).addScaledVector(f.vel, 0.8), apos: o.clone(), q: new THREE.Quaternion(), aq: new THREE.Quaternion(), giro: new THREE.Vector3(Math.cos(f.yaw) * -9, 3, Math.sin(f.yaw) * 9), fuse: type === 'granada' ? 1.9 : 2 });
     this.emit('throw', f);
     return true;
   }
@@ -220,17 +228,7 @@ export class Game {
   }
   stepNades(dt) {
     for (const n of this.nades) {
-      n.vel.y -= 15 * dt;
-      for (const k of ['x', 'y', 'z']) {
-        n.pos[k] += n.vel[k] * dt;
-        q.set(n.pos.x, n.pos.y - 0.06, n.pos.z);
-        if (this.map.overlaps(q, 0.06, 0.12) || n.pos.y < 0.06) {
-          n.pos[k] -= n.vel[k] * dt;
-          if (Math.abs(n.vel[k]) > 1.5) this.emit('bounce', n);
-          n.vel[k] *= -0.42;
-          if (k === 'y') { n.vel.x *= 0.72; n.vel.z *= 0.72; n.pos.y = Math.max(0.06, n.pos.y); }
-        }
-      }
+      voa(this.map.col, n, dt, (n, v, s) => v > 0.8 && this.emit('bounce', n, v, s.feito));
       if ((n.fuse -= dt) > 0) continue;
       n.dead = true;
       if (n.type === 'fumaca') { const s = { pos: n.pos.clone(), age: 0 }; s.pos.y += 1.2; this.smokes.push(s); this.emit('smoke', s); continue; }
@@ -244,12 +242,27 @@ export class Game {
 
   estoura(n) {
     for (const t of this.fighters) {
-      if (!t.alive || (t !== n.by && !this.enemy(n.by, t))) continue;
-      q.set(t.pos.x, t.pos.y + 1, t.pos.z);
-      const dist = q.distanceTo(n.pos);
-      if (dist < 7.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.15), q)) this.damage(t, 100 * (1 - dist / 7.5) ** 0.8, n.by, 'body', 0.6, 'Granada');
+      q.set(t.pos.x, t.pos.y + 1, t.pos.z); const dist = q.distanceTo(n.pos); if (!t.alive || dist > 7.5 || !this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.15), q, false)) continue;
+      this.sopra(t, n.pos, dist);
+      if (t === n.by || this.enemy(n.by, t)) this.damage(t, 100 * (1 - dist / 7.5) ** 0.8, n.by, 'body', 0.6, 'Granada', { p: n.pos.clone(), sopro: true });
     }
+    this.mundo.explode(n.pos.x, n.pos.y, n.pos.z);
   }
+  // O ar da explosão empurra quem está por perto, com o quadrado da distância
+  sopra(t, p, dist) {
+    const v = Math.min(8, 14 / (0.8 + dist * dist)) / (t.esc ? t.esc ** 3 : 1), x = t.pos.x - p.x, z = t.pos.z - p.z, l = Math.hypot(x, z) || 1; if (v < 0.25) return; t.vel.x += (x / l) * v; t.vel.z += (z / l) * v; if (v > 1.4) { t.vel.y = Math.max(t.vel.y, 0) + v * 0.45; t.ground = false; }
+  }
+  // Queda: até uns 3 m não machuca; daí para cima dói conforme a velocidade da batida
+  queda(f) { const v = f.tombo; f.tombo = 0; if (v > 7.6 && f.alive) this.damage(f, (v - 7.6) * 24, f, 'legs', 1, 'Queda'); }
+  /** O que se move por conta própria. Vem depois de gente andar */
+  stepFisica(dt) {
+    for (const f of this.fighters) { if (!f.alive) f.inerte(dt); if (f.tombo) this.queda(f); }
+    this.mundo.avanca(dt, this.gente());
+  }
+  /** Antes de cada passo fixo: guarda as posições para a imagem poder ficar entre dois passos */
+  marca() { for (const f of this.fighters) f.marca(); }
+  /** Quanto falta (de 0 a 1) para o próximo passo: cada coisa aparece no meio do caminho */
+  mostra(alfa) { for (const f of this.fighters) f.mostra(alfa); this.mundo.alfa = Math.min(1, (this.mundo.sobra + alfa * PASSO) * 64); this.alfa = alfa; }
 
   // Segurar E no terminal: ataque invade, defesa desliga
   stepUse(dt, playerUse) {
@@ -316,6 +329,7 @@ export class Game {
     this.stepArmas(dt);
     for (const b of this.brains) if (b.f.alive) b.update(dt);
     this.stepNades(dt);
+    this.stepFisica(dt);
     this.stepUse(dt, playerUse);
     if (this.ffa) {
       for (const f of this.fighters) if (!f.alive && (f.back -= dt) <= 0) this.spawnFree(f);

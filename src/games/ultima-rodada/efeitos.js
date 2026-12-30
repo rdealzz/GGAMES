@@ -3,6 +3,7 @@ import { canvasTexture } from '../../shared/textures.js';
 import { tapaSombra } from '../../shared/post.js';
 import { comRebate } from './rebate.js';
 import { RUIDO } from '../../shared/receitas.js';
+import { G } from './fisica/materiais.js';
 
 // Tudo que nasce e some na partida: poeira, lascas, faíscas, furos de bala, cápsulas, riscos de tiro e clarões.
 // Cada tipo é uma malha só, com lugares fixos que vão sendo reaproveitados: um tiroteio não cria nem apaga objeto nenhum,
@@ -74,6 +75,8 @@ export class Efeitos {
   claridade(p, k = 1) { const m = this.map, L = this.luz; if (!m?.rebate) return L.fill(0.8); m.rebate.media(p, L); const s = m.ray(V.copy(p).addScaledVector(this.solDir, 0.08), this.solDir, 60).dist >= 60 ? 0.62 : 0; L[0] = (L[0] / Math.PI + this.solCor.r * s) * k; L[1] = (L[1] / Math.PI + this.solCor.g * s) * k; L[2] = (L[2] / Math.PI + this.solCor.b * s) * k; return L; }
   limpa() { for (const k in this.vivos) this.vivos[k].length = 0; this.limpaFuros(); this.mPoeira.geometry.instanceCount = 0; for (const m of [this.mLascas, this.mFaiscas, this.mRiscos, this.mCaps]) m.count = 0; for (const s of this.sClarao) s.visible = false; }
   limpaFuros() { this.furo = 0; this.mFuros.count = 0; this.quente.length = 0; }
+  /** Altura do chão embaixo de uma peça miúda. Pergunta só de vez em quando: são dezenas delas */
+  chao(o) { if (!(o.espera-- > 0)) { o.espera = 7; o.y0 = this.map?.piso(o.p.x, o.p.y + 0.12, o.p.z) ?? 0; } return o.y0; }
   cria(lista, max, o) { const l = this.vivos[lista]; if (l.length >= max) l.shift(); l.push(o); return o; }
 
   puff(p, cor, tam, vida, sobe = 0.6, op = 0.7, luz = null) {
@@ -95,8 +98,8 @@ export class Efeitos {
     this.mFuros.instanceMatrix.needsUpdate = this.fA.needsUpdate = this.fB.needsUpdate = true;
   }
   /** Bala na parede: furo, lascas e o pó que sai na direção da parede */
-  impacto(p, n, qual, forte = 1) {
-    this.marca(p, n, qual, (qual === 'metal' ? 0.10 : 0.125) + Math.random() * 0.05); this.lasca(p, n, qual, forte);
+  impacto(p, n, qual, forte = 1, solto = false) { // no que se move não fica furo: ele flutuaria quando a peça saísse dali
+    if (!solto) this.marca(p, n, qual, (qual === 'metal' ? 0.10 : 0.125) + Math.random() * 0.05); this.lasca(p, n, qual, forte);
     if (qual === 'metal') return this.puff(P.copy(p).addScaledVector(n, 0.04), 0x8d8a86, 0.2, 0.22, 0.4, 0.28);
     const cor = COR.set((MATERIAL[qual] || MATERIAL.reboco)[4]).lerp(new THREE.Color(0xd9cfc0), 0.45).getHex(), L = this.claridade(p).slice(), l = this.vivos.poeira;
     for (const [d, tam, t, op, v] of [[0.05, 0.22, 0.32, 0.75, 1.7], [0.1, 0.42, 0.75, 0.42, 0.9], [0.14, 0.62, 1.25, 0.2, 0.45]]) { this.puff(P.copy(p).addScaledVector(n, d), cor, tam * (0.8 + forte * 0.25), t, 0.25, op, L); const o = l[l.length - 1]; o.vx += n.x * v; o.vy += n.y * v; o.vz += n.z * v; }
@@ -116,19 +119,19 @@ export class Efeitos {
     // Lascas caem, quicam e somem
     viva(L.lascas); this.mLascas.count = L.lascas.length; this.mLascas.visible = L.lascas.length > 0;
     L.lascas.forEach((o, i) => {
-      if (o.solto) { o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); o.q.multiply(Q.setFromAxisAngle(o.e, o.w * dt)); if (o.p.y < o.s * 0.5 && o.v.y < 0) { o.p.y = o.s * 0.5; o.v.y *= -0.32; o.v.x *= 0.55; o.v.z *= 0.55; o.w *= 0.45; if (Math.abs(o.v.y) < 0.35) o.solto = false; } }
+      if (o.solto) { o.v.y -= G * dt; o.p.addScaledVector(o.v, dt); o.q.multiply(Q.setFromAxisAngle(o.e, o.w * dt)); const h = this.chao(o) + o.s * 0.5; if (o.p.y < h && o.v.y < 0) { o.p.y = h; o.v.y *= -0.32; o.v.x *= 0.55; o.v.z *= 0.55; o.w *= 0.45; if (Math.abs(o.v.y) < 0.35) o.solto = false; } }
       const k = Math.min(1, o.t * 2.5) * o.s; M.compose(o.p, o.q, S.set(k * o.fino, k, k * (o.fino > 1 ? 0.5 : 1))); this.mLascas.setMatrixAt(i, M); this.mLascas.setColorAt(i, COR.setHex(o.c));
     });
     if (L.lascas.length) this.mLascas.instanceMatrix.needsUpdate = this.mLascas.instanceColor.needsUpdate = true;
     viva(L.faiscas); this.mFaiscas.count = L.faiscas.length; this.mFaiscas.visible = L.faiscas.length > 0;
-    L.faiscas.forEach((o, i) => { o.v.y -= 9.8 * dt; o.v.multiplyScalar(Math.exp(-dt * 2.4)); o.p.addScaledVector(o.v, dt); if (o.p.y < 0.01) { o.p.y = 0.01; o.v.y *= -0.4; } const v = o.v.length(), k = o.t / o.max; Q.setFromUnitVectors(Z, V.copy(o.v).divideScalar(v || 1)); M.compose(o.p, Q, S.set(0.0022, 0.0022, 0.02 + v * 0.018)); this.mFaiscas.setMatrixAt(i, M); this.mFaiscas.setColorAt(i, COR.setRGB(16 * k, 8.5 * k * k, 3 * k * k * k)); });
+    L.faiscas.forEach((o, i) => { o.v.y -= G * dt; o.v.multiplyScalar(Math.exp(-dt * 2.4)); o.p.addScaledVector(o.v, dt); const h = this.chao(o) + 0.01; if (o.p.y < h) { o.p.y = h; o.v.y *= -0.4; } const v = o.v.length(), k = o.t / o.max; Q.setFromUnitVectors(Z, V.copy(o.v).divideScalar(v || 1)); M.compose(o.p, Q, S.set(0.0022, 0.0022, 0.02 + v * 0.018)); this.mFaiscas.setMatrixAt(i, M); this.mFaiscas.setColorAt(i, COR.setRGB(16 * k, 8.5 * k * k, 3 * k * k * k)); });
     if (L.faiscas.length) this.mFaiscas.instanceMatrix.needsUpdate = this.mFaiscas.instanceColor.needsUpdate = true;
     viva(L.riscos); this.mRiscos.count = L.riscos.length; this.mRiscos.visible = L.riscos.length > 0;
     L.riscos.forEach((o, i) => { const k = 1 - o.t / o.max; Q.setFromUnitVectors(Z, o.d); M.compose(P.copy(o.a).addScaledVector(o.d, o.n / 2 + (o.l - o.n) * k), Q, S.set(0.007, 0.007, o.n)); this.mRiscos.setMatrixAt(i, M); this.mRiscos.setColorAt(i, COR.setRGB(...o.cor).multiplyScalar(0.7)); });
     if (L.riscos.length) this.mRiscos.instanceMatrix.needsUpdate = this.mRiscos.instanceColor.needsUpdate = true;
     viva(L.capsulas); this.mCaps.count = L.capsulas.length; this.mCaps.visible = L.capsulas.length > 0;
     L.capsulas.forEach((o, i) => {
-      if (o.w) { o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); o.q.premultiply(Q.setFromAxisAngle(o.e, o.w * dt)); if (o.p.y < 0.006 && o.v.y < 0) { o.p.y = 0.006; o.v.y *= -0.35; o.v.x *= 0.5; o.v.z *= 0.5; o.w *= 0.4; if (!o.hits++) o.tine?.(o.p); if (o.hits > 3) { o.w = 0; o.p.y = 0.0055; Q.setFromUnitVectors(CIMA, V.set(rnd(), 0, rnd()).normalize()); o.q.copy(Q); } } } // parada, ela fica deitada
+      if (o.w) { o.v.y -= G * dt; o.p.addScaledVector(o.v, dt); o.q.premultiply(Q.setFromAxisAngle(o.e, o.w * dt)); const h = this.chao(o) + 0.006; if (o.p.y < h && o.v.y < 0) { o.p.y = h; o.v.y *= -0.35; o.v.x *= 0.5; o.v.z *= 0.5; o.w *= 0.4; if (!o.hits++) o.tine?.(o.p); if (o.hits > 3) { o.w = 0; o.p.y = h - 0.0005; Q.setFromUnitVectors(CIMA, V.set(rnd(), 0, rnd()).normalize()); o.q.copy(Q); } } } // parada, ela fica deitada
       M.compose(o.p, o.q, S.setScalar(Math.min(1, o.t * 3))); this.mCaps.setMatrixAt(i, M);
     });
     if (L.capsulas.length) this.mCaps.instanceMatrix.needsUpdate = true;

@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` gera um único arquivo `dist/index.html` com tudo dentro.
+`npm run build` gera um único arquivo `dist/index.html` com tudo dentro. `npm test` confere a física.
 
 ## Jogos
 
@@ -43,6 +43,15 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
+
+#### Física
+A mesma física vale para você, os bots, os zumbis, as granadas e os objetos, em metros, quilos e segundos (gravidade de 9,81 m/s²).
+
+- **Andar**: leva um instante para arrancar e para frear, e o chão conta (madeira, metal e chapa seguram menos do que concreto). Sobe degraus de até 42 cm e escadas sem pular, acompanha rampas nos dois sentidos e escorrega em chapa íngreme.
+- **Pular**: 66 cm. Contra uma beirada um pouco mais alta, as mãos ajudam a subir; agachar no ar encolhe as pernas. Cair de mais de 3 m machuca, conforme a velocidade da batida.
+- **Empurrar**: caixas, papelão, pneus e tambores andam conforme o peso, com o corpo, com tiro ou com explosão. Portas de vaivém abrem com o corpo e voltam sozinhas. Tudo isso também tapa a vista dos bots.
+- **Granada**: quica e rola conforme o material. A explosão empurra pessoas, objetos, armas e corpos com o quadrado da distância, e parede no caminho abafa.
+- **Queda dos corpos**: ragdoll que parte da pose em que a pessoa estava, com o empurrão do tiro ou da explosão, e a arma cai da mão. No celular caem menos corpos ao mesmo tempo; os demais usam a queda animada.
 
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
@@ -103,7 +112,10 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
-- `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
+- `src/games/ultima-rodada/maps.js`: mapas desenhados em texto; a legenda das letras (escada, rampa, porta, objetos soltos) fica no começo do arquivo
+- `src/games/ultima-rodada/fisica/`: física, sem nada de tela. `materiais.js` tem gravidade, atrito e quique; `convexo.js` e `colisao.js`, as formas e o encontro com o mapa; `andar.js`, quem anda; `corpos.js`, caixas e portas; `ragdoll.js`, corpos caídos; `arremesso.js`, granadas; `planta.js`, medidas de escadas, rampas e portas; `mundo.js` junta tudo e guarda peso e tamanho dos objetos. Roda em passos fixos (1/128 s para pessoas, 1/64 s para objetos) e a imagem mostra o ponto entre dois passos
+- `src/games/ultima-rodada/soltos.js`: modelos do que se move (caixas, portas, granadas)
+- `testes/`: conferem a física e os mapas sem navegador (`npm test`)
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)

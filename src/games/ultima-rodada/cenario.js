@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Pecas } from './pecas.js';
 import { Fachada } from './fachadas.js';
 import { fundo } from './fundo.js';
+import { ALTO, LAJE, PORTA } from './fisica/planta.js';
 
 // Monta o que se vê de cada mapa. A colisão continua em map.js: aqui nada muda onde se anda nem onde a bala para.
 const C = 2, HDR = (r, g, b) => new THREE.Color(r, g, b), escolhe = (R, a) => a[Math.floor(R() * a.length)];
@@ -197,6 +198,39 @@ class Cenario {
     if (i % 2 === 0) { for (const s of [-1, 1]) { const F = new Fachada(p, this.R, 0, s, z + 1.4 + s * 0.05, x - 1.2, 2.4); F.cx('metal', 0, 2.4, 3.55, 4.03, -0.05, 0, '#16304d', { ch: 0.012 }); F.cola(i % 4 ? 'PLATAFORMA 2' : 'PLATAFORMA 1', 1.2, 3.56, 2.3, 0.46, 0.006); } for (const s of [-1, 1]) p.cano('metal', [[x + s, 4.03, z + 1.4], [x + s, 4.75, z + 1.4]], 0.012, '#9da19e', 6); } else { for (const s of [-1, 1]) { const F = new Fachada(p, this.R, s, 0, x + s * 0.09, z + 1, 1); p.geo('metal', new THREE.CylinderGeometry(0.4, 0.4, 0.17, 30).rotateZ(Math.PI / 2).translate(x, 3.75, z + 1.5), '#20302f'); F.cola('relogio', 0.5, 3.39, 0.72, 0.72, 0.004, '#ffffff'); } p.cano('metal', [[x, 4.15, z + 1.5], [x, 4.75, z + 1.5]], 0.02, '#20302f', 8); }
   }
 
+  // ── Peças em que se sobe: as medidas são as mesmas da colisão (fisica/planta.js) ──
+  estilo() { return { porto: ['concreto', '#cfc7b8', 'concreto', '#c2b8a6'], vila: ['cantaria', '#e0d5be', 'reboco', '#e4d8c0'], estacao: ['concreto', '#bdb8ae', 'tijolo', '#c9a99c'], quarentena: ['concreto', '#a9a398', 'concreto', '#97918a'] }[this.id]; }
+  tablado(r) {
+    const { p } = this, [mt, ct, mb, cb] = this.estilo(), H = ALTO.E, a = 0.05; p.em(H, r.x0, 0.8); p.caixa(mb, r.x0 + a, 0, r.z0 + a, r.x1 - a, H - 0.14, r.z1 - a, cb); this.lajota(r, H - 0.14, H, mt, ct, 0.02);
+    if (this.id !== 'vila') for (const [x0, z0, x1, z1] of [[r.x0 + 0.06, r.z0 + 0.06, r.x1 - 0.06, r.z0 + 0.16], [r.x0 + 0.06, r.z1 - 0.16, r.x1 - 0.06, r.z1 - 0.06]]) this.p.quad('pintura', [x0, H + 0.003, z0], [x1, H + 0.003, z0], [x1, H + 0.003, z1], [x0, H + 0.003, z1], [0, 1, 0], '#cfa52e');
+  }
+  lajota(r, y0, y1, m, c, ch) { const nx = Math.round((r.x1 - r.x0) / 1), nz = Math.round((r.z1 - r.z0) / 1); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.p.caixa(m, r.x0 + i + (i ? 0.003 : 0), y0, r.z0 + j + (j ? 0.003 : 0), r.x0 + i + 1 - 0.003, y1, r.z0 + j + 1 - 0.003, c, { ch }); }
+  escada(q) {
+    const { p } = this, ferro = q.ate === 'C', [mt, ct, mb, cb] = this.estilo(), L = q.dx ? q.x1 - q.x0 : q.z1 - q.z0, F = L / q.n, h = q.alt / q.n; p.em(q.alt, q.x0, 0.75);
+    const B = (m, u0, u1, y0, y1, l0, l1, c, o) => { const s = q.dx + q.dz, a = q.dx ? (s > 0 ? q.x0 : q.x1) : s > 0 ? q.z0 : q.z1, A = a + s * u0, E = a + s * u1; q.dx ? p.caixa(m, A, y0, q.z0 + l0, E, y1, q.z1 - l1, c, o) : p.caixa(m, q.x0 + l0, y0, A, q.x1 - l1, y1, E, c, o); };
+    for (let k = 0; k < q.n; k++) { const y = h * (k + 1), u = k * F; if (ferro) { B('chapa', u - 0.012, u + F, y - 0.035, y, 0.05, 0.05, '#aeb2ae', { ch: 0.01, deita: 1 }); B('metal', u + 0.012, u + 0.024, y - h, y - 0.035, 0.06, 0.06, '#4b5150'); } else { B(mb, u + 0.015, k === q.n - 1 ? u + F : u + F + 0.02, 0, y - 0.05, 0.03, 0.03, cb); B(mt, u, u + F + 0.015, y - 0.05, y, 0, 0, ct, { ch: 0.014 }); } }
+    if (ferro) for (const l of [0, 1]) { this.lateral(q, l, 0.05, '#c79a2f', 0.03); for (let k = 0; k < q.n; k += 3) { const u = (k + 0.5) * F; B('metal', u - 0.03, u + 0.03, 0, h * (k + 1) - 0.04, l ? 1.94 : 0.01, l ? 0.01 : 1.94, '#4b5150'); } }
+  }
+  // Chapa fechando o lado de uma escada ou rampa. sobra: quanto passa da linha dos degraus
+  lateral(q, l, e, c, sobra = 0, m = 'metal') {
+    const { p } = this, s = q.dx + q.dz, a = q.dx ? (s > 0 ? q.x0 : q.x1) : s > 0 ? q.z0 : q.z1, b = a + s * (q.dx ? q.x1 - q.x0 : q.z1 - q.z0), lado = q.dx ? (l ? q.z1 : q.z0) : l ? q.x1 : q.x0, d = l ? 1 : -1, P = (u, y, k) => (q.dx ? [u, y, lado - d * k] : [lado - d * k, y, u]), n = q.dx ? [0, 0, d] : [d, 0, 0], T = q.alt + sobra;
+    p.quad(m, P(a, 0, 0), P(b, 0, 0), P(b, T, 0), P(a, sobra, 0), n, c); if (e) { p.quad(m, P(a, 0, e), P(b, 0, e), P(b, T, e), P(a, sobra, e), n.map((v) => -v), c); const L = Math.abs(b - a), g = Math.hypot(L, q.alt); p.quad(m, P(a, sobra, 0), P(b, T, 0), P(b, T, e), P(a, sobra, e), q.dx ? [(-q.alt / g) * s, L / g, 0] : [0, L / g, (-q.alt / g) * s], c); }
+  }
+  rampa(q) {
+    const { p, id } = this, chapa = q.tipo === 'chapa', s = q.dx + q.dz, L = q.dx ? q.x1 - q.x0 : q.z1 - q.z0, g = Math.hypot(L, q.alt), n = q.dx ? [(-q.alt / g) * s, L / g, 0] : [0, L / g, (-q.alt / g) * s], [mt, ct, mb, cb] = this.estilo(), pau = !chapa && (id === 'porto' || id === 'quarentena'), a = q.dx ? (s > 0 ? q.x0 : q.x1) : s > 0 ? q.z0 : q.z1;
+    const P = (u, w, y = 0) => { const U = a + s * u * L, Y = u * q.alt + y; return q.dx ? [U, Y, q.z0 + w * (q.z1 - q.z0)] : [q.x0 + w * (q.x1 - q.x0), Y, U]; }, m = chapa ? 'chapa' : pau ? 'madeira' : mt, c = chapa ? '#c4c9c8' : pau ? '#c9ab82' : ct; p.em(q.alt, q.x0, chapa ? 0.35 : 0.8);
+    const N = pau ? 6 : 1; for (let i = 0; i < N; i++) { const w0 = i / N + (i ? 0.002 : 0), w1 = (i + 1) / N - (i < N - 1 ? 0.002 : 0); p.quad(m, P(0, w0), P(1, w0), P(1, w1), P(0, w1), n, c, pau && q.dx ? 1 : 0); }
+    for (const l of [0, 1]) this.lateral(q, l, 0, chapa ? '#5a6462' : pau ? '#a8865c' : cb, 0, chapa ? 'metal' : pau ? 'madeira' : mb);
+    if (pau) for (let u = 0.06; u < 1; u += 0.45 / L) { const v = u + 0.05 / L; p.quad('madeira', P(u, 0.04, 0.014), P(v, 0.04, 0.014), P(v, 0.96, 0.014), P(u, 0.96, 0.014), n, '#a8865c', 1); }
+    if (chapa) for (const w of [0.02, 0.96]) p.quad('metal', P(0, w, 0.006), P(1, w, 0.006), P(1, w + 0.02, 0.006), P(0, w + 0.02, 0.006), n, '#c79a2f');
+    if (!chapa && !pau) for (let u = 0.12; u < 0.98; u += 0.3 / L) p.quad(mt, P(u, 0.03, 0.003), P(u + 0.03 / L, 0.03, 0.003), P(u + 0.03 / L, 0.97, 0.003), P(u, 0.97, 0.003), n, '#8d867a');
+  }
+  batente(q) { // o vão da porta; as folhas são de soltos.js
+    const { p, id } = this, m = id === 'vila' ? 'madeira' : 'metal', c = id === 'vila' ? '#7a4f30' : '#3b4a4c', v = PORTA.vao / 2, H = PORTA.alta + 0.05, B = (M, a, b, y0, y1, e, k, o) => (q.deX ? p.caixa(M, q.x + a, y0, q.z - e, q.x + b, y1, q.z + e, k, o) : p.caixa(M, q.x - e, y0, q.z + a, q.x + e, y1, q.z + b, k, o)); p.em(PORTA.topo, q.x, 0.7);
+    B(m, -q.meia, q.meia, H, H + 0.12, 0.13, c, { ch: 0.012 }); B(id === 'vila' ? 'reboco' : 'chapa', -q.meia, q.meia, H + 0.12, PORTA.topo - 0.08, 0.1, id === 'vila' ? '#e2d5bb' : '#6f7f80'); B(m, -q.meia, q.meia, PORTA.topo - 0.08, PORTA.topo, 0.13, c, { ch: 0.012 });
+    for (const s of [-1, 1]) { B(m, s * v, s * (v - 0.012), 0, H, 0.13, c); if (q.meia > v + 0.1) { B(id === 'vila' ? 'reboco' : 'chapa', s * (v + 0.1), s * q.meia, 0, H, 0.1, id === 'vila' ? '#e2d5bb' : '#6f7f80'); B(m, s * v, s * (v + 0.1), 0, H, 0.13, c, { ch: 0.012 }); } }
+  }
+
   // ── Chão ──
   piso() {
     const { map, p, id, R } = this, { cols, rows, plan, w2, d2 } = map, T = { porto: ['laje', '#d9cfbf'], vila: ['pedra', '#ffffff'], estacao: ['laje', '#85868a'], quarentena: ['laje', '#9a958b'] }[id]; p.em(9, 0, 0.6); const Q = (m, x0, z0, x1, z1, y, c, dt = 0) => p.quad(m, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], c, dt); this.Q = Q;
@@ -240,6 +274,8 @@ export function montaCenario(map, material, adesivos) {
   map.rects('C').forEach((r, k) => { c.marca(r, 2.6, T.tall === 'conteiner' ? CONT[k % CONT.length] : T.tall === 'vagao' ? '#6b5a48' : '#a08058'); if (T.tall === 'vagao') return c.vagao(r, k); if (T.tall === 'barraca') return c.barraca(r, k); const w = r.x1 - r.x0, d = r.z1 - r.z0, n = Math.round(Math.min(w, d) / 2); for (let i = 0; i < n; i++) if (w >= d) c.conteiner(r.x0, r.z0 + (d * i) / n, r.x1, r.z0 + (d * (i + 1)) / n, k * 2 + i); else c.conteiner(r.x0 + (w * i) / n, r.z0, r.x0 + (w * (i + 1)) / n, r.z1, k * 2 + i); });
   map.rects('c').forEach((r) => { c.marca(r, 0.8, T.low === 'caixote' ? '#a58358' : '#58703f'); for (let x = r.x0; x < r.x1; x += C) for (let z = r.z0; z < r.z1; z += C) T.low === 'caixote' ? c.caixote(x + 1, z + 1) : c.canteiro(x + 1, z + 1); });
   map.rects('w').forEach((r) => { c.marca(r, 1.05, '#d8ccb6'); c.mureta(r); });
+  map.rects('E').forEach((r) => { c.marca(r, ALTO.E, '#a49c8e'); c.tablado(r); }); map.rects('_').forEach((r) => { const [mt, ct] = c.estilo(); p.em(1, r.x0, 0.8); c.lajota(r, 0, LAJE, mt, ct, 0.018); });
+  for (const q of map.planta.pecas) { c.marca(q, q.alt * 0.45, '#9a9488'); q.tipo === 'escada' ? c.escada(q) : c.rampa(q); } for (const q of map.planta.portas) c.batente(q);
   if (T.wall === 'casario') c.chafariz(map.rects('p')[0]); else map.rects('p').forEach((r, i) => (map.horda ? c.poste(r, i) : c.coluna(r, i))); map.janelas.forEach((J, i) => c.janela(J, i));
   c.alto(); for (const k in map.sites) c.terminal(map.sites[k]);
   const f = new Pecas(); fundo[map.id](f, map, map.random);
