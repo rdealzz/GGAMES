@@ -56,14 +56,14 @@ export class Corpo extends Boneco {
     this.colete.push(vestir(this, null, this.colete[0].material, 0, (p.kit[3] ??= coleteLeve(this, p.veste)))); this.lod(20);
     this.gun = new THREE.Group();
     this.root.add(this.gun);
-    this.crouch = 0; this.air = 0; this.lean = 0; this.pende = 0; this.recoil = 0; this.dead = 0; this.dip = new Spring(190, 20); this.vy = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3();
+    this.crouch = 0; this.air = 0; this.lean = 0; this.pende = 0; this.recoil = 0; this.dead = 0; this.dip = new Spring(190, 20); this.vy = 0; this.hipYaw = 0; this.breath = Math.random() * 6; this.legDir = v3(); this.sobra = 0; this.vez = Math.floor(Math.random() * 3);
     scene.add(this.root);
   }
   setGun(id) {
     if (this.gunId === id) return;
     this.gunId = id;
     this.gun.clear();
-    this.gun.add(buildGun(id, true, { ...this.looks?.(id), longe: true }));
+    this.gun.add(buildGun(id, true, { ...this.looks?.(id), longe: true })); this.aoArmar?.(this.gun);
   }
   /** s: { speed, vx, vz (no espaço do corpo), tx, tz (tranco: aceleração sentida, idem), passada, crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
   update(dt, s) {
@@ -139,16 +139,19 @@ export class Corpo extends Boneco {
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = this.perto.visible; this.colete[2].visible = this.longe.visible; } }
   // Copia o estado do combatente para o corpo
   sombra(v) { if (v === (this.fazSombra ?? true)) return; this.fazSombra = v; this.root.traverse((o) => { if (o.isMesh) o.castShadow = v && (o.userData.sombra ??= o.castShadow); }); }
-  follow(f, dt, cam) {
-    const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel;
-    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; }
+  /** `visto`: aparece na tela? Quem está atrás de parede ou fora do quadro só serve de sombra: vai no modelo leve e, longe, se mexe um quadro a cada três */
+  follow(f, dt, cam, visto = true) {
+    const P = this.root.position; let salto = Math.hypot(f.pos.x - P.x, f.pos.z - P.z) > 1.5;
+    P.copy(f.pos); this.root.rotation.y = f.yaw + Math.PI;
+    if (this.life !== f.lives) { this.life = f.lives; f.fall = 0; this.quieto = false; salto = true; }
     f.fall = f.alive ? 0 : Math.min(1, f.fall + dt * 1.7);
-    this.root.position.copy(f.pos);
-    this.root.rotation.y = f.yaw + Math.PI;
+    const perto = cam.distanceTo(f.pos), longe = perto * Boneco.zoom; this.lod(visto ? longe * Corpo.leve : 99); this.sombra(Corpo.leve === 1 || longe < 28);
+    this.sobra += dt; if (this.quieto || (!visto && perto > 10 && !salto && (this.vez = (this.vez + 1) % 3))) return; // já caiu e assentou: nada mais muda
+    dt = Math.min(0.1, this.sobra); this.sobra = 0;
+    const s = Math.sin(f.yaw), c = Math.cos(f.yaw), v = f.vel, k = f.alive ? 1 : 0, [tx, tz] = f.tranco();
     this.setGun(f.gun.id);
-    const k = f.alive ? 1 : 0, [tx, tz] = f.tranco();
     this.update(dt, { speed: k * Math.hypot(v.x, v.z), vx: k * (-c * v.x + s * v.z), vz: k * (-s * v.x - c * v.z), tx: -k * tx, tz: k * tz, passada: f.passada, crouch: f.crouch, ground: f.ground, vy: v.y, pitch: f.pitch, dead: f.fall, fallDir: f.fallDir, reload: f.reloading ? 1 - f.reloading / (f.rec?.t || f.weapon.reload) : 0, since: f.sinceShot });
-    const longe = cam.distanceTo(f.pos) * Boneco.zoom; this.lod(longe * Corpo.leve); this.sombra(Corpo.leve === 1 || longe < 28);
+    this.quieto = f.fall >= 1 && f.ground;
   }
   dispose() { this.gun.clear(); super.dispose(); }
 }

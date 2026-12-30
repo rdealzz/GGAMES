@@ -20,15 +20,32 @@ const TIPO = {
   tinta: `float f=nq(vO*820.),s=nq(vO*24.)*.6+nq(vO*70.)*.4;float g=smoothstep(.8,.88,vG*(.3+.72*nq(vO*70.)+.3*nq(vO*330.))),k=max(risco(vO,.3),risco(vO,-.7))*step(.5,nq(vO*13.));
     lasca=max(g,k*.8);c*=.9+.16*s;c=mix(c,vec3(.34,.335,.325),lasca);r=mix(r+(s-.5)*.12,.38,lasca);m=mix(m,.95,lasca);gH=-lasca*.00008;`,
 };
+// Versão leve (shared/leve.js): a mancha grande, o gasto das quinas e, na madeira, o veio. Sem grão nem risco
+const SO_LEVE = {
+  metal: `float s=nq(vO*24.),b=smoothstep(.66,.95,vG*(.5+.6*nq(vO*70.)))*.7;c*=.84+.3*s;r=clamp(r+(s-.5)*.2,.2,1.);c=mix(c,vec3(.36,.355,.345),b);r=mix(r,.32,b);m=mix(m,1.,b);`,
+  poli: `float s=nq(vO*40.),g=vG*smoothstep(.3,.75,nq(vO*110.));c*=.88+.22*s;c+=c*g*.55;r=clamp(r-(s-.42)*.25-g*.14,.25,1.);`,
+  aco: `float s=nq(vec3(vO.x*1500.,vO.y*1500.,vO.z*26.));c*=.92+.2*s;r=clamp(r-.03,.15,1.);`,
+  pau: `vec3 q=vO;float w=q.y+q.x*.55+.020*nq(vec3(q.xy*22.,q.z*5.)),a=smoothstep(.1,.95,.5+.5*sin(w*430.+2.2)),fi=nq(vec3(q.xy*900.,q.z*16.));c=mix(vec3(.085,.026,.010),vec3(.27,.098,.036),a*.24+fi*.46+.15);c=mix(c,vec3(.24,.15,.085),.35*vG);r=.46-.08*a;`,
+  tinta: `float s=nq(vO*24.);lasca=smoothstep(.8,.88,vG*(.45+.8*nq(vO*70.)));c*=.9+.16*s;c=mix(c,vec3(.34,.335,.325),lasca);r=mix(r,.38,lasca);m=mix(m,.95,lasca);`,
+};
 /** Dá a um material a superfície `tipo`. `cor` é um trecho opcional que troca a cor de base (pinturas) */
 export function acabar(mat, tipo, cor = '', extra = null, chave = '') {
   mat.onBeforeCompile = (s) => {
     extra?.(s); s.uniforms.caixaR = caixaRuido;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 gasto;varying vec3 vO;varying float vG,vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vG=gasto.x;vA=gasto.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gR,gM,lasca;' + RUIDO)
-      .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `{ float px=length(fwidth(vO)),fino=1.-smoothstep(.0006,.0022,px); vec3 c=diffuseColor.rgb; float r=roughness,m=metalness; gH=0.; lasca=0.; ${cor} ${TIPO[tipo]} float sj=(1.-smoothstep(.3,.85,vA))*(.55+.45*nq(vO*160.)); c=mix(c,c*.35+vec3(.016,.013,.010),sj*.75); r=mix(r,.92,sj*.6); m*=1.-sj*.6; diffuseColor.rgb=c; gR=r; gM=m; }`) // canto fundo junta pó e óleo seco
+      .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `{ float px=length(fwidth(vO)),fino=1.-smoothstep(.0006,.0022,px); vec3 c=diffuseColor.rgb; float r=roughness,m=metalness; gH=0.; lasca=0.; ${cor}
+#ifdef LEVE
+${SO_LEVE[tipo]} float sj=(1.-smoothstep(.3,.85,vA))*.78;
+#ifdef LEVE_VERNIZ
+r*=.6;
+#endif
+#else
+${TIPO[tipo]} float sj=(1.-smoothstep(.3,.85,vA))*(.55+.45*nq(vO*160.));
+#endif
+ c=mix(c,c*.35+vec3(.016,.013,.010),sj*.75); r=mix(r,.92,sj*.6); m*=1.-sj*.6; diffuseColor.rgb=c; gR=r; gM=m; }`) // canto fundo junta pó e óleo seco
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
-      .replace('#include <normal_fragment_maps>', '{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(gH)*r1+dFdy(gH)*r2);normal=normalize(abs(dt)*normal-g);}')
+      .replace('#include <normal_fragment_maps>', '\n#ifndef LEVE\n{vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(gH)*r1+dFdy(gH)*r2);normal=normalize(abs(dt)*normal-g);}\n#endif\n')
       .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\nvec3 clearcoatNormal=normalize(nonPerturbedNormal+sin(vO.yzx*640.+sin(vO.zxy*910.))*.012);\n#endif')
       .replace('#include <aomap_fragment>', '{float o=smoothstep(.0,.95,vA);reflectedLight.indirectDiffuse*=o;reflectedLight.indirectSpecular*=o*o;}')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-lasca;\n#endif');

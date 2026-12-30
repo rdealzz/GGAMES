@@ -6,14 +6,17 @@ import { Shell } from '../../shared/shell.js';
 import { store } from '../../shared/store.js';
 import { clamp, damp, lerp, wrapAngle } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
+import { Tapado } from '../../shared/tapado.js';
 import { TEAM_COLOR } from './fighter.js';
 import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from './corpo.js';
 import { Game, MODES, RULES } from './game.js';
 import { CELL, GameMap } from './map.js';
 import { MAPS } from './maps.js';
-import { GUN_INFO, MIRA, brass, loadArmas, buildGun, loadHands } from './models.js';
+import { GUN_INFO, MIRA, afinaArmas, brass, loadArmas, buildGun, loadHands } from './models.js';
 import { Lobby } from './lobby.js';
 import { desliga, religa, vesteRebate } from './rebate.js';
+import { LEVE, Troca } from '../../shared/leve.js';
+import { prontaMagra } from './magra.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from './superficies.js';
 import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
@@ -36,8 +39,9 @@ const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
-  await Promise.all([loadHands(), loadArmas(), loadGente()]); loadBodies();
-  const shell = new Shell(root, 'rodada'); shell.sombraAlterna = true;
+  await Promise.all([loadHands(), loadArmas(), loadGente(), prontaMagra]); loadBodies();
+  const shell = new Shell(root, 'rodada'); shell.sombraAlterna = shell.temLeve = true;
+  LEVE.on = shell.level < 2; shell.post.poeLeve(LEVE.on); if (LEVE.on) await afinaArmas();
   const { renderer, camera, input, audio, hud } = shell;
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
   let map = null, scene = null, radarImg = null, bodies = new Map(), palco = null, painel = null, mortos = new Map(), quadro = 0;
@@ -45,14 +49,20 @@ export async function start(root, exit) {
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
   let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1);
-  let scoreHold = false, spect = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
+  let scoreHold = false, spect = 0, hitT = 0, msgT = 0, beep = 0, olhou = false, sunT = 0, sunlit = 1, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
 
   const frente = new THREE.Vector3(), olhos = new Olhos();
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
   vm.prepare(); silhuetas(renderer);
+  const tapado = new Tapado(renderer), quadroCam = new THREE.Frustum(), olhar = new THREE.Matrix4(), bola = new THREE.Sphere(undefined, 1.5); // o que está atrás de prédio não é desenhado
+  // Aparece na tela? `q` é o registro da pessoa no Tapado
+  const naTela = (q) => { bola.center.copy(q.pos).y += 0.95; return !q.estava && quadroCam.intersectsSphere(bola); };
+  const foto = { p: new THREE.Vector3(1e9, 0, 0), t: 0, falta: 0 }; // reflexo na arma: de onde e quando foi tirado, e quantos lados faltam refazer
   const sonda = new Sonda(renderer, MAO, { lado: 128, longe: 140, perto: 0.1, rua: 7 }), luz = shell.post.luz;
   Object.assign(luz.som, { ao: 1, contato: 0.8, ar: 0.28, raio: 0.7, longe: 60, nevoa: 0.014 });
+  // Qualidade baixa usa a versão leve dos materiais (shared/leve.js): cenário, gente, armas na mão e lobby
+  const leveza = () => shell.level < 2, armas = new THREE.Group(), troca = new Troca(renderer, () => { armas.children = Object.values(vm.views); return [[scene, camera, scene], ...[...bodies.values(), ...mortos.values()].map((b) => [b.root, camera, scene]), [vm.scene, vm.cam, vm.scene], [armas, vm.cam, vm.scene], [lobby.cena, lobby.cam, lobby.cena]]; });
   shell.onResize = (w, h) => { vm.cam.aspect = w / h; vm.cam.updateProjectionMatrix(); };
   shell.resize();
 
@@ -63,7 +73,7 @@ export async function start(root, exit) {
     if (map?.id === id) return;
     if (map) { map.dispose(); clearFx(); }
     map = new GameMap(id, renderer, ladoMapa());
-    scene = map.scene; ef.usa(map);
+    scene = map.scene; tapado.zera(); map.tapa(tapado); foto.falta = 0; foto.p.x = 1e9; ef.usa(map);
     scene.add(muzzle);
     vm.use(map);
     radarImg = map.radar(8);
@@ -226,7 +236,7 @@ export async function start(root, exit) {
 
   // ── Zumbis ──
   function horda(type, a) {
-    if (type === 'z-surge') mortos.set(a[0], new CorpoZumbi(a[0], scene));
+    if (type === 'z-surge') { const c = new CorpoZumbi(a[0], scene); c.movel = tapado.movel(c.root, a[0].pos, 1.4 * c.esc, 2.4 * c.esc); mortos.set(a[0], c); }
     if (type === 'z-golpe') { const s = at(a[0].pos, 26); audio.gemido({ gain: 0.42 * s.gain, pan: s.pan, freq: a[0].voz * 1.25, dur: 0.55, raiva: 1 }); audio.burst({ freq: 700, type: 'bandpass', gain: 0.25 * s.gain, dur: 0.14, pan: s.pan, delay: 0.3 }); }
     if (type === 'z-pontos') painel.pontos(a[0]);
     if (type === 'z-pega') painel.pegou(a[0]);
@@ -303,7 +313,7 @@ export async function start(root, exit) {
     toggleBuy(false); palco?.pausa(true); partida(); adianta(); tema(lobby.sol, { ...lobby.look, tint: '#ffffff', shadow: '#000000' });
     if (lobby.parada !== 'base') lobby.vai('base');
   }
-  function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
+  function drop() { for (const l of [bodies, mortos]) { for (const b of l.values()) b.dispose(); l.clear(); } tapado.moveis = []; palco?.dispose(); painel?.dispose(); palco = painel = null; game = null; }
   // Uma peça de cada efeito: vai para a placa de vídeo ao abrir a partida, não no primeiro tiro
   function efeitos() {
     const g = new THREE.Group(); ef.amostra(map.def.horda ? map.janelas[0].dentro : new THREE.Vector3(map.sites.A.x, 1, map.sites.A.z)); ef.passo(0.001, camera); shell.post.aquece();
@@ -321,7 +331,7 @@ export async function start(root, exit) {
     document.activeElement?.blur(); if (kind !== 'rodadas') input.lock(); shell.telaCheia(true); // o navegador só prende o mouse logo depois do clique. Rodadas começa pela loja, com o mouse solto
     if (await passo(0.04)) return; drop(); clearFx(); await poeMapa(mapaDaVez()); if (shell.abort.signal.aborted) return; tema(map.sun, map.theme.look); telaLobby.hidden = true;
     if (await passo(0.2)) return; const some = await (kind === 'zumbis' ? novaHorda() : novaPartida()); if (!some) return; // saiu do jogo no meio
-    const [limpa, extra] = some; await shell.compila((r) => [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))], (k) => { abre.lastChild.firstChild.style.scale = `${0.5 + k * 0.4} 1`; });
+    const [limpa, extra] = some; troca.agora(leveza()); shell.post.poeLeve(LEVE.on); await shell.compila((r) => [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))], (k) => { abre.lastChild.firstChild.style.scale = `${0.5 + k * 0.4} 1`; });
     if (await passo(0.92)) return; shell.enviar(scene, camera, [(r) => vm.aquece(r)]); extra.removeFromParent(); ef.limpa(); limpa?.();
     abre.hidden = true; shell.carregando = false; if (kind === 'rodadas') toggleBuy(true); resume();
   }
@@ -332,7 +342,7 @@ export async function start(root, exit) {
     let k = 0; for (const f of game.fighters) {
       if (await passo(0.2 + (0.18 * k++) / game.fighters.length)) return;
       if (!f.isPlayer) { const l = {}, any = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, knife = any(KNIVES); f.skins = (id) => (l[id] ??= { skin: Math.random() < 0.6 ? pool[Math.floor(Math.random() * 8)] : 'original', knife: id === 'faca' ? knife : undefined }); }
-      const c = new Corpo(f.team, scene, f.skins, bodies.size); vesteRebate(c.root); bodies.set(f, c);
+      const c = new Corpo(f.team, scene, f.skins, bodies.size); vesteRebate(c.root); bodies.set(f, c); const q = (c.movel = tapado.movel(c.root, f.pos, 1.3, 2.1)), corpo = q.l.slice(); c.aoArmar = (g) => { q.l = corpo.slice(); g.traverse((o) => { if (o.isMesh) { tapado.vigia(o).tapado = q.estava; q.l.push(o); } }); };
     }
     game.begin();
     const tudo = efeitos(); // e as armas de todo mundo
@@ -485,8 +495,9 @@ export async function start(root, exit) {
     camera.fov = luneta ? M.fov : v.weapon.scope ? largo - ads * 22 : lerp(largo, M?.fov || largo, ads); shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
     Boneco.zoom = shell.level > 1 ? Math.max(0.35, Math.tan((camera.fov * Math.PI) / 360) / 0.7536) : 1;
-    for (const [f, b] of bodies) { b.follow(f, dt, camera.position); b.root.visible = f !== v; }
-    if (game.horda) { quadro++; for (const [z, b] of mortos) if (!game.zumbis.includes(z)) { b.dispose(); mortos.delete(z); } const D = (z) => (z.alive ? 0 : 50) + camera.position.distanceToSquared(z.pos); [...mortos].sort((a, b) => D(a[0]) - D(b[0])).forEach(([z, b], i) => b.follow(z, dt, camera.position, quadro, i)); palco.update(dt, game); vozes(dt); }
+    camera.updateMatrixWorld(); quadroCam.setFromProjectionMatrix(olhar.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); tapado.passo(camera); olhou = true;
+    for (const [f, b] of bodies) { b.follow(f, dt, camera.position, f !== v && naTela(b.movel)); b.root.visible = f !== v; }
+    if (game.horda) { quadro++; for (const [z, b] of mortos) if (!game.zumbis.includes(z)) { tapado.tira(b.root); b.dispose(); mortos.delete(z); } const D = (z) => (z.alive ? 0 : 50) + camera.position.distanceToSquared(z.pos); [...mortos].sort((a, b) => D(a[0]) - D(b[0])).forEach(([z, b], i) => b.follow(z, dt, camera.position, quadro, i, naTela(b.movel))); palco.update(dt, game); vozes(dt); }
     muzzle.intensity = damp(muzzle.intensity, 0, 40, dt);
 
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
@@ -587,17 +598,24 @@ export async function start(root, exit) {
       for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
+    if (scene && !shell.parado) troca.passo(leveza(), shell.post.main, dt); shell.post.poeLeve(LEVE.on); shell.trocando = LEVE.on !== leveza();
     if (mode === 'menu') { fumo.U.n.value = 0; luz.arma = null; luz.foco.f = 0; luz.postes(lobby.cam, []); const e = shell.el; lobby.update(dt, e.clientWidth || innerWidth, e.clientHeight || innerHeight); desliga(); shell.post.render(lobby.cena, lobby.cam, dt, t); return; }
     religa();
-    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(shell.level < 1); if (arms) vm.filtro(renderer, shell.level);
+    const arms = game && mode !== 'menu' && vm.root.visible; vm.leve(LEVE.on); if (arms) vm.filtro(renderer, shell.level);
     capricho(shell.level); Corpo.leve = shell.level < 3 ? 3 : 1; map.poda(camera.position, (shell.level < 2 ? 12 : shell.level < 4 ? 20 : 30) * (70 / camera.fov)); map.sun.longe.centro.set(0, 0, 0); camera.getWorldDirection(frente); map.sun.perto.centro.copy(camera.position).addScaledVector(frente.setY(0).normalize(), 9);
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
-    if (arms && shell.lados) { const some = shell.level < 3 ? [...[...bodies.values()].map((b) => b.root), ...map.miudos].filter((o) => o.visible) : []; for (const o of some) o.visible = false; /* no reflexo do nível baixo não se vê gente nem miudeza */ map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados, [], map.sun); map.disco.value = 1; for (const o of some) o.visible = true; } else if (!shell.lados) MAO.sondaK.value.x = 0;
-    shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null);
+    // Reflexo do mapa na arma: refaz depois de andar um pouco ou de um tempo parado. Gente não entra; miudeza, só nos níveis altos
+    if (arms && shell.lados && !LEVE.on) {
+      if ((foto.t += dt) > 1.2 || foto.p.distanceToSquared(camera.position) > 0.5) { foto.t = 0; foto.p.copy(camera.position); foto.falta = 10; }
+      const lados = sonda.cheia ? Math.min(foto.falta, shell.lados, shell.level < 5 ? 0.34 : 0.5) : 1; foto.falta -= lados;
+      if (lados > 0) { const some = [...[...bodies.values(), ...mortos.values()].map((b) => b.root), ...(shell.level < 5 ? map.miudos : [])].filter((o) => o.visible); map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, lados, some, map.sun); map.disco.value = 1; }
+    } else if (!shell.lados || LEVE.on) MAO.sondaK.value.x = 0;
+    vm.vezSombra = !!shell.par; // nos níveis baixos a sombra do sol se refaz num quadro e a da arma no outro
+    vm.capricha = shell.level > 5; if (!olhou) { camera.updateMatrixWorld(); tapado.passo(camera); } olhou = false; tapado.ligado = true; try { shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null); } finally { tapado.ligado = false; }
   });
 
-  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
-  const fim = () => { clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
+  if (import.meta.env.DEV) window.__game = { troca, LEVE, tapado, emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
+  const fim = () => { LEVE.on = false; clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); tapado.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

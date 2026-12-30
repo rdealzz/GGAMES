@@ -9,7 +9,9 @@ npm install
 npm run dev
 ```
 
-`npm run build` gera um único arquivo `dist/index.html` com tudo dentro.
+`npm run build` gera a versão para a internet em `dist/`, em arquivos separados: precisa de um servidor (`npm run preview`).
+
+`npm run arquivo` gera um único `dist-arquivo/index.html` com tudo dentro, para abrir com dois cliques, sem internet.
 
 ## Jogos
 
@@ -68,15 +70,17 @@ Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Esco
 
 A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
 
-A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem até perto de 720 linhas. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
+A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem aos poucos, até 540 linhas. A Baixa faz o mesmo, sem nunca subir os efeitos. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
 
 | Qualidade | Resolução | Efeitos |
 | --- | --- | --- |
-| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p); em placa fraca, até 720p | conforme a máquina |
-| Baixa | 1080p | sem sombra de contato, raios e capim |
+| Automática | de 1080p até a da tela (em 4K, até cerca de 1800p); em placa fraca, até 540p | conforme a máquina |
+| Baixa | 1080p, encolhendo até 540p se a placa não segurar | sem sombra de contato, raios e capim; materiais leves no Última Rodada |
 | Média | 1080p ou um pouco mais | quase todos |
 | Alta | a da tela, até cerca de 1440p | todos |
 | Ultra | maior que a tela, reduzida depois | todos, no máximo |
+
+Nos dois degraus de baixo, o Última Rodada troca os materiais por uma versão leve (`src/shared/leve.js`): luz de uma conta só, menos leituras de textura, arma e mãos com um quinto dos triângulos (`magra.js`), passada final curta e imagem com metade da memória por ponto. São programas à parte, preparados aos poucos quando a qualidade muda no meio da partida. Shader novo que pese deve ter o seu caminho `#ifdef LEVE`.
 
 ## Modelos 3D
 
@@ -119,5 +123,6 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
+- `src/shared/tapado.js`: não desenha o que está atrás de prédio (Maré Alta e Última Rodada). Em Última Rodada, `tapa` em `map.js` diz quais prédios tapam e o que pode ser escondido
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela

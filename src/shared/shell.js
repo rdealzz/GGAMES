@@ -4,6 +4,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Post } from './post.js';
 import './sol.js'; // troca o filtro de sombra antes de qualquer material nascer
+import './leve.js'; // versão leve dos materiais, por cima das duas trocas acima
 import { opt, tela } from './opcoes.js';
 import { store } from './store.js';
 
@@ -30,10 +31,10 @@ export function escala(w, h, L, densidade = 1, linhas = LINHAS) {
   return Math.max(piso + 1e-4, Math.min(L.scale, densidade, Math.sqrt(L.pixels / (w * h))));
 }
 
-// Abaixo do degrau 0 não há mais efeito para tirar. `aperto` 1 e 2 encolhem a imagem, até 720 linhas
-const APERTO = [1, 0.85, 0.7];
+// Abaixo do degrau 0 não há mais efeito para tirar. `aperto` encolhe a imagem: 918, 756, 648 e 540 linhas numa tela de 1080
+const APERTO = [1, 0.85, 0.7, 0.6, 0.5], MENOR = 540;
 /** Menor número de linhas num degrau. `nativo`: linhas da tela. Do degrau 1 para baixo não se desenha mais que a tela mostra */
-export const linhasDe = (level, aperto, nativo) => (level > 1 ? LINHAS : Math.max(Math.min(720, nativo), Math.round(Math.min(LINHAS, nativo) * APERTO[aperto])));
+export const linhasDe = (level, aperto, nativo) => (level > 1 ? LINHAS : Math.max(Math.min(MENOR, nativo), Math.round(Math.min(LINHAS, nativo) * APERTO[aperto])));
 const FRACA = /Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega \d\b|Radeon\(TM\) Graphics/i, SEM_PLACA = /SwiftShader|llvmpipe|Basic Render|Software/i;
 
 // Quanto a placa de vídeo leva por quadro. É o que diz se vale a pena baixar a qualidade: com o quadro preso no
@@ -98,13 +99,13 @@ export class Shell {
     const g = this.renderer.getContext(), info = g.getExtension('WEBGL_debug_renderer_info'), placa = info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     this.placa = placa; this.relogio = new Cronometro(g); this.cpu = 0;
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // perguntar por erro obriga a esperar cada shader ficar pronto, um por um
-    this.poeDegrau(Math.min(store.get('degrau', FRACA.test(placa) || matchMedia('(pointer: coarse)').matches ? 2 : 4), this.max)); // começa onde a última partida ficou firme
+    this.poeDegrau(Math.min(store.get('degrau', FRACA.test(placa) || matchMedia('(pointer: coarse)').matches ? (FRACA.test(placa) ? 1 : 2) : 4), this.topo)); // começa onde a última partida ficou firme
     if (this.pedido !== null) this.poeDegrau(this.pedido); this.feito = opt.quality; tela.gargalo = () => this.gargalo;
     this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 2.5, up: 0, firme: 0, antes: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level], toque = matchMedia('(pointer: coarse)').matches;
       // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
-      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1, toque && this.level < 3 && !this.lisa ? CELULAR : opt.quality === 'auto' && !this.lisa ? this.minimo(w, h) : LINHAS));
+      this.renderer.setPixelRatio(escala(w, h, L, opt.quality === 'ultra' ? 9 : devicePixelRatio || 1, toque && this.level < 3 && !this.lisa ? CELULAR : this.adapta && !this.lisa ? this.minimo(w, h) : LINHAS));
       this.renderer.setSize(w, h);
       const c = this.renderer.domElement;
       this.post.samples = c.width * c.height > 4.2e6 ? Math.min(2, L.samples) : L.samples; // com imagem maior que a tela, 2 já bastam
@@ -186,10 +187,11 @@ export class Shell {
     this.fpsEl.hidden = !opt.fps;
     g.t = g.n = g.late = 0; g.desde += 0.5;
     if (this.lisa) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(false); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
-    if (bad < 0.05 && ++g.firme === 40) store.set('degrau', this.degrau); else if (bad >= 0.05) g.firme = 0;
-    this.fix(); if ((g.wait -= 0.5) > 0 || opt.quality !== 'auto') return;
+    if (bad < 0.05 && ++g.firme === 40 && this.adapta) store.set('degrau', this.degrau); else if (bad >= 0.05) g.firme = 0;
+    if (this.trocando) g.wait = Math.max(g.wait, 1.5); // os materiais leves ainda estão sendo preparados: o que se mede agora é o degrau antigo
+    this.fix(); if ((g.wait -= 0.5) > 0 || !this.adapta) return;
     // `folga`: a placa termina bem antes do prazo. Quadro lento com folga = quem segura é o processador, o monitor ou o navegador, e baixar não ajuda
-    const ms = this.relogio.ms, meta = 1000 / A, folga = ms > 0 && ms < meta * 0.75;
+    const ms = this.relogio.ms, meta = 1000 / A, folga = ms > 0 && ms < meta * 0.75, salta = this.temLeve && this.degrau === 1; // do 1 para o 2 os materiais voltam a ser os cheios e o quadro quase dobra de preço: só com muita sobra
     // Trocar de degrau recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num degrau que já não segurou
     // Acima de 60 vale trocar efeito por fluidez, mas não a imagem inteira: aí ele para no degrau 2
     if (fps < A * 0.95 && bad > 0.12 && (fps < 57 || this.level > 2)) {
@@ -202,15 +204,15 @@ export class Shell {
       if (g.desde < 30) g.teto = Math.min(g.teto, this.degrau - 1);
       this.muda(Math.max(this.fundo, this.degrau - (ms > meta * 2.2 ? 3 : ms > meta * 1.5 || (!ms && fps < A * 0.63) ? 2 : 1)));
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
-    } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > 8 + g.up && this.degrau < Math.min(this.max, g.teto) && !(ms > meta * 0.8)) { this.muda(this.degrau + 1); g.good = g.desde = 0; g.wait = 1.5; }
+    } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > (8 + g.up) * (salta && !ms ? 4 : 1) && this.degrau < Math.min(this.topo, g.teto) && !(ms > meta * (salta ? 0.4 : 0.8))) { this.muda(this.degrau + 1); g.good = g.desde = 0; g.wait = 1.5; }
   }
-  // Degrau contínuo: de 6 a 0 são os LEVELS; -1 e -2 são o 0 com a imagem menor
+  // Degrau contínuo: de 6 a 0 são os LEVELS; de -1 para baixo é o 0 com a imagem menor
   get degrau() { return this.level - this.aperto; }
   poeDegrau(d) { this.level = Math.max(0, d); this.aperto = Math.max(0, -d); }
   muda(d) { if (d === this.degrau) return; this.poeDegrau(d); this.relogio.zera(); this.applyLevel(); }
   minimo(w, h) { return linhasDe(this.level, this.aperto, Math.min(w, h) * (devicePixelRatio || 1)); }
   /** Último degrau que ainda muda a imagem nesta tela */
-  get fundo() { const n = Math.min(this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight) * (devicePixelRatio || 1), L = (a) => linhasDe(0, a, n); return matchMedia('(pointer: coarse)').matches || L(1) === L(0) ? 0 : L(2) === L(1) ? -1 : -2; }
+  get fundo() { const n = Math.min(this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight) * (devicePixelRatio || 1), L = (a) => linhasDe(0, a, n); if (matchMedia('(pointer: coarse)').matches) return 0; let a = 0; while (a + 1 < APERTO.length && L(a + 1) < L(a)) a++; return -a; }
   /** Em palavras, o que segura os quadros: vai para Ajustes */
   get gargalo() {
     const f = this.fps, ms = this.relogio.ms; if (!f) return ''; if (SEM_PLACA.test(this.placa)) return 'O navegador está sem aceleração de vídeo. Ligue "Usar aceleração gráfica" nas configurações dele.';
@@ -220,9 +222,12 @@ export class Shell {
   }
   /** Quadros por segundo que o jogo tenta segurar: o monitor é o teto, passar dele não muda o que se vê */
   get alvo() { return Math.min(Math.max(60, tela.hz), opt.alvo); } // medida abaixo de 60 costuma ser página pesada, não monitor
-  /** Degrau pedido em Ajustes, ou null no automático */
-  get pedido() { return opt.quality === 'auto' ? null : Math.min(this.max, { baixa: 1, media: 3, alta: 5 }[opt.quality] ?? this.max); }
-  fix() { const want = this.pedido ?? this.level; if (want === this.level && this.feito === opt.quality) return; this.level = want; this.aperto = 0; this.feito = opt.quality; this.applyLevel(); }
+  /** O jogo ajusta sozinho? No automático, e também na Baixa, que só não passa do degrau 1 */
+  get adapta() { return opt.quality === 'auto' || opt.quality === 'baixa'; }
+  get topo() { return opt.quality === 'baixa' ? Math.min(1, this.max) : this.max; }
+  /** Degrau pedido em Ajustes, ou null quando o jogo é que escolhe */
+  get pedido() { return this.adapta ? null : Math.min(this.max, { media: 3, alta: 5 }[opt.quality] ?? this.max); }
+  fix() { const want = this.pedido ?? Math.min(this.level, this.topo); if (want === this.level && this.feito === opt.quality) return; this.level = want; this.aperto = 0; this.feito = opt.quality; this.applyLevel(); }
   run(frame) {
     let last = performance.now(), erros = 0;
     const tick = (now) => {
