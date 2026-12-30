@@ -45,6 +45,14 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
+#### Movimento
+No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida.
+
+- **No ar** a tecla quase não empurra; A ou D junto com o mouse para o mesmo lado curva o pulo.
+- **Bunny hop**: um toque no Espaço por pulo, na hora de pousar. Ganha no máximo 22% sobre a corrida da arma. Segurar a tecla não emenda.
+- **Pouso**: cansa as pernas por um quarto de segundo, e a mira abre junto.
+- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira.
+
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
 
@@ -109,6 +117,7 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
+- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo
 - `src/games/ultima-rodada/corpo-zumbi.js`, `palco.js` e `painel.js`: corpo dos zumbis, portões e máquinas, e informações na tela
