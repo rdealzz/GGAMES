@@ -5,6 +5,11 @@ export const smoothstep = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+// Mola amortecida: vai até `to` com peso. k = força, c = freio; c menor que 2√k passa um pouco do ponto e volta
+export class Spring {
+  constructor(k, c) { Object.assign(this, { k, c, x: 0, v: 0 }); }
+  step(dt, to = 0) { for (let i = 0; i < 2; i++) { const h = dt / 2; this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
+}
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Gerador com semente: o mundo sai igual toda vez.

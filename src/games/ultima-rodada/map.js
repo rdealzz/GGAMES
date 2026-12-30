@@ -124,8 +124,9 @@ export class GameMap {
     abreSuperficies(renderer, lado);
     const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
     sc.add(...c.malhas, ...c.longe); this.guardaParedes(c.paredes);
-    // Só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada
-    for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra') { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
+    // Só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada. Friso, grade e cano ficam de fora: são muitos triângulos e não tapam nada
+    const tapam = (g) => { const a = g.attributes.position.array; let s = 0; for (let i = 0; i < a.length; i += 9) { const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2], vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; } return s / (a.length / 9) > 0.1; }; // metros quadrados por triângulo
+    for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra' && tapam(m.geometry)) { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
     this.miudos = c.malhas.filter((m) => m.userData.perto);
     if (this.horda) this.montaHorda();
     if (this.id !== 'vila') { const out = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1 })); sc.add(out); }
@@ -139,6 +140,15 @@ export class GameMap {
     am.renderOrder = -2; sc.add(am); // pintura do chão antes de tudo que é transparente: a fumaça fica por cima
     this.buildSites(sc);
   }
+  /** Conta ao Tapado (shared/tapado.js) quais prédios escondem o que está atrás deles e quais peças ele pode esconder */
+  tapa(t) {
+    const { malhas, H } = this.cenario; this.cenario = null;
+    for (const r of this.rects('#')) { // o miolo de cada prédio, sem reboco nem beiral
+      let topo = 99; for (let j = Math.round((r.z0 + this.d2) / CELL); j < Math.round((r.z1 + this.d2) / CELL); j++) for (let i = Math.round((r.x0 + this.w2) / CELL); i < Math.round((r.x1 + this.w2) / CELL); i++) topo = Math.min(topo, H[j * this.cols + i]);
+      if (topo > 2) t.muro((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2 - 0.17, (r.z1 - r.z0) / 2 - 0.17, 0, 1, topo - 0.05);
+    }
+    const suas = new Set(malhas.map((m) => m.geometry)); this.scene.traverse((o) => { if (!o.isMesh || !suas.has(o.geometry)) return; const g = o.geometry; g.boundingBox || g.computeBoundingBox(); t.peca(o, g.boundingBox); });
+  }
   /** Detalhe pequeno demais para se ver de longe não é desenhado */
   poda(p, ate) { for (const m of this.miudos) { const b = m.geometry.boundingSphere; m.visible = p.distanceTo(b.center) - b.radius < ate; } }
   // Luz rebatida: céu, sol e postes, com a planta fazendo sombra
@@ -147,7 +157,7 @@ export class GameMap {
     const ceu = (x, y, z) => { if (y < 0) return g.map((v) => v * M(0.7, 0.4, nt) * am); const k = Math.min(1, y / 0.8), q = (k * k * (3 - 2 * k)) ** 0.6, sd = Math.max(0, x * s.x + y * s.y + z * s.z), nv = 0.45 * T.cloud * Math.min(1, y / 0.24); return [0, 1, 2].map((i) => { const c = M(a[i], b[i], q) * M(1.35, 1, nt) + sc[i] * sd ** 6 * M(0.55, 0.05, nt) * (1 - y * 0.6), n = M(a[i] * 0.8 + b[i] * 0.25, sc[i] * M(1.5, 0.12, nt), 0.45 + sd * 0.3); return M(c, n, nv) * am; }); };
     const cor = this.cenario.cor.map((c) => (c ? c.map((v) => v * 0.72) : [0.2, 0.2, 0.2])), chao = { porto: [0.21, 0.195, 0.17], vila: [0.2, 0.175, 0.145], estacao: [0.11, 0.11, 0.115], quarentena: [0.13, 0.125, 0.115] }[this.id];
     this.rebate = new Rebate({ cols: this.cols, rows: this.rows, cel: CELL, altura: this.cenario.H, cor, chao, ceu, sol: s.toArray(), solCor: sc.map((v) => v * T.sunPower), lampadas: this.lampadas.map((l) => ({ x: l.position.x, y: l.position.y, z: l.position.z, cor: l.color.toArray(), forca: l.intensity, alcance: l.distance, queda: l.decay })) });
-    this.rebate.liga(); vesteRebate(this.scene); this.cenario = null;
+    this.rebate.liga(); vesteRebate(this.scene);
   }
   buildSites(sc) {
     this.terminals = {};

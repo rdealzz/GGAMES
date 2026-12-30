@@ -50,6 +50,8 @@ export class Input {
   async lock() {
     if (this.toque) return; // no toque não há mouse para prender
     if (!this.el.requestPointerLock) { this.freeLook = true; return; }
+    if (this.pedindo) return; // dois pedidos juntos: o navegador avisa um "solto" que não houve, e o jogo pausa
+    this.pedindo = true;
     try {
       await this.el.requestPointerLock();
       this.freeLook = false;
@@ -57,7 +59,7 @@ export class Input {
       // SecurityError/NotSupported: página embutida sem permissão. Outros erros são passageiros
       // (ex.: clicar cedo demais depois do Esc): o próximo clique no jogo tenta de novo.
       this.freeLook = true;
-    }
+    } finally { this.pedindo = false; }
   }
   unlock() {
     this.freeLook = false;

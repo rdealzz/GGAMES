@@ -188,8 +188,10 @@ const LUZ = `#include <lights_physical_pars_fragment>
     vec3 W=vec3(.13,.065,.035),k=mix(vec3(dot(gN,L)),vec3(dot(N,L)),vec3(.55,.85,1.)),f=pow(clamp((k+W)/(1.+W),0.,1.),1.+W)*(2.+W)/(2.+2.*W);
     r.directDiffuse+=dl.color*f*m.diffuseContribution*RECIPROCAL_PI;
     r.directSpecular+=dl.color*saturate(dot(N,L))*(brG(N,V,L,m.roughness,.028)*.80+brG(normalize(mix(gN,N,.8)),V,L,m.roughness*.62,.028)*.20);}
+  #ifndef LEVE
   #undef RE_Direct
-  #define RE_Direct RE_Gente`;
+  #define RE_Direct RE_Gente
+  #endif`;
 
 export function materialGente() {
   if (MAT) return MAT;
@@ -426,7 +428,7 @@ export function sortear(R, praia = false) {
 }
 
 const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
-const esfera = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.4);
+const QM = new THREE.Quaternion(), esfera = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.4);
 const tmpA = v3(0, 0, 0), X1 = v3(1, 0, 0), Y1 = v3(0, 1, 0), ORD = () => D.ossos;
 export class Boneco extends Esqueleto {
   static zoom = 1; // luneta aproxima: quem está longe precisa da versão detalhada
@@ -449,7 +451,7 @@ export class Boneco extends Esqueleto {
   lod(d) { if (this.perto && this.longe) { const p = d < 9 * detalhe.perto; this.perto.visible = p; this.longe.visible = !p; } }
   dispose() { this.limpa(); this.root.removeFromParent(); this.skel.dispose(); }
   // Mão apontando numa direção, com o dorso para outro lado
-  mao(l, dir, dorso) { this.set('hand' + l, basis(dir, dorso, new THREE.Quaternion()).clone().multiply(this.H[l].inv)); }
+  mao(l, dir, dorso) { this.set('hand' + l, basis(dir, dorso, QM).multiply(this.H[l].inv)); }
   dedos(l, a) { const { eixo, dorso } = this.H[l], b = this.bones; b['dedos' + l].quaternion.setFromAxisAngle(eixo, a * 0.95); b['pontas' + l].quaternion.setFromAxisAngle(eixo, a * 1.15); b['polegar' + l].quaternion.setFromAxisAngle(dorso, (l === 'L' ? 1 : -1) * a * 0.32); }
   // Olhos: piscam sozinhos e procuram pontos em volta
   rosto(dt, s) {

@@ -58,6 +58,21 @@ const CAMADA = {
   telha: `A=texture(ta,q*esc);B=texture(tb,q*esc);C=A.rgb*A.rgb*V;vec4 n1=texture(ru,q*.12+sem);C*=.65+.7*n1.r;`,
   brita: `duas(ta,tb,q,esc,A,B);C=A.rgb*A.rgb*V;vec4 n1=texture(ru,q*.09);C*=.65+.7*n1.r;`,
 };
+// Versão leve (shared/leve.js): cor, relevo da textura e uma mancha grande. O que se reconhece de longe fica no mesmo lugar: reboco caído, ferrugem, junta da laje
+const CAMADA_LEVE = {
+  reboco: `vec4 n1=texture(ru,q*.13+sem),n2=texture(ru,q*.55+sem*2.);float d=n1.r*.52+n2.g*.33+.075,lim=.765-des*(.10+.13*exp(-alt*1.5)),ci=sm(lim-.032,lim-.016,d);C*=.90+.22*n1.g;C=mix(C,vec3(.33,.31,.28)*(.75+.5*n2.b),ci);if(d>lim){vec4 a2=texture(ta2,q*esc2);C=a2.rgb*a2.rgb*.92;}`,
+  tijolo: `vec4 n1=texture(ru,q*.17+sem);C*=.72+.55*n1.r;C=mix(C,vec3(.42,.40,.37),sm(.62,.82,n1.g)*.35);`,
+  concreto: `C*=.76+.46*texture(ru,q*.10+sem).r;`,
+  laje: `vec4 n1=texture(ru,q*.047);vec2 g=q/lajeP,id=floor(g),f=(.5-abs(fract(g)-.5))*lajeP;C*=(.80+.28*fract(sin(dot(id,vec2(12.98,78.23)))*43758.5))*(.70+.55*n1.r);float wq=max(fwidth(q.x),fwidth(q.y));C=mix(C,vec3(.045,.042,.036),.85*sm(.010+wq*1.2,.003-wq*.4,min(f.x,f.y))*min(1.,.016/(.010+wq)));`,
+  asfalto: `vec4 n1=texture(ru,q*.043);C*=.72+.6*n1.r;C*=1.-.35*sm(.66,.8,n1.g);`,
+  pedra: `vec4 n1=texture(ru,q*.061);C*=.70+.62*n1.r;C=mix(C,vec3(.20,.165,.12)*1.05,sm(.56,.80,n1.g*.8+(.5-A.a)*.5+.1)*.5);`,
+  cantaria: `C*=.72+.4*texture(ru,q*.23+sem).r;`,
+  chapa: `vec4 n1=texture(ru,q*.15+sem),n2=texture(ru,vec2(q.x*1.7,q.y*.35)+sem);float fe=sm(.80-des*.12-.15*exp(-alt*2.2)*des,.90-des*.12,n1.r*.55+n2.g*.45);C*=.82+.34*n1.g;C=mix(C,mix(vec3(.085,.034,.018),vec3(.20,.085,.040),n2.b),fe);B.z=mix(B.z,.92,fe);gM=.30*(1.-fe);`,
+  metal: `vec4 n1=texture(ru,q*.9+sem);float fe=sm(.80-des*.14,.84-des*.14,n1.r*.5+texture(ru,q*3.3+sem).g*.5);C=mix(C,vec3(.14,.057,.028),fe);C*=.84+.3*n1.g;B.z=mix(B.z,.9,fe);gM=.25*(1.-fe);`,
+  madeira: `vec4 n1=texture(ru,q*.35+sem);C*=.70+.5*n1.r;C=mix(C,vec3(dot(C,vec3(.33)))*1.15,sm(.5,.8,n1.g)*.55*des);`,
+  telha: `C*=.65+.7*texture(ru,q*.12+sem).r;`,
+  brita: `C*=.65+.7*texture(ru,q*.09).r;`,
+};
 // Faixa de altura usada em cada textura (canal A vai de -3 a 3 cm) e fundura desenhada
 const FUNDO = { tijolo: [0.30, 4.2, 0.014], pedra: [0.28, 2.7, 0.026], brita: [0.42, 2.2, 0.03] };
 const PISO = { laje: 1, asfalto: 1, pedra: 1, brita: 1 }, DE = { laje: 'concreto' };
@@ -70,6 +85,10 @@ function superficie(n, { molha = 0, laje = 4 } = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + `const vec2 ALT=vec2(${(FUNDO[n] || [0, 1])[0].toFixed(2)},${(FUNDO[n] || [0, 1])[1].toFixed(2)});` + TOPO).replace('#include <color_fragment>', `{
       vec3 N=normalize(vWN),a=abs(N),T,Bt;vec2 q;if(a.y>.62){q=vW.xz;T=vec3(1,0,0);Bt=vec3(0,0,1);}else if(a.x>a.z){q=vW.zy;T=vec3(0,0,1);Bt=vec3(0,1,0);}else{q=vW.xy;T=vec3(1,0,0);Bt=vec3(0,1,0);}
       if(vX.z>.5){q=q.yx;vec3 t=T;T=Bt;Bt=t;} vec4 A,B;vec3 C,V=vColor.rgb;float H=0.,alt=clamp(vW.y,-1.,90.),topo=vX.x-vW.y,sem=vX.y,des=vX.w;gM=0.;gO=1.;gH=vec2(0.);
+      #ifdef LEVE
+      A=texture(ta,q*esc);B=texture(tb,q*esc);C=A.rgb*A.rgb*V;${CAMADA_LEVE[n]}
+      ${PISO[n] ? 'if(molha>0.){float po=texture(ru,vW.xz*.034+.2).g*.62+.19+molha*.16-.62,ag=sm(.0,.05,po);C*=1.-.45*sm(-.16,.0,po);B.xy=mix(B.xy,vec2(.5),ag*.96);B.z=mix(B.z,.06,ag);C*=1.-.35*ag;}' : n === 'telha' ? '' : 'if(a.y<.6)C*=mix(vec3(1.),vec3(.45,.40,.33),clamp(exp(-alt*2.6)*(.45+.4*des),0.,.8));'}
+      #else
       ${FUNDO[n] ? `q=fundo(q,N,T,Bt,esc,${FUNDO[n][2].toFixed(3)});` : ''}
       ${CAMADA[n]}
       ${PISO[n] ? `if(molha>0.){float po=texture(ru,vW.xz*.034+.2).g*.62+texture(ru,vW.xz*.15).r*.38+(.5-A.a)*${n === 'pedra' ? '.5' : '.35'}+molha*.16-.62,um=sm(-.16,.0,po);C*=1.-.45*um;B.z=mix(B.z,.42,um*.8);float ag=sm(.0,.035,po);B.xy=mix(B.xy,vec2(.5),ag*.96);B.z=mix(B.z,.045,ag);H*=1.-ag;C*=1.-.35*ag;}` : n === 'telha' ? '' : `
@@ -77,9 +96,10 @@ function superficie(n, { molha = 0, laje = 4 } = {}) {
       if(a.y<.6){if(qual>.25){float hz=dot(q,vX.z>.5?vec2(0,1):vec2(1,0));float es=texture(ru,vec2(hz*.55+sem,vW.y*.028)).g*.6+texture(ru,vec2(hz*2.1,vW.y*.05+sem)).b*.4,su=sm(.50,.74,es)*exp(-max(topo,0.)*.42)*des;C*=mix(vec3(1.),vec3(.50,.47,.43),su*.75);
         float rb=texture(ru,q*.8+sem).g,ba=exp(-alt*2.6)*(.35+1.1*rb)*min(1.,des+.35);C=mix(C,C*vec3(.42,.37,.30)+vec3(.012,.010,.007),clamp(ba,0.,.85));C=mix(C,vec3(.045,.060,.022),sm(.55,.8,rb+exp(-alt*5.)*.3)*exp(-alt*4.)*.55*des);B.z=mix(B.z,.95,clamp(ba,0.,1.)*.6);}}
       else if(N.y>.0){float pd=texture(ru,q*.7+sem).g;C=mix(C,vec3(.25,.22,.18)*(.6+.6*pd),sm(.35,.8,pd)*.4*min(1.,des+.2));}`}
+      #endif
       vec2 nn=(B.xy-.5)*2.;vec3 W=normalize(N*sqrt(max(1.-dot(nn,nn),.04))+T*(nn.x-gH.x)+Bt*(nn.y-gH.y));gN=H==0.?W:relevo(W,H);gR=clamp(B.z,.04,1.);diffuseColor.rgb=C;}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
-      .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN*(gl_FrontFacing?1.:-1.),0.)).xyz);{float e=max(length(dFdx(gN)),length(dFdy(gN)));gR=gR;roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(e*e*.25,.18)));}');
+      .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN*(gl_FrontFacing?1.:-1.),0.)).xyz);\n#ifndef LEVE\n{float e=max(length(dFdx(gN)),length(dFdy(gN)));gR=gR;roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(e*e*.25,.18)));}\n#endif\n');
   };
   m.customProgramCacheKey = () => 'sup' + n; return comRebate(m);
 }

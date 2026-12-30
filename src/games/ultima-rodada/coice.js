@@ -1,10 +1,11 @@
 import { clamp, lerp, rng } from '../../shared/util.js';
+import { MOV } from './movimento.js';
 
 // Recuo e precisão: tudo que tira a bala do centro da mira. Não sabe nada de tela.
 //  recuo (f.punch) = para onde a rajada leva a arma. É quase igual toda vez, então dá para aprender e segurar no mouse
 //  imprecisão      = o sorteio em volta desse ponto. Cresce andando, pulando e atirando sem parar
 
-const TIROS = 48, PASSADA = 5.4; // m/s de quem corre com a faca na mão
+const TIROS = 48;
 const RAPIDO = 34;               // o tiro empurra a mira em cerca de 1/34 s, em vez de dar um salto
 const VOLTA = 1.6;                // com o dedo no gatilho, ela mal volta entre um tiro e outro
 const desenhos = new Map();
@@ -44,7 +45,7 @@ export function recupera(f, dt) {
 /** Quanto a bala pode fugir da mira agora, em radianos */
 export function imprecisao(f) {
   const w = f.weapon; if (w.melee) return 0;
-  const vai = Math.hypot(f.vel.x, f.vel.z) / (PASSADA * w.speed), corre = clamp((vai - 0.34) / 0.61, 0, 1); // até um terço da velocidade ainda conta como parado: freou, pode atirar
+  const vai = Math.hypot(f.vel.x, f.vel.z) / (MOV.corrida * w.speed), corre = clamp((vai - 0.34) / 0.61, 0, 1); // até um terço da velocidade ainda conta como parado: freou, pode atirar
   let s = (w.scope && f.scoped ? w.scoped : w.spread) * (1 - 0.3 * f.crouch);
   s += w.move * (f.manso ? corre : Math.sqrt(corre)); // correndo a mira abre logo no começo; em passo silencioso, aos poucos
   if (!f.ground) s += 0.075 + 0.0035 * Math.min(7, Math.abs(f.vel.y)); // no ar, pior ainda subindo ou caindo depressa

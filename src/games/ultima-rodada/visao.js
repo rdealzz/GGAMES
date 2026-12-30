@@ -10,6 +10,8 @@ import { inv } from './skins.js';
 import { BOMBA } from './weapons.js';
 import { Manejo } from './manejo.js';
 import { Clarao } from './clarao.js';
+import { magra } from './magra.js';
+import { LEVE } from '../../shared/leve.js';
 
 const REST = { rifle: [0.1, -0.136, -0.35], sniper: [0.108, -0.158, -0.4], pistol: [0.085, -0.112, -0.42], knife: [0.1, -0.125, -0.34] };
 export const sua = (t) => t * t * (3 - 2 * t);
@@ -41,7 +43,7 @@ export class Visao {
     this.fogo = new Clarao(2);
   }
   // Monta tudo antes da partida para não travar na primeira troca
-  prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); }
+  prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); this.maos.afinada = null; if (LEVE.on) for (const v of Object.values(this.views)) this.afina(v, true); }
   aquece(r) { this.comTudo(() => { this.marca(r); this.render(r); }); }
   /** Põe todas as armas em cena só enquanto `faz` roda */
   comTudo(faz) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); this.fogo.amostra(); this.root.add(this.fogo.mesh);
@@ -91,7 +93,7 @@ export class Visao {
     this.shot += dt; this.since += dt; this.look += dt; if (f.reloading || f.ads > 0.02) this.look = 99; this.idle += dt; this.fogo.passo(dt);
     const e = (this.mira = sua(f.isPlayer ? f.ads : 0)); S.anima(dt, f, e);
     const a = S.anda * (1 - f.crouch * 0.4), b = S.passo, kick = S.recua.x, bico = S.bico.x, roll = S.torce.x, vira = S.vira.x, sx = S.sx.x * S.solta, sy = S.sy.x * S.solta, giro = S.rola.x * S.solta, dip = S.cai.x, tilt = S.lado.x, push = S.frente.x, breathe = S.respira, vago = S.vago;
-    const R = REST[w.scope ? 'sniper' : hold], T = this.shot, passo = (1 - Math.cos(b * 2)) / 2, sobra = melee ? 0 : (1 - e) * 0.45, cima = f.punch.y * sobra, lado = f.punch.x * sobra; // a câmera acompanha só parte do recuo; o resto a arma mostra, apontando para onde a bala vai
+    const R = REST[w.scope ? 'sniper' : hold], T = this.shot, passo = (1 + Math.cos(b * 2)) / 2, sobra = melee ? 0 : (1 - e) * 0.45, cima = f.punch.y * sobra, lado = f.punch.x * sobra; // a câmera acompanha só parte do recuo; o resto a arma mostra, apontando para onde a bala vai
 
     // Qual gesto manda agora. Ao trocar, guarda onde estava e emenda
     const total = f.rec?.t || w.reload, rec = f.reloading && !melee ? clamp(1 - f.reloading / total, 0, 1) : -1, O = OLHA[w.scope ? 'sniper' : hold], bomba = !!info.bomba, ciclo = (w.scope && T < 1.3) || (bomba && T < BOMBEIA.fim), golpe = melee && T < (this.heavy ? 0.82 : 0.54);
@@ -103,11 +105,11 @@ export class Visao {
     for (let i = 0; i < 6; i++) F[i] = lerp(N.off[i], alvo[i], emenda);
 
     const P = this.root.position, A = this.root.rotation;
-    P.set(R[0] + Math.cos(b) * 0.0085 * a + sx * 0.32 + vira * 0.12 - tilt * 0.11 - lado * 0.1 + F[0], R[1] - passo * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 + bico * 0.05 + cima * 0.12 - f.crouch * 0.008 + F[1], R[2] + kick * 0.62 + push + F[2]);
-    A.set(bico * 0.9 + cima + sy * 0.9 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + breathe * 1.6 - (melee ? 0.2 : 0) + F[3], (melee ? 0.62 : 0.045) + sx * 0.85 + vira * 0.6 + lado + Math.cos(b) * 0.007 * a + vago + F[4], roll * 0.5 - tilt * 1.5 + giro + (melee ? 0.2 : 0) + Math.cos(b) * 0.012 * a + vago * 1.4 + F[5], 'YXZ');
+    P.set(R[0] + Math.sin(b) * 0.0085 * a + sx * 0.32 + vira * 0.12 - tilt * 0.11 - lado * 0.1 + F[0], R[1] - passo * 0.0105 * a + breathe + dip * 0.7 + sy * 0.25 + bico * 0.05 + cima * 0.12 - f.crouch * 0.008 + F[1], R[2] + kick * 0.62 + push + F[2]);
+    A.set(bico * 0.9 + cima + sy * 0.9 + dip * 0.9 + Math.sin(b * 2) * 0.004 * a + breathe * 1.6 - (melee ? 0.2 : 0) + F[3], (melee ? 0.62 : 0.045) + sx * 0.85 + vira * 0.6 + lado + Math.sin(b) * 0.007 * a + vago + F[4], roll * 0.5 - tilt * 1.5 + giro + (melee ? 0.2 : 0) + Math.sin(b) * 0.012 * a + vago * 1.4 + F[5], 'YXZ');
     if (e > 0 && !melee) { // arma no olho: a mira fica no centro exato da tela
       const M = MIRA[this.id], arco = Math.sin(e * Math.PI), pesa = 1 - e;
-      P.set(lerp(P.x, Math.cos(b) * 0.0009 * a, e), lerp(P.y, -M.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
+      P.set(lerp(P.x, Math.sin(b) * 0.0009 * a, e), lerp(P.y, -M.y - passo * 0.0012 * a + breathe * 0.18 + F[1] * 0.4 + dip * 0.06, e) - arco * 0.012, lerp(P.z, -M.d - M.z + kick * 0.5, e));
       A.set(lerp(A.x, bico * 0.05 + F[3] * 0.5, e), lerp(A.y, 0, e), lerp(A.z, roll * 0.12 - tilt * 0.35, e) + arco * 0.07 * pesa);
     }
     { const f = this.cam.aspect < 1 ? 74 : 54; this.cam.fov = lerp(f, MIRA[this.id]?.arma || f, e); } this.cam.updateProjectionMatrix();
@@ -222,8 +224,12 @@ export class Visao {
     const a = nivel > 3 ? 4 : nivel > 1 ? 2 : 1, v = this.root.children[0], F = (this.filtrado ??= []); if (F[0] === a && F[1] === v && F[2] === this.maos) return;
     this.filtrado = [a, v, this.maos]; filtraTudo(r, this.scene, a);
   }
-  /** Placa no limite: a sombra da mão na arma sai de cena sem trocar de programa */
-  leve(sim) { const s = this.sun.shadow; if (s.autoUpdate !== sim) return; s.autoUpdate = !sim; s.intensity = sim ? 0 : 1; }
+  /** Placa fraca: sem a sombra da mão na arma, e com malhas de um quinto dos triângulos. As outras armas se afinam uma por vez, com o jogo andando */
+  leve(sim) {
+    this.semSombra = sim; this.sun.shadow.intensity = sim ? 0 : 1; const v = this.view; if (v && (v.afinada !== sim || this.maos.afinada !== sim)) { this.afina(v, sim); this.afina(this.maos, sim, this.maos.d.g, this.maos.e.g); }
+    if (sim && (this.espera = (this.espera || 0) + 1) > 40) { this.espera = 0; const o = Object.values(this.views).find((x) => !x.afinada); if (o) this.afina(o, true); }
+  }
+  afina(dono, sim, ...raizes) { dono.afinada = sim; for (const r of raizes.length ? raizes : [dono]) r.traverse((o) => { if (o.isMesh) o.geometry = sim ? magra((o.userData.cheia ??= o.geometry)) : o.userData.cheia || o.geometry; }); }
   /** Só a profundidade de braços e arma, antes do cenário (ver post.js) */
   marca(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
@@ -234,6 +240,7 @@ export class Visao {
   }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
+    const sh = this.sun.shadow; sh.autoUpdate = !sh.map || (this.capricha && !this.semSombra); if (!sh.autoUpdate && !this.semSombra && (this.vezSombra = !this.vezSombra)) sh.needsUpdate = true; // a sombra da arma nela mesma: quadro sim, quadro não
     r.render(this.scene, this.cam);
     r.getContext().depthRange(0, 1);
   }

@@ -109,7 +109,7 @@ export class Zumbi extends Fighter {
         if (J.tabuas > 0) { if (this.golpe < 0 && (this.puxa = (this.puxa ?? 0.8) - dt) <= 0) { this.puxa = g.puxada; const n = this.tipo === 'bruto' ? 3 : 1; for (let i = 0; i < n && J.tabuas > 0; i++) { J.tabuas--; g.emit('z-tabua', J, -1); } } }
         else if (J.livre <= 0 && this.golpe < 0) { J.livre = 0.75; this.salto = clamp(2.1 - this.passo * 0.3, 0.85, 1.6); this.troca('pula'); }
       } else { const v = Math.min(this.passo, 2.6); this.vira(ax, az, dt); this.vel.set((ax / l) * v, 0, (az / l) * v); this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; }
-      this.step += Math.hypot(this.vel.x, this.vel.z) * dt; return;
+      return;
     }
     // Caçada: segue a rota comum; perto e com caminho livre, vai direto
     bate();
@@ -117,7 +117,7 @@ export class Zumbi extends Fighter {
     if (dist > 2.4 || !this.livreAte(p)) { const n = this.map.rumo(this.pos, alvo); if (n && this.map.longe(this.pos) > 1.1) { x = alvo.x - this.pos.x; z = alvo.z - this.pos.z; } }
     const l = Math.hypot(x, z) || 1, lento = this.golpe >= 0 ? 0.3 : this.atonta > 0 ? 0.35 : 1, v = p.alive && dist < 0.75 * this.esc ? 0 : this.passo * lento;
     this.vel.x = damp(this.vel.x, (x / l) * v, 9, dt); this.vel.z = damp(this.vel.z, (z / l) * v, 9, dt); if (this.golpe < 0) this.vira(x, z, dt);
-    const ax = this.pos.x, az = this.pos.z; this.slide('x', this.vel.x * dt); this.slide('z', this.vel.z * dt); this.step += Math.hypot(this.pos.x - ax, this.pos.z - az) * dt;
+    const ax = this.pos.x, az = this.pos.z; this.slide('x', this.vel.x * dt); this.slide('z', this.vel.z * dt);
     // Enroscou: tenta um passo de lado; se não sai do lugar de jeito nenhum, volta por outra janela
     const andou = Math.hypot(this.pos.x - ax, this.pos.z - az) / dt; this.preso = v > 0 && andou < v * 0.2 && dist > 2 ? this.preso + dt : Math.max(0, this.preso - dt * 2);
     if (this.preso > 0.8) { const s = Math.sin(this.semente * 60 + g.tempo * 2) > 0 ? 1 : -1; this.slide('x', (-z / l) * s * dt * 1.5); this.slide('z', (x / l) * s * dt * 1.5); }

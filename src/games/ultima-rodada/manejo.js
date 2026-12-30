@@ -1,5 +1,6 @@
 import { clamp, damp, wrapAngle } from '../../shared/util.js';
 import { desenho } from './coice.js';
+import { MOV } from './movimento.js';
 
 // O peso da arma na mão: coice, atraso ao girar, balanço do passo e respiração. Só imagem: nada aqui muda para onde a bala vai (isso é coice.js).
 
@@ -36,7 +37,7 @@ export class Manejo {
     // Inércia de giro: a câmera vira na hora, a arma pesada chega depois e passa um pouco
     const h = Math.max(dt, 1e-3), gy = clamp(wrapAngle(f.yaw - this.yaw) / h, -9, 9), gp = clamp((f.pitch - this.pitch) / h, -7, 7); this.yaw = f.yaw; this.pitch = f.pitch;
     const k = 0.0085 + 0.0035 * peso, x = clamp(gy * k, -0.062, 0.062), y = clamp(-gp * k * 0.85, -0.05, 0.05);
-    this.t += dt; if (f.ground) this.passo += sp * dt * 1.8; this.anda = damp(this.anda, clamp(sp / 5.2, 0, 1) * (f.ground ? 1 : 0.15), 10, dt);
+    this.t += dt; this.passo = (f.passada - 0.2) * Math.PI; this.anda = damp(this.anda, f.ground ? clamp(sp / MOV.corrida, 0, 1) : 0, 9, dt); // o mesmo passo da câmera e do som, com a arma chegando um pouco depois
     // Inércia de corpo: arrancar joga a arma para trás, frear joga para a frente
     this.frente.bate(clamp(this.vf - vf, -1.2, 1.2) * 0.03 * peso); this.lado.bate(clamp(this.vl - vl, -1.2, 1.2) * 0.05 * peso); this.vl = vl; this.vf = vf;
     this.recua.passo(dt, 0, 23 * m); this.bico.passo(dt, 0, 19 * m); this.torce.passo(dt, 0, 17 * m); this.vira.passo(dt, 0, 18 * m);
