@@ -25,7 +25,7 @@ export function noNavegador({ qualidade, mapa, modo }) {
   troca('activeTexture', (a) => { unidade = a[0]; }); troca('bindTexture', (a) => { texU[unidade + ':' + a[0]] = a[1]; });
   const alvo = (t) => (t >= 0x8515 && t <= 0x851a ? 0x8513 : t), pega = (t) => texU[unidade + ':' + alvo(t)], anota = (t, n, v) => { const x = pega(t); if (x) { const m = M.tex.get(x) || {}; m[n] = v; M.tex.set(x, m); } };
   troca('texStorage2D', ([t, l, f, w, h]) => { let s = 0; for (let i = 0; i < l; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i); anota(t, 'st', s * (BPP[f] || 4) * (t === 0x8513 ? 6 : 1)); const m = M.tex.get(pega(t)); if (m) Object.defineProperty(m, 'nota', { value: `${w}x${h} 0x${f.toString(16)} mips${l}`, configurable: true }); });
-  troca('texStorage3D', ([t, , f, w, h, d]) => anota(t, 'st', w * h * d * (BPP[f] || 4)));
+  troca('texStorage3D', ([t, l, f, w, h, d]) => { let s = 0; for (let i = 0; i < l; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * (t === 0x806f ? Math.max(1, d >> i) : d); anota(t, 'st', s * (BPP[f] || 4)); });
   troca('texImage2D', (a) => { const [t, l, f] = a, fonte = a.length > 6 ? null : a[5], w = fonte ? fonte.width || fonte.videoWidth : a[3], h = fonte ? fonte.height || fonte.videoHeight : a[4]; anota(t, 'i' + t + l, w * h * (BPP[f] || 4)); });
   troca('generateMipmap', ([t]) => { const x = pega(t), m = x && M.tex.get(x); if (m && !m.st) m.mip = Object.entries(m).filter(([k]) => /^i/.test(k) && k.endsWith('0')).reduce((s, [, v]) => s + v / 3, 0); });
   troca('deleteTexture', (a) => M.tex.delete(a[0]));

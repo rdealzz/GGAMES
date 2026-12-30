@@ -236,16 +236,18 @@ class Cenario {
   }
 }
 
-export function montaCenario(map, material, adesivos, renderer) {
+/** Gerador: para entre um prédio e outro, para a tela não travar (ver emFatias) */
+export function* montaCenario(map, material, adesivos, renderer) {
   const muros = [];
-  const c = new Cenario(map, muros), { p } = c, T = map.theme; c.adesivos = adesivos; p.semSombra(() => c.piso());
-  map.rects('#').forEach((r, k) => c.predio(r, k));
-  map.rects('C').forEach((r, k) => { c.marca(r, 2.6, T.tall === 'conteiner' ? CONT[k % CONT.length] : T.tall === 'vagao' ? '#6b5a48' : '#a08058'); if (T.tall === 'vagao') return c.vagao(r, k); if (T.tall === 'barraca') return c.barraca(r, k); const w = r.x1 - r.x0, d = r.z1 - r.z0, n = Math.round(Math.min(w, d) / 2); for (let i = 0; i < n; i++) if (w >= d) c.conteiner(r.x0, r.z0 + (d * i) / n, r.x1, r.z0 + (d * (i + 1)) / n, k * 2 + i); else c.conteiner(r.x0 + (w * i) / n, r.z0, r.x0 + (w * (i + 1)) / n, r.z1, k * 2 + i); });
-  map.rects('c').forEach((r) => { c.marca(r, 0.8, T.low === 'caixote' ? '#a58358' : '#58703f'); for (let x = r.x0; x < r.x1; x += C) for (let z = r.z0; z < r.z1; z += C) T.low === 'caixote' ? c.caixote(x + 1, z + 1) : c.canteiro(x + 1, z + 1); });
-  map.rects('w').forEach((r) => { c.marca(r, 1.05, '#d8ccb6'); c.mureta(r); });
-  if (T.wall === 'casario') c.chafariz(map.rects('p')[0]); else map.rects('p').forEach((r, i) => (map.horda ? c.poste(r, i) : c.coluna(r, i))); map.janelas.forEach((J, i) => c.janela(J, i));
-  c.alto(); for (const k in map.sites) c.terminal(map.sites[k]);
-  const f = new Pecas(); fundo[map.id](f, map, map.random);
+  const c = new Cenario(map, muros), { p } = c, T = map.theme; c.adesivos = adesivos; p.semSombra(() => c.piso()); yield;
+  for (const [k, r] of map.rects('#').entries()) { c.predio(r, k); yield; }
+  const alto = (r, k) => { c.marca(r, 2.6, T.tall === 'conteiner' ? CONT[k % CONT.length] : T.tall === 'vagao' ? '#6b5a48' : '#a08058'); if (T.tall === 'vagao') return c.vagao(r, k); if (T.tall === 'barraca') return c.barraca(r, k); const w = r.x1 - r.x0, d = r.z1 - r.z0, n = Math.round(Math.min(w, d) / 2); for (let i = 0; i < n; i++) if (w >= d) c.conteiner(r.x0, r.z0 + (d * i) / n, r.x1, r.z0 + (d * (i + 1)) / n, k * 2 + i); else c.conteiner(r.x0 + (w * i) / n, r.z0, r.x0 + (w * (i + 1)) / n, r.z1, k * 2 + i); };
+  for (const [k, r] of map.rects('C').entries()) { alto(r, k); yield; }
+  for (const r of map.rects('c')) { c.marca(r, 0.8, T.low === 'caixote' ? '#a58358' : '#58703f'); for (let x = r.x0; x < r.x1; x += C) for (let z = r.z0; z < r.z1; z += C) T.low === 'caixote' ? c.caixote(x + 1, z + 1) : c.canteiro(x + 1, z + 1); yield; }
+  map.rects('w').forEach((r) => { c.marca(r, 1.05, '#d8ccb6'); c.mureta(r); }); yield;
+  if (T.wall === 'casario') c.chafariz(map.rects('p')[0]); else map.rects('p').forEach((r, i) => (map.horda ? c.poste(r, i) : c.coluna(r, i))); map.janelas.forEach((J, i) => c.janela(J, i)); yield;
+  c.alto(); yield; for (const k in map.sites) c.terminal(map.sites[k]);
+  const f = new Pecas(); fundo[map.id](f, map, map.random); yield;
   const vista = new Vista(muros, new THREE.Vector3(...T.sun).normalize(), renderer);
-  return { vista, malhas: vista.monta(p, material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor };
+  return { vista, malhas: yield* vista.monta(p, material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor };
 }

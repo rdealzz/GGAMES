@@ -15,7 +15,7 @@ import { GUN_INFO, MIRA, brass, loadArmas, buildGun, loadHands } from './models.
 import { Lobby } from './lobby.js';
 import { desliga, religa, vesteRebate } from './rebate.js';
 import { aqueceSuperficies, capricho, soltaSuperficies } from './superficies.js';
-import { Boneco, loadGente, soltarGente } from '../../shared/boneco.js';
+import { Boneco, compactaGente, loadGente, soltarGente } from '../../shared/boneco.js';
 import { SKINS, KNIVES, inv } from './skins.js';
 import { Visao, sua } from './visao.js';
 import { Toque, optToque } from './toque.js';
@@ -37,6 +37,7 @@ export async function start(root, exit) {
   await Promise.all([loadHands(), loadArmas(), loadGente()]); loadBodies();
   const shell = new Shell(root, 'rodada'); shell.sombraAlterna = true;
   const { renderer, camera, input, audio, hud } = shell;
+  compactaGente(renderer);
   const on = (el, ev, fn) => el.addEventListener(ev, fn, { signal: shell.abort.signal });
   let map = null, scene = null, radarImg = null, bodies = new Map(), palco = null, painel = null, mortos = new Map(), quadro = 0, olhos = null; const fila = []; // fila: os corpos da horda, do mais perto para o mais longe
   const muzzle = new THREE.PointLight(0xffb060, 0, 9, 2);
@@ -55,17 +56,21 @@ export async function start(root, exit) {
   shell.resize();
 
   const ladoMapa = () => (shell.level < 2 || input.toque ? 512 : 1024);
-  /** Troca de mapa sem travar: primeiro os shaders das texturas, todos ao mesmo tempo */
-  async function poeMapa(id) { if (map?.id !== id) await aqueceSuperficies(renderer, ladoMapa(), id); if (!shell.abort.signal.aborted) setMap(id); }
-  function setMap(id) {
-    if (map?.id === id) return;
+  // Troca de mapa sem travar: primeiro os shaders das texturas, todos ao mesmo tempo, depois a montagem em pedaços. Pedir outro mapa cancela o que estava em obra;
+  // pedir o mesmo (Jogar logo depois de escolher) aproveita. Devolve se o mapa ficou pronto
+  let obra = null;
+  function poeMapa(id) { if (obra?.id === id) return obra.p; if (map?.id === id) { obra = null; return Promise.resolve(true); } const o = (obra = { id }); return (o.p = ergue(o).finally(() => { if (obra === o) obra = null; })); }
+  async function ergue(o) {
+    const vivo = () => obra === o && !shell.abort.signal.aborted, id = o.id;
+    await aqueceSuperficies(renderer, ladoMapa(), id); if (!vivo()) return false;
+    const novo = await GameMap.abre(id, renderer, ladoMapa(), vivo, () => (mode === 'menu' && map ? 5 : 14)); if (!novo) return false; // com o lobby na tela, pedaços menores
     if (map) { map.dispose(); clearFx(); }
-    map = new GameMap(id, renderer, ladoMapa());
+    map = novo;
     scene = map.scene; ef.usa(map);
     scene.add(muzzle);
     vm.use(map);
     radarImg = map.radar(8);
-    lobby?.poeMapa(map);
+    lobby?.poeMapa(map); return true;
   }
   // Os zumbis têm mapa próprio, com portões e janelas; o mapa escolhido para os outros modos continua guardado
   const mapaDaVez = () => (kind === 'zumbis' ? Object.keys(MAPS).find((k) => MAPS[k].horda) : mapId);
@@ -273,7 +278,7 @@ export async function start(root, exit) {
       shell.compila((r) => { const l = [r.compileAsync(scene, camera), vm.comTudo(() => r.compileAsync(vm.scene, vm.cam))]; elenco.removeFromParent(); return l; }).then(dispensa);
     }, 110);
   }
-  function trocaMapa() { partida(); drop(); setTimeout(async () => { const id = mapaDaVez(); await aqueceSuperficies(renderer, ladoMapa(), id); if (shell.abort.signal.aborted || mode !== 'menu' || id !== mapaDaVez()) return; setMap(id); adianta(); }, 60); }
+  function trocaMapa() { partida(); drop(); clearTimeout(adiantaT); setTimeout(async () => { if (mode === 'menu' && (await poeMapa(mapaDaVez())) && mode === 'menu') adianta(); }, 60); }
   lobby.liga(telaLobby.lastChild, on, {
     jogar: newGame, sair: exit, som: (n) => { audio.start(); somLobby[n](); }, pintou: () => { somLobby.troca(); vm.prepare(); },
     mapa: (k) => { if (k === mapaDaVez()) return; mapId = k; store.set('rodada.mapa', k); trocaMapa(); },
@@ -545,7 +550,7 @@ export async function start(root, exit) {
     if (show !== scoreHold) { scoreHold = show; ui.score.hidden = !show; if (show) ui.score.innerHTML = table(); }
   }
 
-  await poeMapa(mapaDaVez()); lobby.poeMapa(map);
+  await poeMapa(mapaDaVez());
   showMenu();
   shell.run((dt, t) => {
     if (mode === 'abre') return; // a tela de abertura cobre tudo
@@ -579,7 +584,7 @@ export async function start(root, exit) {
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null);
   });
 
-  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, get mortos() { return mortos; }, get fila() { return fila; }, setMap, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
+  if (import.meta.env.DEV) window.__game = { emit, ef, fumo, toque, optToque, showPause, lobby, showMenu, camera, shell, newGame, Game, GameMap, toggleBuy, vm, bodies, get mortos() { return mortos; }, get fila() { return fila; }, poeMapa, get map() { return map; }, get scene() { return scene; }, set kind(k) { kind = k; }, set mapId(k) { mapId = k; }, get game() { return game; }, get mode() { return mode; }, get palco() { return palco; }, get mortos() { return mortos; } };
   const fim = () => { clearTimeout(adiantaT); dispensa(); drop(); map.dispose(); lobby.dispose(); sonda.dispose(); ef.dispose(); fumo.dispose(); soltaSuperficies(); shell.dispose(scene, lobby.cena); soltarGente(); soltarCorpos(); soltarZumbis(); if (import.meta.env.DEV) delete window.__game; };
   return Object.assign(fim, { ocupado: () => mode === 'play', pausa: showPause });
 }

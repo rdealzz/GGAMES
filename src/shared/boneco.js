@@ -1,5 +1,6 @@
 import { detalhe } from './shell.js';
 import * as THREE from 'three';
+import { compacta } from './compacta.js';
 import url from '../assets/malhas/gente.bin?url';
 import { Esqueleto, basis, giro, rq, rv, v3 } from './esqueleto.js';
 import { opt } from './opcoes.js';
@@ -22,7 +23,9 @@ export const TRACOS = [['nariz_largo', 'Largura do nariz'], ['nariz_comprido', '
 export const LOOK = { sexo: 'm', tom: 0.42, etnia: [0.55, 0.4, 0.05], idade: 0, forte: 0.25, peso: 0, tracos: { mandibula: 0.4, sorriso: 0.2 }, cabelo: 'curto', corCabelo: '#1a1512', barba: 'cheia', fio: 0.6, olhos: '#3a2416', sobrancelha: 0, blusa: 'camiseta', corBlusa: '#ece8df', corBlusa2: '#23766f', estampa: 3, baixo: 'bermuda', corBaixo: '#283759', pes: 'tenis', corPes: '#ece8df', cabeca: 'nada', corCabeca: '#202327', oculos: false, corrente: false, altura: 1 };
 
 let D = null, TX = null;
-export const loadGente = () => (D ? Promise.resolve(D) : (loadGente.p ??= Promise.all([dados(), texturas()]).then(([d, t]) => { TX = t; return (D = d); })));
+export const loadGente = () => (D && TX ? Promise.resolve(D) : (loadGente.p ??= Promise.all([D || dados(), texturas()]).then(([d, t]) => { TX = t; loadGente.p = null; return (D = d); })));
+/** Manda as fotos para a placa já comprimidas. Cabelo fica de fora: o recorte dos fios não aguenta a troca */
+export const compactaGente = (renderer) => compacta(renderer, [TX.rosto, TX.corpo, TX.pano, TX.pelo]);
 async function dados() {
   const b = new Uint8Array(await new Response(new Blob([await lerBytes(url)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(b.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n)));
   let o = 4 + n; const onde = h.blocos.map(([t, q]) => { const k = o; o += q * (t === 'u8' ? 1 : 2); return k; }), feito = [];
@@ -35,7 +38,7 @@ async function dados() {
 async function texturas() {
   const leve = opt.quality === 'baixa', m = leve ? 0.5 : 1, F = (s) => Object.entries(IMAGENS).find(([k]) => k.endsWith(`/${s}.webp`))[1];
   const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), pega = async (s) => createImageBitmap(new Blob([await lerBytes(F(s))], { type: 'image/webp' }));
-  const lista = async (n, base, w, h, cs, faz, px = 4) => { const d = new Uint8Array(w * h * px * n), im = await Promise.all(Array.from({ length: n }, (_, i) => pega(base + i))); im.forEach((b, i) => { faz(b, i, d.subarray(i * w * h * px, (i + 1) * w * h * px), w, h); b.close(); }); const t = new THREE.DataArrayTexture(d, w, h, n); t.format = px === 2 ? THREE.RGFormat : THREE.RGBAFormat; t.colorSpace = cs ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = leve ? 2 : 8; t.needsUpdate = true; return t; };
+  const lista = async (n, base, w, h, cs, faz, px = 4) => { const d = new Uint8Array(w * h * px * n), im = await Promise.all(Array.from({ length: n }, (_, i) => pega(base + i))); im.forEach((b, i) => { faz(b, i, d.subarray(i * w * h * px, (i + 1) * w * h * px), w, h); b.close(); }); const t = new THREE.DataArrayTexture(d, w, h, n); t.format = px === 2 ? THREE.RGFormat : THREE.RGBAFormat; t.colorSpace = cs ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = leve ? 2 : 8; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; }; return t; }; // já na placa, a cópia do navegador (96 MB no total) não serve para mais nada
   const des = (b, w, h, sx = 0, sw = b.width) => { cv.width = w; cv.height = h; g.clearRect(0, 0, w, h); g.drawImage(b, sx, 0, sw, b.height, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
   const cor = (b, i, d, w, h) => d.set(des(b, w, h));
   const [rosto, corpo, pano, cabelo, pelo] = await Promise.all([
@@ -224,7 +227,7 @@ export function materialGente() {
 }
 
 /** Larga a placa de vídeo ao sair do jogo. Os dados continuam prontos para a próxima abertura */
-export function soltarGente() { USO.value = 0; for (const t of Object.values(TX || {})) t?.dispose?.(); MAT?.dispose(); PROF?.dispose(); MAT = PROF = null; }
+export function soltarGente() { USO.value = 0; for (const t of Object.values(TX || {})) t?.dispose?.(); MAT?.dispose(); PROF?.dispose(); MAT = PROF = TX = null; }
 
 const cc = new THREE.Color(), RGB = (h) => { cc.set(h).convertLinearToSRGB(); return [cc.r * 255, cc.g * 255, cc.b * 255]; };
 const PANO = { m_jeans: 1, m_calca: 1, f_jeans: 1, f_short: 1, m_terno: 4, m_calcaSocial: 4, f_vestido: 5, f_vestidoCurto: 5, f_vestidoFesta: 5, s_tenis: 6, s_trilha: 6, s_bota: 6, m_bermuda: 2, m_listrada: 3, f_listrada: 3, a_bone: 8, a_boneTras: 8 };

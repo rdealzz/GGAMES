@@ -8,3 +8,11 @@ export class Relogio {
   /** Soma o tempo do quadro e devolve quantos passos cabem. O que passar de 0,1 s é perdoado: melhor o jogo atrasar do que travar tentando alcançar */
   passos(dt) { this.resto = Math.min(this.resto + dt, 0.1); const n = Math.floor(this.resto / TIQUE + 1e-6); this.resto = Math.max(0, this.resto - n * TIQUE); this.alfa = this.resto / TIQUE; return n; }
 }
+
+// Serviço comprido sem travar a tela. Quem monta um mapa é um gerador que para (`yield`) a cada pedaço; aqui ele roda até gastar `ms` e devolve a vez ao navegador,
+// que desenha, ouve o mouse e toca o som antes do pedaço seguinte. Se `vivo` disser que ninguém mais quer aquilo, para no meio e devolve null
+const canal = new MessageChannel(), espera = []; canal.port1.onmessage = () => espera.shift()?.(); const vez = () => new Promise((ok) => { espera.push(ok); canal.port2.postMessage(0); });
+export const deUmaVez = (servico) => { let r; do r = servico.next(); while (!r.done); return r.value; };
+export async function emFatias(servico, ms, vivo) {
+  for (;;) { const t = performance.now(); let r; do { r = servico.next(); if (r.done) return r.value ?? true; } while (performance.now() - t < ms()); await vez(); if (!vivo()) return null; }
+}

@@ -9,6 +9,7 @@ import { montaCenario } from './cenario.js';
 import { Pecas } from './pecas.js';
 import { Rebate, vesteRebate } from './rebate.js';
 import { Espaco } from './espaco.js';
+import { emFatias } from './tempo.js';
 
 export const CELL = 2;
 const RUMO = new THREE.Vector3();
@@ -16,7 +17,9 @@ const HEIGHT = { C: 2.6, c: 1.1, w: 1.05 };
 const MOLHA = { porto: 0.1, vila: 0.06, estacao: 0.62, quarentena: 0.34 }; // poças no chão
 
 export class GameMap {
-  constructor(id, renderer, lado = 1024) {
+  /** Monta o mapa em pedaços de poucos milissegundos (ver emFatias). Devolve null se `vivo` mudar de ideia no meio */
+  static async abre(id, renderer, lado, vivo, ms) { const m = new GameMap(id); if (await emFatias(m.monta(renderer, lado), ms, vivo)) return m; m.dispose(); return null; }
+  constructor(id) {
     this.id = id;
     this.def = MAPS[id];
     this.theme = this.def.theme;
@@ -38,9 +41,11 @@ export class GameMap {
     if (this.horda) this.leHorda();
     this.bounds = {};
     for (const k in this.sites) this.bounds[k] = new THREE.Box3().setFromPoints(this.zones[k]).expandByScalar(1);
-    this.build(renderer, lado);
-    this.light(renderer);
-    this.rebater();
+  }
+  *monta(renderer, lado) {
+    yield* this.build(renderer, lado); yield;
+    this.light(renderer); yield;
+    yield* this.rebater(); yield;
     this.buildNav();
   }
   cell(i, j) { return new THREE.Vector3((i + 0.5) * CELL - this.w2, 0, (j + 0.5) * CELL - this.d2); }
@@ -112,7 +117,7 @@ export class GameMap {
 
 
   // ── Colisão: só caixas simples. O que se vê sai de cenario.js ──
-  build(renderer, lado) {
+  *build(renderer, lado) {
     const sc = this.scene, T = this.theme, { w2, d2 } = this, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
     const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', ALTO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
     for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE);
@@ -121,8 +126,8 @@ export class GameMap {
     for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
     if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65, false, 'concreto'); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45, false, 'concreto'); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32, false, T.wall === 'tijolo' ? 'metal' : 'concreto'); }
     abreSuperficies(renderer, lado);
-    const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO, renderer)); this.vista = c.vista; sc.onBeforeRender = (r, s, cam) => this.vista.quadro(cam);
-    sc.add(...c.malhas, ...c.longe);
+    const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = yield* montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO, renderer)); this.vista = c.vista; sc.onBeforeRender = (r, s, cam) => this.vista.quadro(cam);
+    sc.add(...c.malhas, ...c.longe); yield;
     if (this.horda) this.montaHorda();
     if (this.id !== 'vila') { const out = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1 })); sc.add(out); }
     // Sombra de contato: escurece o chão perto das paredes
@@ -138,12 +143,12 @@ export class GameMap {
   /** Detalhe pequeno demais para se ver de longe não é desenhado */
   poda(ate) { this.vista.ate = ate; }
   // Luz rebatida: céu, sol e postes, com a planta fazendo sombra
-  rebater() {
+  *rebater() {
     const T = this.theme, L = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, [a, b] = T.sky.map(L), sc = L(T.sunColor), g = L(T.ground), s = new THREE.Vector3(...T.sun).normalize(), nt = T.night ? 1 : 0, M = (x, y, t) => x + (y - x) * t, am = T.ambient;
     const ceu = (x, y, z) => { if (y < 0) return g.map((v) => v * M(0.7, 0.4, nt) * am); const k = Math.min(1, y / 0.8), q = (k * k * (3 - 2 * k)) ** 0.6, sd = Math.max(0, x * s.x + y * s.y + z * s.z), nv = 0.45 * T.cloud * Math.min(1, y / 0.24); return [0, 1, 2].map((i) => { const c = M(a[i], b[i], q) * M(1.35, 1, nt) + sc[i] * sd ** 6 * M(0.55, 0.05, nt) * (1 - y * 0.6), n = M(a[i] * 0.8 + b[i] * 0.25, sc[i] * M(1.5, 0.12, nt), 0.45 + sd * 0.3); return M(c, n, nv) * am; }); };
     const cor = this.cenario.cor.map((c) => (c ? c.map((v) => v * 0.72) : [0.2, 0.2, 0.2])), chao = { porto: [0.21, 0.195, 0.17], vila: [0.2, 0.175, 0.145], estacao: [0.11, 0.11, 0.115], quarentena: [0.13, 0.125, 0.115] }[this.id];
     this.rebate = new Rebate({ cols: this.cols, rows: this.rows, cel: CELL, altura: this.cenario.H, cor, chao, ceu, sol: s.toArray(), solCor: sc.map((v) => v * T.sunPower), lampadas: this.lampadas.map((l) => ({ x: l.position.x, y: l.position.y, z: l.position.z, cor: l.color.toArray(), forca: l.intensity, alcance: l.distance, queda: l.decay })) });
-    this.rebate.liga(); vesteRebate(this.scene); this.cenario = null;
+    yield* this.rebate.calcula(); this.rebate.liga(); vesteRebate(this.scene); this.cenario = null;
   }
   buildSites(sc) {
     this.terminals = {};
@@ -206,7 +211,7 @@ export class GameMap {
     let luz; for (const m of p.malhas(material)) { m.castShadow = false; if (m.name === 'luz') luz = m.material = m.material.clone(); this.scene.add(m); } // material só deste poste: o modo zumbis apaga e pisca cada um
     this.solid(x - 0.14, 0, z - 0.14, x + 0.14, 7, z + 0.14); return luz;
   }
-  dispose() { this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun.shadow.map?.dispose(); this.env?.dispose(); this.rebate?.solta(); }
+  dispose() { this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun?.shadow.map?.dispose(); this.env?.dispose(); this.rebate?.solta(); }
 
   // ── Colisão e linha de visão ──
   // A busca fica em espaco.js e é refeita só quando uma porta abre ou fecha

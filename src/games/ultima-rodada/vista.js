@@ -22,7 +22,7 @@ export class Vista {
 
   // ── Montagem ──
   /** Transforma as peças (ver pecas.js) em malhas recortadas por casa */
-  monta(P, material) {
+  *monta(P, material) {
     const listas = Object.entries(P.m), casas = new Map(), G = 1.5 * CASA;
     for (const [, L] of listas) { // em que casa cai cada triângulo. O que é grande demais para uma casa (chão, parede inteira) fica fora do recorte: é pouco e quase sempre aparece
       const n = L.p.length / 9, C = (L.casa = new Int32Array(n)), p = L.p; for (let t = 0; t < n; t++) {
@@ -30,30 +30,32 @@ export class Vista {
         const k = 1 + morton(Math.floor((x0 + x1) / 2 / CASA) + 128, Math.floor((z0 + z1) / 2 / CASA) + 128), y1 = Math.max(p[o + 1], p[o + 4], p[o + 7]), y0 = Math.min(p[o + 1], p[o + 4], p[o + 7]); C[t] = k;
         const c = casas.get(k); if (!c) casas.set(k, [x0, y0, z0, x1, y1, z1]); else { c[0] = Math.min(c[0], x0); c[1] = Math.min(c[1], y0); c[2] = Math.min(c[2], z0); c[3] = Math.max(c[3], x1); c[4] = Math.max(c[4], y1); c[5] = Math.max(c[5], z1); }
       }
+      yield;
     }
     // Casa 0 é a dos grandes. As outras vão em ordem de vizinhança: as que se veem juntas ficam juntas na lista
     const ordem = [0, ...[...casas.keys()].sort((a, b) => a - b)], num = new Map(ordem.map((k, i) => [k, i])), n = (this.casas = ordem.length); this.cx = new Float64Array(n * 6); ordem.forEach((k, i) => i && this.cx.set(casas.get(k), i * 6));
     this.ve = new Uint8Array(n); this.pe = new Uint8Array(n); this.tapa = new Uint8Array(n); this.tapaS = new Uint8Array(n); this.so = new Uint8Array(n); this.ini = new Int32Array(n + 1); this.qtd = new Int32Array(n + 1);
     const out = [], prof = [], dupla = []; for (const [nome, L] of listas) {
       const m = nome.split('|')[0], mat = material(m), T = Float64Array.from(L.casa, (c, t) => num.get(c) * 1048576 + t).sort().map((v) => v % 1048576), perto = nome.endsWith('~'), som = fazSombra(nome);
-      const o = this.malha(geometria(L, T, m === 'luz'), mat, [this.trechos(T, (t) => num.get(L.casa[t]))], perto ? 'pe' : 've'); o.receiveShadow = m !== 'luz'; o.name = m; if (perto) o.userData.perto = true; out.push(o);
+      const o = this.malha(yield* geometria(L, T, m === 'luz'), mat, [this.trechos(T, (t) => num.get(L.casa[t]))], perto ? 'pe' : 've'); o.receiveShadow = m !== 'luz'; o.name = m; if (perto) o.userData.perto = true; out.push(o);
       const antes = mat.isMeshStandardMaterial && !mat.transparent && mat.side === THREE.FrontSide && !perto && m !== 'vidro' && m !== 'letra'; // só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada
       if (mat.side === THREE.DoubleSide) { if (som) dupla.push([L, 2]); if (antes) prof.push([L, 0]); } else if (som || antes) prof.push([L, som && antes ? 1 : som ? 2 : 0]);
+      yield;
     }
     // Profundidade e sombra só precisam do lugar dos cantos: todos os materiais numa malha só. 0 = só profundidade, 1 = as duas, 2 = só sombra
-    const A = this.pontos(prof, num), p = this.malha(A.g, PROFUNDIDADE, [A.t[0], A.t[1]], 've'), s = this.malha(A.g, SO_SOMBRA, [A.t[1], A.t[2]], 'so'); p.renderOrder = -10; s.castShadow = true; out.push(p, s);
-    if (dupla.length) { const B = this.pontos(dupla, num), d = this.malha(B.g, SO_SOMBRA_DUPLA, [B.t[2]], 'so'); d.castShadow = true; out.push(d); }
+    const A = yield* this.pontos(prof, num), p = this.malha(A.g, PROFUNDIDADE, [A.t[0], A.t[1]], 've'), s = this.malha(A.g, SO_SOMBRA, [A.t[1], A.t[2]], 'so'); p.renderOrder = -10; s.castShadow = true; out.push(p, s);
+    if (dupla.length) { const B = yield* this.pontos(dupla, num), d = this.malha(B.g, SO_SOMBRA_DUPLA, [B.t[2]], 'so'); d.castShadow = true; out.push(d); }
     for (const [, L] of listas) L.casa = null; return (this.malhas = out);
   }
   trechos(T, casa) { const ini = new Uint32Array(this.casas), qtd = new Uint32Array(this.casas); T.forEach((t, i) => { const c = casa(t); if (!qtd[c]++) ini[c] = i; }); return { ini: ini.map((v) => v * 3), qtd: qtd.map((v) => v * 3) }; }
-  pontos(lista, num) {
+  *pontos(lista, num) {
     // Cada triângulo vira um número só: serventia, casa, lista e posição nela, do que mais pesa na ordem para o que menos pesa
     let soma = 0, i = 0; for (const [L] of lista) soma += L.casa.length; const T = new Float64Array(soma), B = 1048576, Q = B * 64, D = Q * 65536; lista.forEach(([L, q], l) => { for (let t = 0; t < L.casa.length; t++) T[i++] = q * D + num.get(L.casa[t]) * Q + l * B + t; }); T.sort();
-    const N = T.length * 3, P = new Float32Array(N * 3), K = new Uint32Array(P.buffer), idx = new Uint32Array(N), tab = new Int32Array(1 << Math.ceil(Math.log2(N * 1.6 + 2))).fill(-1), masc = tab.length - 1; let n = 0, k = 0;
-    for (const x of T) for (let t = x % B, p = lista[Math.floor(x / B) % 64][0].p, v = t * 9; v < t * 9 + 9; v += 3) {
+    const N = T.length * 3, P = new Float32Array(N * 3), K = new Uint32Array(P.buffer), idx = new Uint32Array(N), tab = new Int32Array(1 << Math.ceil(Math.log2(N * 1.6 + 2))).fill(-1), masc = tab.length - 1; let n = 0, k = 0, vez = 0;
+    for (const x of T) { if (!(++vez & 4095)) yield; for (let t = x % B, p = lista[Math.floor(x / B) % 64][0].p, v = t * 9; v < t * 9 + 9; v += 3) {
       const o = n * 3; for (let q = 0; q < 3; q++) P[o + q] = p[v + q] || 0; let h = Math.imul(K[o] ^ 2166136261, 16777619); h = Math.imul(h ^ K[o + 1], 16777619); h = Math.imul(h ^ K[o + 2], 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h = (h ^ (h >>> 13)) & masc;
       for (;;) { const j = tab[h]; if (j < 0) { tab[h] = n; idx[k++] = n++; break; } if (K[j * 3] === K[o] && K[j * 3 + 1] === K[o + 1] && K[j * 3 + 2] === K[o + 2]) { idx[k++] = j; break; } h = (h + 1) & masc; }
-    }
+    } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', solta(new THREE.BufferAttribute(P.slice(0, n * 3), 3))); g.setIndex(solta(new THREE.BufferAttribute(n > 65535 ? idx : Uint16Array.from(idx), 1))); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
     const t = [0, 1, 2].map(() => ({ ini: new Uint32Array(this.casas), qtd: new Uint32Array(this.casas) })); T.forEach((x, i) => { const q = Math.floor(x / D), c = Math.floor((x % D) / Q); if (!t[q].qtd[c]) t[q].ini[c] = i * 3; t[q].qtd[c] += 3; }); return { g, t };
   }

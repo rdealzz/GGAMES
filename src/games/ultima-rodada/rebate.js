@@ -37,7 +37,9 @@ export class Rebate {
   constructor({ cols, rows, cel, altura, cor, chao, ceu, sol, solCor, lampadas = [] }) {
     Object.assign(this, { cols, rows, cel, H: altura, cor, chao, ceu, sol, solCor, lampadas });
     this.w2 = (cols * cel) / 2; this.d2 = (rows * cel) / 2; this.nx = cols; this.nz = rows;
-    this.calcula(); const T = (d) => { const t = new THREE.Data3DTexture(d, this.nx, CAMADAS, this.nz); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  }
+  texturas() {
+    const T = (d) => { const t = new THREE.Data3DTexture(d, this.nx, CAMADAS, this.nz); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.tex = [0, 1, 2].map((c) => { const d = new Uint16Array(this.nx * this.nz * CAMADAS * 4); for (let i = 0; i < d.length / 4; i++) for (let k = 0; k < 4; k++) d[i * 4 + k] = THREE.DataUtils.toHalfFloat(this.E[i * 12 + c * 4 + k]); return T(d); });
   }
   // Primeiro encontro do raio: devolve distância e grava quadrado e normal. -1 = céu
@@ -53,7 +55,8 @@ export class Rebate {
     }
     return -1;
   }
-  calcula() {
+  /** Em pedaços: uma fileira da planta por vez */
+  *calcula() {
     const { nx, nz, w2, d2, cel, cols, H } = this, N = nx * nz * CAMADAS, dir = []; this.teto = Math.max(...H);
     for (let k = 0; k < RAIOS; k++) { const y = 1 - (2 * k + 1) / RAIOS, r = Math.sqrt(1 - y * y), a = k * 2.399963; dir.push([Math.cos(a) * r, y, Math.sin(a) * r, ...this.ceu(Math.cos(a) * r, y, Math.sin(a) * r)]); }
     // Céu aberto, para saber quanto do reflexo do céu cada ponto perdeu
@@ -62,7 +65,7 @@ export class Rebate {
     const em = (x, y, z) => { const i = Math.min(nx - 1, Math.max(0, Math.floor((x + w2) / cel))), j = Math.min(nz - 1, Math.max(0, Math.floor((z + d2) / cel))), k = Math.min(CAMADAS - 1, Math.max(0, Math.round((y - Y0) / PASSO_Y))); return ((j * CAMADAS + k) * nx + i) * 12; };
     for (let v = 0; v < 3; v++) {
       E = new Float32Array(N * 12);
-      for (let j = 0; j < nz; j++) for (let k = 0; k < CAMADAS; k++) for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++, yield) for (let k = 0; k < CAMADAS; k++) for (let i = 0; i < nx; i++) {
         const x = (i + 0.5) * cel - w2, z = (j + 0.5) * cel - d2, y = Y0 + k * PASSO_Y, o = (j * CAMADAS + k) * nx + i; if (y < H[j * cols + i]) continue; valido[o] = 1;
         for (const [dx, dy, dz, r, g, b] of dir) {
           const t = this.traca(x, y, z, dx, dy, dz); let R = r, G = g, B = b;
@@ -78,16 +81,16 @@ export class Rebate {
       }
       // Pontos dentro de parede copiam os vizinhos de fora, para a mistura não puxar preto
       let V = valido; for (let p = 0; p < 2; p++) { const V2 = V.slice(); for (let j = 0; j < nz; j++) for (let k = 0; k < CAMADAS; k++) for (let i = 0; i < nx; i++) { const o = (j * CAMADAS + k) * nx + i; if (V[o]) continue; let n = 0; const s = new Float32Array(12); for (const [a, b, c] of VIZ) { const I = i + a, J = j + b, K = k + c; if (I < 0 || J < 0 || K < 0 || I >= nx || J >= nz || K >= CAMADAS) continue; const w = (J * CAMADAS + K) * nx + I; if (!V[w]) continue; for (let q = 0; q < 12; q++) s[q] += E[w * 12 + q]; n++; } if (n) { for (let q = 0; q < 12; q++) E[o * 12 + q] = s[q] / n; V2[o] = 1; } } V = V2; }
-      ant = E;
+      ant = E; yield;
     }
-    this.E = E;
+    this.E = E; this.texturas();
   }
   /** Luz que chega num ponto, vinda de todos os lados: [r, g, b] médio. Serve para a arma na mão */
   media(p, out = [0, 0, 0]) { const { nx, nz, w2, d2, cel, E } = this, i = Math.min(nx - 1, Math.max(0, Math.floor((p.x + w2) / cel))), j = Math.min(nz - 1, Math.max(0, Math.floor((p.z + d2) / cel))), k = Math.min(CAMADAS - 1, Math.max(0, Math.round((p.y - Y0) / PASSO_Y))), o = ((j * CAMADAS + k) * nx + i) * 12; for (let c = 0; c < 3; c++) out[c] = E[o + c * 4]; return out; }
   liga() { [U.rbR.value, U.rbG.value, U.rbB.value] = this.tex; U.rbMin.value.set(-this.w2, Y0 - PASSO_Y / 2, -this.d2); U.rbInv.value.set(1 / (this.nx * this.cel), 1 / (CAMADAS * PASSO_Y), 1 / (this.nz * this.cel)); U.rbCeu.value.set(...this.aberto); U.rbK.value = 1; }
   /** Cai junto quando as lâmpadas enfraquecem: 1 = como foi calculada */
   forca(k) { if (U.rbR.value === this.tex[0]) U.rbK.value = k; }
-  solta() { for (const t of this.tex) t.dispose(); if (U.rbR.value === this.tex[0]) desliga(); }
+  solta() { if (!this.tex) return; for (const t of this.tex) t.dispose(); if (U.rbR.value === this.tex[0]) desliga(); }
 }
 const VIZ = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]];
 export const desliga = () => { U.rbK.value = 0; };

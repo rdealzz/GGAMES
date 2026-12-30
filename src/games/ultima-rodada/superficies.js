@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { compacta } from '../../shared/compacta.js';
 import { RECEITA, RUIDO, aqueceReceitas, assa, assaReceita, filtra } from '../../shared/receitas.js';
 import { comRebate } from './rebate.js';
 import { letra } from './letreiros.js';
@@ -22,7 +23,8 @@ export function soltaSuperficies() { if (!banco) return; banco.ru.dispose(); for
 /** Deixa prontos, de uma vez, os shaders das texturas que um mapa usa. Chamar antes de montar o mapa */
 const USA = { porto: ['concreto', 'reboco', 'tijolo', 'metal', 'chapa', 'madeira'], vila: ['pedra', 'cantaria', 'reboco', 'tijolo', 'madeira', 'metal', 'telha', 'brita'], estacao: ['concreto', 'brita', 'madeira', 'metal', 'tijolo', 'chapa'], quarentena: ['concreto', 'tijolo', 'chapa', 'metal', 'madeira', 'reboco', 'cantaria'] };
 export const aqueceSuperficies = (renderer, lado, mapa) => { const f = (USA[mapa] || []).filter((n) => !banco || banco.renderer !== renderer || banco.lado !== lado || !banco.R[n]); return f.length ? aqueceReceitas(renderer, lado, f) : null; };
-const receita = (n) => (banco.R[n] ??= assaReceita(banco.renderer, banco.lado, n));
+// A cor vai comprimida; o relevo não: na conta da luz, qualquer erro dele aparece
+const receita = (n) => { if (!banco.R[n]) { const r = (banco.R[n] = assaReceita(banco.renderer, banco.lado, n)); compacta(banco.renderer, [r.textures[0]]); } return banco.R[n]; };
 
 // ── Camadas do lugar ──
 // aux: x = altura do topo da parede, y = semente do prédio, z = 1 deita o desenho, w = força do desgaste
