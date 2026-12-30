@@ -39,7 +39,7 @@ export function recupera(f, dt) {
   const e = Math.exp(-RAPIDO * dt), m = (1 - e) / RAPIDO; P.x += P.vx * m; P.y += P.vy * m; P.vx *= e; P.vy *= e;
   const l = Math.hypot(P.x, P.y); if (l > 0) { const k = Math.max(0, l * Math.exp(-(solto ? 7 : VOLTA) * dt) - (solto ? 0.09 * dt : 0)) / l; P.x *= k; P.y *= k; } // a parte reta termina a volta: sem ela a mira nunca chegava ao zero
   if (solto) f.shots = Math.max(0, f.shots - dt * 22);
-  f.abre *= Math.exp((-2.3 / ((w.firme || 0.35) * (1 - 0.2 * f.crouch))) * dt); f.tombo *= Math.exp(-7 * dt);
+  f.abre *= Math.exp((-2.3 / ((w.firme || 0.35) * (1 - 0.2 * f.crouch))) * dt); f.susto *= Math.exp(-7 * dt);
 }
 
 /** Quanto a bala pode fugir da mira agora, em radianos */
@@ -49,7 +49,7 @@ export function imprecisao(f) {
   let s = (w.scope && f.scoped ? w.scoped : w.spread) * (1 - 0.3 * f.crouch);
   s += w.move * (f.manso ? corre : Math.sqrt(corre)); // correndo a mira abre logo no começo; em passo silencioso, aos poucos
   if (!f.ground) s += 0.075 + 0.0035 * Math.min(7, Math.abs(f.vel.y)); // no ar, pior ainda subindo ou caindo depressa
-  s += f.tombo + f.abre * (1 - 0.25 * f.crouch);
+  s += f.susto + f.abre * (1 - 0.25 * f.crouch);
   return w.scope ? s : s * (1 - 0.66 * f.ads);
 }
 
@@ -60,4 +60,4 @@ export function direcao(f, w, d) {
   poe(Math.random() * imprecisao(f)); if (w.cone) poe(Math.sqrt(Math.random()) * w.cone * (1 - 0.35 * f.ads));
   return d.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 }
-export const zera = (f) => { f.punch.x = f.punch.y = f.punch.vx = f.punch.vy = f.abre = f.tombo = f.shots = 0; };
+export const zera = (f) => { f.punch.x = f.punch.y = f.punch.vx = f.punch.vy = f.abre = f.susto = f.shots = 0; };

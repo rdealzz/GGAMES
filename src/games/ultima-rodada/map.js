@@ -8,12 +8,19 @@ import { abreSuperficies, material } from './superficies.js';
 import { ADESIVO } from './letreiros.js';
 import { montaCenario } from './cenario.js';
 import { Pecas } from './pecas.js';
+import { Soltos } from './soltos.js';
 import { Rebate, vesteRebate } from './rebate.js';
 import { DA_TEXTURA, MATERIAL } from './materiais.js';
+import { Colisao } from './fisica/colisao.js';
+import { Mundo } from './fisica/mundo.js';
+import { ALTO, LAJE, ergue, lePlanta } from './fisica/planta.js';
 
 export const CELL = 2;
-const HEIGHT = { C: 2.6, c: 1.1, w: 1.05 };
-const CHAO = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' };
+const HEIGHT = { C: ALTO.C, E: ALTO.E, c: 1.1, w: 1.05 };
+export const FEITOS = { porto: { tablado: 'concreto', escada: 'concreto', rampa: 'madeira' }, vila: { tablado: 'pedra', escada: 'pedra', rampa: 'pedra' }, estacao: { tablado: 'concreto', escada: 'concreto', rampa: 'concreto' }, quarentena: { tablado: 'concreto', escada: 'concreto', rampa: 'madeira' } };
+const PISOS = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' }; // do que é o chão de cada mapa
+const RD = new THREE.Vector3(), PERTO = [];
+const VIZ = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]], CHAO = { t: 0, x: 0, y: 0, z: 0, s: null }; // VIZ: na ordem dos bits de `vai`
 const MOLHA = { porto: 0.1, vila: 0.06, estacao: 0.62, quarentena: 0.34 }; // poças no chão
 
 export class GameMap {
@@ -26,7 +33,8 @@ export class GameMap {
     if (this.plan.some((r) => r.length !== this.cols)) throw new Error(`Mapa ${id} com linhas de tamanhos diferentes`);
     this.w2 = (this.cols * CELL) / 2; this.d2 = (this.rows * CELL) / 2;
     this.scene = new THREE.Scene();
-    this.solids = [];
+    this.col = new Colisao(this.w2, this.d2); // toda a colisão do mapa mora aqui
+    this.planta = lePlanta(this.plan, CELL, this.w2, this.d2);
     this.random = rng(12);
     this.horda = this.def.horda; // mapa de zumbis: janelas, portas e máquinas
     this.zones = { A: [], B: [], T: [], D: [], I: [] };
@@ -39,11 +47,12 @@ export class GameMap {
     if (this.horda) this.leHorda();
     this.bounds = {};
     for (const k in this.sites) this.bounds[k] = new THREE.Box3().setFromPoints(this.zones[k]).expandByScalar(1);
-    this.build(renderer, lado);
-    this.light(renderer);
-    this.rebater();
+    this.colide();
+    if (renderer !== null) { this.build(renderer, lado); this.light(renderer); this.rebater(); } // sem tela (renderer nulo) sobra só o que as regras e os testes usam
     this.buildNav();
+    this.mundo = new Mundo(this.col, this.planta); if (renderer !== null) this.vistos = new Soltos(this); // o que a física move, e o que se vê disso
   }
+  get chao() { return PISOS[this.id]; }
   cell(i, j) { return new THREE.Vector3((i + 0.5) * CELL - this.w2, 0, (j + 0.5) * CELL - this.d2); }
   inSite(p) {
     for (const k in this.bounds) { const b = this.bounds[k]; if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) return k; }
@@ -66,7 +75,7 @@ export class GameMap {
     return out;
   }
   // `vaza`: barra gente, mas tiro e visão passam (janela)
-  solid(x0, y0, z0, x1, y1, z1, vaza = false, feito = 'metal') { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza, feito }; this.solids.push(s); return s; }
+  solid(x0, y0, z0, x1, y1, z1, vaza = false, feito = 'metal') { return this.col.caixa(x0, y0, z0, x1, y1, z1, vaza, feito); }
 
   // ── Zumbis: acha janelas, portas e máquinas na planta ──
   leHorda() {
@@ -103,24 +112,32 @@ export class GameMap {
   }
   abrePorta(id) {
     const P = this.portas[id]; if (!P || P.aberta) return;
-    P.aberta = true; this.solids = this.solids.filter((s) => !P.solidos.includes(s)); this.buildNav();
+    P.aberta = true; for (const s of P.solidos) this.col.tira(s); this.buildNav();
   }
 
   // Partida nova: portões fechados outra vez
   fechaPortas() {
-    let mudou = false; for (const P of Object.values(this.portas)) if (P.aberta) { P.aberta = false; this.solids.push(...P.solidos); mudou = true; } if (mudou) this.buildNav();
+    let mudou = false; for (const P of Object.values(this.portas)) if (P.aberta) { P.aberta = false; for (const s of P.solidos) this.col.poe(s); mudou = true; } if (mudou) this.buildNav();
   }
 
 
-  // ── Colisão: só caixas simples. O que se vê sai de cenario.js ──
-  build(renderer, lado) {
-    const sc = this.scene, T = this.theme, { w2, d2 } = this, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
-    const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', ALTO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
+  // ── Colisão: caixas, rampas e degraus. O que se vê sai de cenario.js ──
+  colide() {
+    const T = this.theme, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
+    const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', BLOCO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
     for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE).parede = true;
-    for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1, false, ALTO);
+    for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1, false, BLOCO);
     for (const r of this.rects('c')) for (let x = r.x0 + 1; x < r.x1; x += CELL) for (let z = r.z0 + 1; z < r.z1; z += CELL) this.solid(x - 0.72, 0, z - 0.72, x + 0.72, HEIGHT.c, z + 0.72, false, BAIXO);
     for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
     if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65, false, 'concreto'); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45, false, 'concreto'); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32, false, T.wall === 'tijolo' ? 'metal' : 'concreto'); }
+    const F = FEITOS[this.id]; for (const r of this.rects('E')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.E, r.z1, false, F.tablado); for (const r of this.rects('_')) this.solid(r.x0, 0, r.z0, r.x1, LAJE, r.z1, false, F.tablado);
+    ergue(this.col, this.planta, F);
+    if (this.horda) this.montaHorda();
+    for (const p of Object.values(this.sites)) this.solid(p.x - 0.55, 0, p.z - 0.4, p.x + 0.55, 1.35, p.z + 0.4); // terminais
+    for (const [x, z] of T.lamps || []) this.solid(x - 0.14, 0, z - 0.14, x + 0.14, 7, z + 0.14); // postes
+  }
+  build(renderer, lado) {
+    const sc = this.scene, T = this.theme, { w2, d2 } = this;
     abreSuperficies(renderer, lado);
     const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
     sc.add(...c.malhas, ...c.longe); this.guardaParedes(c.paredes);
@@ -128,12 +145,11 @@ export class GameMap {
     const tapam = (g) => { const a = g.attributes.position.array; let s = 0; for (let i = 0; i < a.length; i += 9) { const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2], vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; } return s / (a.length / 9) > 0.1; }; // metros quadrados por triângulo
     for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra' && tapam(m.geometry)) { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
     this.miudos = c.malhas.filter((m) => m.userData.perto);
-    if (this.horda) this.montaHorda();
     if (this.id !== 'vila') { const out = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1 })); sc.add(out); }
     // Sombra de contato: escurece o chão perto das paredes
     const ao = canvasTexture(this.cols * 16, this.rows * 16, (x, w, h) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d');
-      this.plan.forEach((r, j) => [...r].forEach((ch, i) => { if ('#CcwPj'.includes(ch)) { q.fillStyle = ch === '#' || ch === 'C' ? 'rgba(0,0,0,.95)' : 'rgba(0,0,0,.6)'; const m = ch === 'c' ? 2 : 0; q.fillRect(i * 16 + m, j * 16 + m, 16 - m * 2, 16 - m * 2); } }));
+      this.plan.forEach((r, j) => [...r].forEach((ch, i) => { if ('#CcwPjE'.includes(ch)) { q.fillStyle = '#CE'.includes(ch) ? 'rgba(0,0,0,.95)' : 'rgba(0,0,0,.6)'; const m = ch === 'c' ? 2 : 0; q.fillRect(i * 16 + m, j * 16 + m, 16 - m * 2, 16 - m * 2); } }));
       x.filter = 'blur(6px)'; x.globalAlpha = 0.55; x.drawImage(c, 0, 0);
     }, false);
     const am = new THREE.Mesh(new THREE.PlaneGeometry(w2 * 2, d2 * 2).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ map: ao, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
@@ -163,7 +179,6 @@ export class GameMap {
     this.terminals = {};
     for (const k in this.sites) {
       const p = this.sites[k];
-      this.solid(p.x - 0.55, 0, p.z - 0.4, p.x + 0.55, 1.35, p.z + 0.4);
       const scr = new THREE.MeshStandardMaterial({ color: 0x050a08, emissive: 0x4be08a, emissiveIntensity: 2, map: canvasTexture(256, 128, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128); }, false), roughness: 0.2 });
       scr.emissiveMap = canvasTexture(256, 128, (x) => { x.fillStyle = '#122'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#fff'; const r = rng(k === 'A' ? 3 : 8); for (let i = 0; i < 9; i++) x.fillRect(14, 12 + i * 12, 40 + r() * 120, 5); x.font = '800 74px Archivo Variable, sans-serif'; x.fillText(k, 186, 92); }, false);
       for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.5), scr); m.position.set(p.x, 1.42, p.z + (s > 0 ? 0.023 : -0.073)); m.rotation.y = s > 0 ? 0 : Math.PI; sc.add(m); }
@@ -218,25 +233,13 @@ export class GameMap {
     const p = new Pecas(), cor = new THREE.Color(c); p.em(7, x, 0.7); p.caixa('concreto', x - 0.24, 0, z - 0.24, x + 0.24, 0.22, z + 0.24, '#bdb7ab', { ch: 0.03 }); p.torno('metal', x, 0.22, z, [[0.15, 0], [0.15, 0.05], [0.12, 0.08], [0.11, 0.9], [0.13, 0.94], [0.13, 1], [0.085, 1.05], [0.06, 6.2], [0.08, 6.25], [0.05, 6.4], [0, 6.42]], '#3d4748', 14); p.caixa('metal', x + 0.085, 0.6, z - 0.06, x + 0.14, 1.0, z + 0.06, '#566062', { ch: 0.01 });
     p.cano('metal', [[x - 0.75, 6.42, z], [x + 0.75, 6.42, z]], 0.035, '#3d4748', 8); for (const s of [-1, 1]) { const X = x + s * 0.62; p.caixa('metal', X - 0.24, 6.46, z - 0.2, X + 0.24, 6.66, z + 0.2, '#2f3738', { ch: 0.03 }); for (let i = 0; i < 6; i++) p.caixa('metal', X - 0.2 + i * 0.075, 6.66, z - 0.16, X - 0.18 + i * 0.075, 6.74, z + 0.16, '#2f3738'); p.quad('luz', [X - 0.2, 6.455, z - 0.16], [X + 0.2, 6.455, z - 0.16], [X + 0.2, 6.455, z + 0.16], [X - 0.2, 6.455, z + 0.16], [0, -1, 0], cor.clone().multiplyScalar(16)); }
     let luz; for (const m of p.malhas(material)) { m.castShadow = false; if (m.name === 'luz') luz = m.material = m.material.clone(); this.scene.add(m); } // material só deste poste: o modo zumbis apaga e pisca cada um
-    this.solid(x - 0.14, 0, z - 0.14, x + 0.14, 7, z + 0.14); return luz;
+    return luz;
   }
-  dispose() { this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun.shadow.map?.dispose(); this.env?.dispose(); this.rebate?.solta(); }
+  dispose() { this.vistos?.dispose(); this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun.shadow.map?.dispose(); this.env?.dispose(); this.rebate?.solta(); }
 
   // ── Colisão e linha de visão ──
-  // Devolve a distância até a primeira parede (ou `max`), com a normal da face.
-  ray(o, d, max = 200) {
-    // Conta tudo com números soltos: isto roda centenas de vezes por quadro e não pode deixar lixo na memória
-    const ox = o.x, oy = o.y, oz = o.z, ix = Math.abs(d.x) < 1e-9 ? 0 : 1 / d.x, iy = Math.abs(d.y) < 1e-9 ? 0 : 1 / d.y, iz = Math.abs(d.z) < 1e-9 ? 0 : 1 / d.z, S = this.solids; let best = max, eixo = -1, qual = null;
-    for (let n = 0; n < S.length; n++) {
-      const s = S[n], A = s.min, B = s.max; if (s.vaza) continue; let t0 = 0, t1 = best, ax = -1, a, b;
-      if (ix) { a = (A.x - ox) * ix; b = (B.x - ox) * ix; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 0; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (ox < A.x || ox > B.x) continue;
-      if (iy) { a = (A.y - oy) * iy; b = (B.y - oy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 1; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oy < A.y || oy > B.y) continue;
-      if (iz) { a = (A.z - oz) * iz; b = (B.z - oz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 2; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oz < A.z || oz > B.z) continue;
-      if (ax >= 0 && t0 < best) { best = t0; eixo = ax; qual = s; }
-    }
-    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1], feito: 'chao', parede: false };
-    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual?.feito, parede: !!qual?.parede };
-  }
+  // Devolve a distância até a primeira coisa (ou `max`), com a normal da face, o material e o corpo solto acertado, se for um
+  ray(o, d, max = 200, soltos = true) { const r = this.col.raio(o, d, max, CHAO, soltos); return { dist: r.t, normal: r.s ? new THREE.Vector3(r.x, r.y, r.z) : null, feito: r.s?.feito, corpo: r.s?.corpo ?? null, parede: !!r.s?.parede }; }
   // Fachadas separadas pelo plano em que estão: achar a certa é olhar três ou quatro, não o mapa inteiro
   guardaParedes(l) {
     this.paredes = new Map();
@@ -245,59 +248,70 @@ export class GameMap {
   feitoEm(p, h) { return this.pele(p, h)[0]; }
   /** O que se vê no ponto `p` da batida `h`: [material, quanto salta da parede]. Porta de aço, vidraça, coluna e batente contam, não só o prédio */
   pele(p, h) {
-    if (h.feito === 'chao') return [CHAO[this.id], 0]; if (!h.parede || h.normal[0] === 1) return [h.feito, 0];
-    const [eixo, s] = h.normal, l = this.paredes.get(`${eixo}|${p.getComponent(eixo).toFixed(1)}`), a = p.getComponent(2 - eixo);
+    if (h.feito === 'chao') return [this.chao, 0]; if (!h.parede || Math.abs(h.normal.y) > 0.5) return [DA_TEXTURA[h.feito] || h.feito, 0];
+    const eixo = Math.abs(h.normal.x) > 0.5 ? 0 : 2, s = Math.sign(h.normal.getComponent(eixo)), l = this.paredes?.get(`${eixo}|${p.getComponent(eixo).toFixed(1)}`), a = p.getComponent(2 - eixo);
     if (l) for (const q of l) { const u = a - q.ini; if (q.s !== s || u < 0 || u > q.len || p.y < q.y0 || p.y > q.y1) continue; const v = q.vaos.find((v) => u > v[0] && u < v[1] && p.y > v[2] && p.y < v[3]); let feito = v?.[4] || q.m, sai = v ? -0.12 : 0;
       for (const r of q.relevos) if (r[4] > sai && u > r[0] && u < r[1] && p.y > r[2] && p.y < r[3]) { sai = r[4]; const m = DA_TEXTURA[r[5]] || r[5]; if (MATERIAL[m]) feito = m; } return [feito, sai]; }
     return [h.feito, 0];
   }
+  /** O bloco em volta de um ponto, se houver. `soltos`: conta também caixas e portas */
+  blocoEm(x, y, z, soltos = true) {
+    const L = this.col.perto(x - 1e-3, y - 1e-3, z - 1e-3, x + 1e-3, y + 1e-3, z + 1e-3, PERTO, soltos);
+    fora: for (const s of L) { if (s.vaza || s === this.col.terra) continue; const { WN, WD, forma } = s.p; for (let f = 0; f < forma.nf; f++) if (WN[f * 3] * x + WN[f * 3 + 1] * y + WN[f * 3 + 2] * z > WD[f]) continue fora; return s; }
+    return null;
+  }
   /** A bala está em `p`, na pele de um bloco. Diz por onde ela sai e a que distância, juntando blocos encostados; null se há mais de `max` metros de miolo */
   atravessa(p, v, max) {
-    let t = 1e-3, eixo = -1, ultimo = null;
+    let t = 1e-3, ultimo = null; const n = new THREE.Vector3();
     for (let k = 0; k < 8; k++) {
       const x = p.x + v.x * t, y = p.y + v.y * t, z = p.z + v.z * t; if (t > max || y < 0) return null;
-      const s = this.solids.find((s) => !s.vaza && x > s.min.x && x < s.max.x && y > s.min.y && y < s.max.y && z > s.min.z && z < s.max.z);
-      if (!s) return eixo < 0 ? null : { dist: t, normal: [eixo, Math.sign(v.getComponent(eixo))], feito: ultimo.feito, parede: !!ultimo.parede };
-      let sai = 1e9; for (let i = 0; i < 3; i++) { const d = v.getComponent(i); if (Math.abs(d) < 1e-9) continue; const q = ((d > 0 ? s.max : s.min).getComponent(i) - p.getComponent(i)) / d; if (q < sai) { sai = q; eixo = i; } }
+      const s = this.blocoEm(x, y, z); if (!s) return ultimo && { dist: t, normal: n, feito: ultimo.feito, parede: !!ultimo.parede, corpo: ultimo.corpo ?? null };
+      const { WN, WD, forma } = s.p; let sai = 1e9; for (let f = 0; f < forma.nf; f++) { const a = WN[f * 3], b = WN[f * 3 + 1], c = WN[f * 3 + 2], d = a * v.x + b * v.y + c * v.z; if (d < 1e-9) continue; const q = (WD[f] - a * p.x - b * p.y - c * p.z) / d; if (q < sai) { sai = q; n.set(a, b, c); } }
       t = sai + 1e-3; ultimo = s;
     }
     return null;
   }
-  clear(a, b) {
-    const d = new THREE.Vector3().subVectors(b, a), l = d.length();
-    return this.ray(a, d.divideScalar(l || 1), l).dist >= l - 0.01;
+  /** `soltos`: caixas e portas também tapam a vista */
+  clear(a, b, soltos = true) {
+    RD.subVectors(b, a); const l = RD.length(); return this.col.raio(a, RD.divideScalar(l || 1), l, CHAO, soltos).t >= l - 0.01;
   }
-  overlaps(p, r, hh) {
-    for (const s of this.solids) if (p.x + r > s.min.x && p.x - r < s.max.x && p.z + r > s.min.z && p.z - r < s.max.z && p.y + hh > s.min.y && p.y < s.max.y) return s;
-    return null;
-  }
+  /** Altura do chão embaixo de um ponto */
+  piso(x, y, z) { return this.col.piso(x, y, z, CHAO); }
 
   // ── Caminhos dos bots (A* numa grade de 1 m) ──
+  // Cada casa guarda a altura do chão e para quais das oito vizinhas dá para andar: degrau e rampa ligam, beirada não
   buildNav() {
-    this.nw = this.cols * CELL; this.nh = this.rows * CELL;
-    this.free = new Uint8Array(this.nw * this.nh);
-    const p = new THREE.Vector3();
-    for (let j = 0; j < this.nh; j++) for (let i = 0; i < this.nw; i++) { p.set(i + 0.5 - this.w2, 0.05, j + 0.5 - this.d2); this.free[j * this.nw + i] = this.overlaps(p, 0.42, 1.7) ? 0 : 1; }
+    const { col, w2, d2 } = this, nw = (this.nw = this.cols * CELL), nh = (this.nh = this.rows * CELL), alt = (this.alt = new Float32Array(nw * nh)), livre = new Uint8Array(nw * nh), vai = (this.vai = new Uint8Array(nw * nh));
+    for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) {
+      const n = j * nw + i, x = i + 0.5 - w2, z = j + 0.5 - d2, y = (alt[n] = col.piso(x, this.plan[j >> 1][i >> 1] === 'P' ? 2 : 3, z, CHAO));
+      livre[n] = Colisao.pisavel(CHAO.s, CHAO.y) && col.cabe(x, y + 0.44, z, 0.42, 1.3) ? 1 : 0; // 0,44: um degrau ao lado não atrapalha
+    }
+    const liga = (a, b) => { // anda de uma casa à outra olhando o chão a cada 20 cm
+      if (!livre[a] || !livre[b]) return false; let y = alt[a]; const ax = (a % nw) + 0.5 - w2, az = Math.floor(a / nw) + 0.5 - d2, bx = (b % nw) + 0.5 - w2, bz = Math.floor(b / nw) + 0.5 - d2, topo = Math.max(alt[a], alt[b]) + 0.9;
+      for (let k = 1; k <= 5; k++) { const h = col.piso(ax + ((bx - ax) * k) / 5, topo, az + ((bz - az) * k) / 5, CHAO); if (Math.abs(h - y) > 0.46 || !Colisao.pisavel(CHAO.s, CHAO.y)) return false; y = h; } return true;
+    };
+    for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const n = j * nw + i; if (i < nw - 1 && liga(n, n + 1)) { vai[n] |= 2; vai[n + 1] |= 1; } if (j < nh - 1 && liga(n, n + nw)) { vai[n] |= 8; vai[n + nw] |= 4; } }
+    for (let n = 0; n < vai.length; n++) for (let k = 4; k < 8; k++) { const [x, z] = VIZ[k], h = x < 0 ? 1 : 2, v = z < 0 ? 4 : 8; if (vai[n] & h && vai[n] & v && vai[n + x] & v && vai[n + z * nw] & h) vai[n] |= 1 << k; } // na diagonal só com os dois lados livres
     // Só vale o que dá para alcançar a partir da defesa (ou de onde a horda encontra você)
-    const a = this.nearestFree(this.zones.D[0] || this.zones.I[0]), seen = new Uint8Array(this.free.length), q = [a]; seen[a] = 1;
-    while (q.length) { const n = q.pop(); for (const m of [n - 1, n + 1, n - this.nw, n + this.nw]) if (this.free[m] && !seen[m]) { seen[m] = 1; q.push(m); } }
+    this.free = livre; const a = this.nearestFree(this.zones.D[0] || this.zones.I[0]), seen = new Uint8Array(nw * nh), q = [a]; seen[a] = 1;
+    while (q.length) { const n = q.pop(); for (let k = 0; k < 4; k++) { const m = n + VIZ[k][0] + VIZ[k][1] * nw; if (vai[n] & (1 << k) && !seen[m]) { seen[m] = 1; q.push(m); } } }
     this.free = seen;
     this.open = []; seen.forEach((v, n) => v && this.open.push(n));
   }
-  point(n) { return new THREE.Vector3((n % this.nw) + 0.5 - this.w2, 0, Math.floor(n / this.nw) + 0.5 - this.d2); }
+  point(n) { return new THREE.Vector3((n % this.nw) + 0.5 - this.w2, this.alt[n], Math.floor(n / this.nw) + 0.5 - this.d2); }
   anywhere() { return this.point(this.open[Math.floor(Math.random() * this.open.length)]); }
   nearestFree(p) {
     const ci = Math.floor(p.x + this.w2), cj = Math.floor(p.z + this.d2);
     let best = -1, bd = 1e9;
     for (let r = 0; r < 6 && best < 0; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
       if (i < 0 || j < 0 || i >= this.nw || j >= this.nh || !this.free[j * this.nw + i]) continue;
-      const d = (i + 0.5 - this.w2 - p.x) ** 2 + (j + 0.5 - this.d2 - p.z) ** 2;
-      if (d < bd) { bd = d; best = j * this.nw + i; }
+      const n = j * this.nw + i, dy = Math.max(0, Math.abs(this.alt[n] - p.y) - 0.8), d = (i + 0.5 - this.w2 - p.x) ** 2 + (j + 0.5 - this.d2 - p.z) ** 2 + dy * dy * 3; // de cima do contêiner, o chão ao lado não é o mais perto
+      if (d < bd) { bd = d; best = n; }
     }
     return best;
   }
   path(from, to) {
-    const { nw, nh, free } = this, a = this.nearestFree(from), b = this.nearestFree(to);
+    const { nw, nh, vai, alt } = this, a = this.nearestFree(from), b = this.nearestFree(to);
     if (a < 0 || b < 0) return [];
     const g = new Float32Array(nw * nh).fill(1e9), prev = new Int32Array(nw * nh).fill(-1), bx = b % nw, by = Math.floor(b / nw);
     const heap = [[0, a]];
@@ -307,13 +321,9 @@ export class GameMap {
     while (heap.length) {
       const [, n] = pop();
       if (n === b) break;
-      const x = n % nw, y = Math.floor(n / nw);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const X = x + dx, Y = y + dy, m = Y * nw + X;
-        if (X < 0 || Y < 0 || X >= nw || Y >= nh || !free[m] || !free[y * nw + X] || !free[Y * nw + x]) continue;
-        const c = g[n] + (dx && dy ? 1.414 : 1);
-        if (c < g[m]) { g[m] = c; prev[m] = n; push([c + Math.hypot(X - bx, Y - by), m]); }
+      for (let k = 0; k < 8; k++) {
+        if (!(vai[n] & (1 << k))) continue; const m = n + VIZ[k][0] + VIZ[k][1] * nw, c = g[n] + (k > 3 ? 1.414 : 1) + Math.abs(alt[m] - alt[n]) * 0.6;
+        if (c < g[m]) { g[m] = c; prev[m] = n; push([c + Math.hypot((m % nw) - bx, Math.floor(m / nw) - by), m]); }
       }
     }
     if (b !== a && prev[b] < 0) return [];
@@ -323,14 +333,13 @@ export class GameMap {
   }
   // ── Rota da horda ── uma conta só, a partir do jogador, serve para todos os zumbis: cada casa guarda a distância até ele
   miraEm(p) {
-    const { nw, nh, free } = this, a = this.nearestFree(p); if (a < 0) return;
+    const { nw, nh, vai } = this, a = this.nearestFree(p); if (a < 0) return;
     const D = (this.dist ??= new Uint16Array(nw * nh)), F = (this.fila ??= Array.from({ length: 16 }, () => [])); D.fill(65535); D[a] = 0; for (const l of F) l.length = 0; F[0].push(a);
     for (let d = 0, vazias = 0; vazias < 16; d++) { // filas por distância: 10 em linha reta, 14 na diagonal
       const l = F[d & 15]; if (!l.length) { vazias++; continue; } vazias = 0;
       for (const n of l) {
-        if (D[n] !== d) continue; const x = n % nw, l1 = x > 0 && free[n - 1], r1 = x < nw - 1 && free[n + 1], u1 = n >= nw && free[n - nw], b1 = n < nw * (nh - 1) && free[n + nw], vai = (m, c) => { if (d + c < D[m]) { D[m] = d + c; F[(d + c) & 15].push(m); } };
-        if (l1) vai(n - 1, 10); if (r1) vai(n + 1, 10); if (u1) vai(n - nw, 10); if (b1) vai(n + nw, 10);
-        if (l1 && u1 && free[n - nw - 1]) vai(n - nw - 1, 14); if (r1 && u1 && free[n - nw + 1]) vai(n - nw + 1, 14); if (l1 && b1 && free[n + nw - 1]) vai(n + nw - 1, 14); if (r1 && b1 && free[n + nw + 1]) vai(n + nw + 1, 14);
+        if (D[n] !== d) continue; const v = vai[n];
+        for (let k = 0; k < 8; k++) { if (!(v & (1 << k))) continue; const m = n + VIZ[k][0] + VIZ[k][1] * nw, c = d + (k > 3 ? 14 : 10); if (c < D[m]) { D[m] = c; F[c & 15].push(m); } }
       }
       l.length = 0;
     }
@@ -339,22 +348,22 @@ export class GameMap {
   longe(p) { const n = this.nearestFree(p), d = n < 0 || !this.dist ? 65535 : this.dist[n]; return d === 65535 ? Infinity : d / 10; }
   /** Próximo ponto para quem está em `p` seguir a rota */
   rumo(p, out) {
-    let n = this.nearestFree(p); if (n < 0 || !this.dist) return null; const { nw, free, dist: D } = this;
-    for (let k = 0; k < 2; k++) { let m = n; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = n + dy * nw + dx; if (!free[q] || D[q] >= D[m]) continue; if (dx && dy && (!free[n + dx] || !free[n + dy * nw])) continue; m = q; } n = m; }
-    return out.set((n % nw) + 0.5 - this.w2, 0, Math.floor(n / nw) + 0.5 - this.d2);
+    let n = this.nearestFree(p); if (n < 0 || !this.dist) return null; const { nw, vai, dist: D } = this;
+    for (let i = 0; i < 2; i++) { let m = n; for (let k = 0; k < 8; k++) { if (!(vai[n] & (1 << k))) continue; const q = n + VIZ[k][0] + VIZ[k][1] * nw; if (D[q] < D[m]) m = q; } n = m; }
+    return out.set((n % nw) + 0.5 - this.w2, this.alt[n], Math.floor(n / nw) + 0.5 - this.d2);
   }
   // Ponto livre qualquer num raio em volta
   around(p, r) {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * 6.283, q = new THREE.Vector3(p.x + Math.cos(a) * r * Math.random(), 0, p.z + Math.sin(a) * r * Math.random());
-      if (this.free[Math.floor(q.z + this.d2) * this.nw + Math.floor(q.x + this.w2)]) return q;
+      const n = Math.floor(q.z + this.d2) * this.nw + Math.floor(q.x + this.w2); if (this.free[n]) { q.y = this.alt[n]; return q; }
     }
     return p.clone();
   }
   radar(px) {
     const c = document.createElement('canvas');
     c.width = this.cols * px; c.height = this.rows * px;
-    const x = c.getContext('2d'), col = { '#': '#1d1a2200', '.': '#8d8378', T: '#8d8378', D: '#8d8378', A: '#c9784f', B: '#c9784f', C: '#4d4a50', c: '#645d58', w: '#645d58', p: '#5a5554' };
+    const x = c.getContext('2d'), col = { '#': '#1d1a2200', '.': '#8d8378', T: '#8d8378', D: '#8d8378', A: '#c9784f', B: '#c9784f', C: '#4d4a50', c: '#645d58', w: '#645d58', p: '#5a5554', E: '#7a7068', e: '#8a7f74', R: '#8a7f74', S: '#6b6a70', _: '#948a7e', P: '#a07a4e' };
     this.plan.forEach((r, j) => [...r].forEach((ch, i) => { x.fillStyle = col[ch] || (ch === 'j' ? '#c9784f' : ch === 'z' ? '#3a2526' : /\d/.test(ch) && !this.portas[ch]?.aberta ? '#b8902e' : col['.']); x.fillRect(i * px, j * px, px, px); }));
     x.fillStyle = '#fff4df'; x.font = `800 ${px * 3}px Archivo Variable, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const k in this.sites) x.fillText(k, ((this.sites[k].x + this.w2) / CELL) * px, ((this.sites[k].z + this.d2) / CELL) * px);

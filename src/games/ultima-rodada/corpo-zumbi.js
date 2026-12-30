@@ -3,7 +3,7 @@ import { Boneco, materialGente, montar } from '../../shared/boneco.js';
 import { v3 } from '../../shared/esqueleto.js';
 import { canvasTexture } from '../../shared/textures.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/util.js';
-import { tombar } from './corpo.js';
+import { solta, tombar } from './corpo.js';
 import { coleteLeve, vestir } from './equipa.js';
 
 // Zumbis: as mesmas pessoas do jogo, com pele morta, roupa suja e um jeito de andar próprio.
@@ -77,14 +77,16 @@ export class CorpoZumbi extends Boneco {
   }
   /** Copia o estado do zumbi para o corpo. `vez` é a posição na fila de distância: só os primeiros ganham o corpo detalhado, e os do fundo se mexem quadro sim, quadro não */
   follow(z, dt, cam, quadro, vez = 0, visto = true) {
-    const d = cam.distanceTo(z.pos), P = this.root.position; P.copy(z.pos); this.root.rotation.y = z.yaw + Math.PI;
+    const P = this.root.position; if (!z.alive && this.empe) { this.empe = false; this.mundo = z.map.mundo; if ((z.estado === 'caca' || z.estado === 'fora') && cam.distanceTo(P) < 32) if ((this.rag = solta(this, z, this.mundo)) && this.movel) { this.movel.pos = P; this.movel.raio = 2; } }
+    if (!this.rag) { P.copy(z.vis); this.root.rotation.y = z.yaw + Math.PI; } const d = cam.distanceTo(P);
     this.sobra += dt; const pula = d > 34 || (!visto && d > 10) ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 || !visto ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
     const sombra = d < 26; this.perto.castShadow = this.longe.castShadow = sombra; if (this.colete) this.colete[0].castShadow = sombra;
+    if (this.rag) { const r = this.rag; this.brilho.visible = false; r.aplica(this.mundo.alfa); if (z.morto > 5) { P.y = r.p[1] - 0.9 * r.s - (z.morto - 5) * 0.28; r.mudou = true; } return; }
     if (!z.alive) {
       this.brilho.visible = false; if (z.explodiu) { const k = Math.min(1, z.morto * 1.8); P.y += Math.sin(k * Math.PI) * 0.55; P.x += Math.sin(z.yaw) * k * 0.9 * -z.fallDir; P.z += Math.cos(z.yaw) * k * 0.9 * -z.fallDir; }
       if (z.morto > 5) P.y -= (z.morto - 5) * 0.28; if (this.caido) return;
     } else if ((quadro + this.troca) % pula) return;
-    this.pose(Math.min(0.1, this.sobra), z, d); this.sobra = 0;
+    this.pose(Math.min(0.1, this.sobra), z, d); this.sobra = 0; this.empe = z.alive;
   }
   pose(dt, z) {
     const S = this.jeito, est = z.estado, v = z.alive ? Math.hypot(z.vel.x, z.vel.z) * (est === 'pula' || est === 'brota' ? 0 : 1) : 0, b = this.bones; this.t += dt;
@@ -120,6 +122,6 @@ export class CorpoZumbi extends Boneco {
     // Centro da cabeça no mundo: é onde o tiro procura
     const H = this.where('head', z.cabeca); H.add(v3(0, 0.1, 0.02).applyQuaternion(b.head.userData.q)).multiplyScalar(this.esc).applyQuaternion(this.root.quaternion).add(z.pos);
   }
-  dispose() { this.colete = null; super.dispose(); }
+  dispose() { if (this.rag) this.mundo.esquece(this.rag); this.rag = null; this.colete = null; super.dispose(); }
 }
 let CM = null; const coleteMat = () => (CM ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));

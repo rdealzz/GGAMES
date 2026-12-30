@@ -13,6 +13,8 @@ npm run dev
 
 `npm run arquivo` gera um único `dist-arquivo/index.html` com tudo dentro, para abrir com dois cliques, sem internet.
 
+`npm test` confere a física.
+
 ## Jogos
 
 ### Maré Alta: corrida em mundo aberto na praia
@@ -56,6 +58,15 @@ No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda des
 - **Bunny hop**: um toque no Espaço por pulo, na hora de pousar. Ganha no máximo 22% sobre a corrida da arma. Segurar a tecla não emenda.
 - **Pouso**: cansa as pernas por um quarto de segundo, e a mira abre junto.
 - Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira.
+
+#### Física
+A mesma física vale para você, os bots, os zumbis, as granadas e os objetos, em metros, quilos e segundos (gravidade de 9,81 m/s²).
+
+- **Andar**: o chão conta (madeira, metal e chapa seguram menos do que concreto). Sobe degraus de até 42 cm e escadas sem pular, acompanha rampas nos dois sentidos e escorrega em chapa íngreme.
+- **Pular**: 66 cm. Contra uma beirada um pouco mais alta, as mãos ajudam a subir; agachar no ar encolhe as pernas. Cair de mais de 3 m machuca, conforme a velocidade da batida.
+- **Empurrar**: caixas, papelão, pneus e tambores andam conforme o peso, com o corpo, com tiro ou com explosão. Portas de vaivém abrem com o corpo e voltam sozinhas. Tudo isso também tapa a vista dos bots.
+- **Granada**: quica e rola conforme o material. A explosão empurra pessoas, objetos, armas e corpos com o quadrado da distância, e parede no caminho abafa.
+- **Queda dos corpos**: ragdoll que parte da pose em que a pessoa estava, com o empurrão do tiro ou da explosão, e a arma cai da mão. No celular caem menos corpos ao mesmo tempo; os demais usam a queda animada.
 
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
@@ -135,11 +146,14 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/mare-alta/celular.js`, `personagem.js` e `save.js`: celular, editor do personagem e progresso salvo
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
-- `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
+- `src/games/ultima-rodada/maps.js`: mapas desenhados em texto; a legenda das letras (escada, rampa, porta, objetos soltos) fica no começo do arquivo
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: números das armas (dano, recuo, precisão, peso), skins e o desenho de cada pintura
 - `src/games/ultima-rodada/coice.js` e `manejo.js`: desenho do recuo, recuperação e precisão; peso da arma na mão e tranco da câmera
 - `src/games/ultima-rodada/materiais.js` e `balistica.js`: do que as coisas são feitas (quanto seguram a bala, como quebram, que som fazem); travessia de parede e ricochete
 - `src/games/ultima-rodada/efeitos.js`, `clarao.js` e `som.js`: poeira, lascas, faíscas, sangue, furos, cápsulas e riscos; fogo da boca do cano; som de tiro e batida, eco e ressonância do lugar
+- `src/games/ultima-rodada/fisica/`: física, sem nada de tela. `materiais.js` tem gravidade, atrito e quique; `convexo.js` e `colisao.js`, as formas e o encontro com o mapa; `andar.js`, quem anda; `corpos.js`, caixas e portas; `ragdoll.js`, corpos caídos; `arremesso.js`, granadas; `planta.js`, medidas de escadas, rampas e portas; `mundo.js` junta tudo e guarda peso e tamanho dos objetos. Roda em passos fixos (1/128 s para pessoas, 1/64 s para objetos) e a imagem mostra o ponto entre dois passos
+- `src/games/ultima-rodada/soltos.js`: modelos do que se move (caixas, portas, granadas)
+- `testes/`: conferem a física e os mapas sem navegador (`npm test`)
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera

@@ -6,6 +6,7 @@ import { comRebate } from './rebate.js';
 import { ruidoVolume } from './fumaca.js';
 import { Clarao } from './clarao.js';
 import { FURO, material } from './materiais.js';
+import { G } from './fisica/materiais.js';
 
 // Tudo que nasce e some na partida: fumaça do cano, poeira, lascas, faíscas, sangue, furos de bala, cápsulas e riscos de tiro.
 // Cada tipo é uma malha só (um pedido de desenho) e mora numa lista de números com tamanho fixo: um tiroteio não cria nem apaga objeto nenhum,
@@ -103,8 +104,7 @@ export class Efeitos {
   claridade(p, k = 1) { const m = this.map, L = this.luz; if (!m?.rebate) return L.fill(0.8); m.rebate.media(p, L); const s = m.ray(V.copy(p).addScaledVector(this.solDir, 0.08), this.solDir, 60).dist >= 60 ? 0.62 : 0; L[0] = (L[0] / Math.PI + this.solCor.r * s) * k; L[1] = (L[1] / Math.PI + this.solCor.g * s) * k; L[2] = (L[2] / Math.PI + this.solCor.b * s) * k; return L; }
   limpa() { for (const l of [this.poeira, this.lascas, this.faiscas, this.riscos, this.latao, this.cartuchos]) l.n = 0; this.limpaFuros(); this.calor = 0; this.mPoeira.geometry.instanceCount = 0; for (const m of [this.mLascas, this.mFaiscas, this.mRiscos, this.mLatao, this.mCartuchos]) m.count = 0; this.fogo.apaga(); }
   limpaFuros() { this.furo = 0; this.mFuros.count = 0; this.quente.length = 0; }
-  chaoSob(p) { return this.map ? p.y - this.map.ray(p, BAIXO, 20).dist : 0; }
-  dentro(x, y, z) { const S = this.map?.solids; if (S) for (const s of S) if (!s.vaza && x > s.min.x && x < s.max.x && y < s.max.y && z > s.min.z && z < s.max.z && y > s.min.y) return s; return null; }
+  chaoSob(p) { return this.map ? p.y - this.map.ray(p, BAIXO, 20, false).dist : 0; }
 
   // ── Peças soltas ──
   /** Uma baforada. `luz` = luz do lugar, se já foi medida; cor de fogo tem luz própria. vx, vy, vz: empurrão */
@@ -137,9 +137,9 @@ export class Efeitos {
 
   // ── Bala ──
   /** O que a bala faz onde encosta: `m` vem de balistica.js (material, direção e se ela parou, entrou, saiu ou espirrou). k = tamanho do estrago */
-  impacto({ p, n, v, feito, tipo = 'para' }, k = 1, dist = 0) {
+  impacto({ p, n, v, feito, tipo = 'para', corpo = null }, k = 1, dist = 0) {
     const m = material(feito), chao = this.chaoSob(P2.copy(p).addScaledVector(n, 0.03)), longe = clamp(1.35 - dist / 45, 0.3, 1), q = QUANTO[this.nivel] * longe, sai = tipo === 'sai', rico = tipo === 'rico';
-    if (rico) this.marca(p, n, feito, m.tam * 0.8, FURO.risco, v); else this.marca(p, n, feito, m.tam * (0.8 + Math.random() * 0.4) * (sai ? 1.45 : 1) * (0.85 + 0.15 * k));
+    if (corpo) { /* no que se move não fica furo: ele flutuaria quando a peça saísse dali */ } else if (rico) this.marca(p, n, feito, m.tam * 0.8, FURO.risco, v); else this.marca(p, n, feito, m.tam * (0.8 + Math.random() * 0.4) * (sai ? 1.45 : 1) * (0.85 + 0.15 * k));
     const rumo = W.copy(n); if (rico) rumo.addScaledVector(v, 1.6).normalize(); else if (sai) rumo.addScaledVector(v, 0.8).normalize(); const rx = rumo.x, ry = rumo.y, rz = rumo.z, R = P2.set(rx, ry, rz).clone();
     this.lasca(p, R, m, k * longe * (sai ? 1.5 : rico ? 0.4 : 1), sai ? 1.5 : 1, chao);
     const f = rico ? Math.max(0.5, m.faisca) : m.faisca; if (f && (f >= 1 || rico || Math.random() < f)) { for (let i = Math.round((4 + Math.random() * 9) * Math.min(1, f + 0.3) * k * q); i > 0; i--) this.faisca(p, R, rico ? 1.35 : 1, chao); if (m.metal) this.fogo.acende(P.copy(p).addScaledVector(n, 0.02), n, [0.35, 'bola'], 0.1); }
@@ -153,7 +153,7 @@ export class Efeitos {
     const L = this.claridade(p).slice(); for (let i = 0; i < (forte > 1 ? 3 : 2); i++) this.puff(p, cor, (0.26 + i * 0.14) * (0.8 + 0.3 * forte), 0.3 + i * 0.14, 0.1, 0.92 - i * 0.2, L, v.x * (1.6 - i * 0.5) + rnd(0.3), rnd(0.3), v.z * (1.6 - i * 0.5) + rnd(0.3));
     GOTA.cor = cor; GOTA.lascas = 5; this.lasca(p, v, GOTA, forte, 1.3);
     if (!this.map || this.nivel < 1) return; const r = this.map.ray(p, V.set(v.x + rnd(0.12), v.y - 0.12 + rnd(0.12), v.z + rnd(0.12)).normalize(), 3.4); // o mapa só tem parede: gente não segura a mancha
-    if (r.normal && r.dist < 3.4) this.marca(P2.copy(p).addScaledVector(V, r.dist), S.set(0, 0, 0).setComponent(r.normal[0], r.normal[1]).clone(), 'pano', (0.28 + Math.random() * 0.25) * (0.8 + 0.35 * forte), FURO.sangue);
+    if (r.normal && !r.corpo && r.dist < 3.4) this.marca(P2.copy(p).addScaledVector(V, r.dist), r.normal, 'pano', (0.28 + Math.random() * 0.25) * (0.8 + 0.35 * forte), FURO.sangue);
   }
   /** Risco de luz do tiro, um por trecho do caminho. O trecho depois de uma parede só acende quando a bala chega nele */
   risco(a, b, cor = TRACO, atraso = 0, forca = 1) {
@@ -197,7 +197,7 @@ export class Efeitos {
     const L = this.lascas, d = L.d, m = this.mLascas, X = m.instanceMatrix, K = m.instanceColor;
     for (let i = 0; i < L.n; i++) {
       const o = i * 19; if ((d[o + 16] -= dt) <= 0) { L.tira(i--); continue; } const s = d[o + 11];
-      if (d[o + 18]) { d[o + 4] -= 9.8 * dt; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 9] += d[o + 10] * dt; const h = d[o + 17] + s * 0.5; if (d[o + 1] < h && d[o + 4] < 0) { if (d[o + 18] > 1) { L.tira(i--); continue; } d[o + 1] = h; d[o + 4] *= -0.32; d[o + 3] *= 0.55; d[o + 5] *= 0.55; d[o + 10] *= 0.45; if (Math.abs(d[o + 4]) < 0.35) d[o + 18] = 0; } }
+      if (d[o + 18]) { d[o + 4] -= G * dt; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 9] += d[o + 10] * dt; const h = d[o + 17] + s * 0.5; if (d[o + 1] < h && d[o + 4] < 0) { if (d[o + 18] > 1) { L.tira(i--); continue; } d[o + 1] = h; d[o + 4] *= -0.32; d[o + 3] *= 0.55; d[o + 5] *= 0.55; d[o + 10] *= 0.45; if (Math.abs(d[o + 4]) < 0.35) d[o + 18] = 0; } }
       const k = Math.min(1, d[o + 16] * 2.5) * s, fi = d[o + 12]; giro(X, i, d[o], d[o + 1], d[o + 2], d[o + 6], d[o + 7], d[o + 8], d[o + 9], k * fi, k, k * (fi > 1 ? 0.5 : 1)); K.setXYZ(i, d[o + 13], d[o + 14], d[o + 15]);
     }
     m.count = L.n; m.visible = L.n > 0; if (L.n) sobe(L.n, X, K);
@@ -205,7 +205,7 @@ export class Efeitos {
   passoFaiscas(dt) {
     const L = this.faiscas, d = L.d, m = this.mFaiscas, f = Math.exp(-dt * 2.4);
     for (let i = 0; i < L.n; i++) {
-      const o = i * 10; if ((d[o + 6] -= dt) <= 0) { L.tira(i--); continue; } d[o + 4] -= 9.8 * dt; d[o + 3] *= f; d[o + 4] *= f; d[o + 5] *= f; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; if (d[o + 1] < d[o + 8] + 0.01) { d[o + 1] = d[o + 8] + 0.01; d[o + 4] *= -0.4; }
+      const o = i * 10; if ((d[o + 6] -= dt) <= 0) { L.tira(i--); continue; } d[o + 4] -= G * dt; d[o + 3] *= f; d[o + 4] *= f; d[o + 5] *= f; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; if (d[o + 1] < d[o + 8] + 0.01) { d[o + 1] = d[o + 8] + 0.01; d[o + 4] *= -0.4; }
       const v = Math.hypot(d[o + 3], d[o + 4], d[o + 5]), k = d[o + 6] / d[o + 7], b = d[o + 9]; Q.setFromUnitVectors(Z, V.set(d[o + 3], d[o + 4], d[o + 5]).divideScalar(v || 1)); M.compose(P.set(d[o], d[o + 1], d[o + 2]), Q, S.set(0.0022, 0.0022, 0.02 + v * 0.018)); M.toArray(m.instanceMatrix.array, i * 16); m.instanceColor.setXYZ(i, 18 * k * b, 9 * k * k * b, 3 * k * k * k * b);
     }
     m.count = L.n; m.visible = L.n > 0; if (L.n) sobe(L.n, m.instanceMatrix, m.instanceColor);
@@ -223,8 +223,8 @@ export class Efeitos {
     for (let i = 0; i < L.n; i++) {
       const o = i * 17; if ((d[o + 11] -= dt) <= 0) { L.tira(i--); continue; }
       if (!d[o + 16]) {
-        const x = d[o], y = d[o + 1], z = d[o + 2]; d[o + 4] -= 9.8 * dt; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 9] += d[o + 10] * dt; let h = 0; const s = this.dentro(d[o], d[o + 1], d[o + 2]);
-        if (s) { if (y >= s.max.y - 0.01) h = s.max.y; else if (x <= s.min.x || x >= s.max.x) { d[o] = x; d[o + 3] *= -0.4; } else if (z <= s.min.z || z >= s.max.z) { d[o + 2] = z; d[o + 5] *= -0.4; } else h = s.max.y; }
+        const x = d[o], y = d[o + 1], z = d[o + 2]; d[o + 4] -= G * dt; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 9] += d[o + 10] * dt; let h = 0; const s = this.map?.blocoEm(d[o], d[o + 1], d[o + 2], false);
+        if (s) { const topo = this.map.piso(d[o], y + 0.1, d[o + 2]); if (y >= topo - 0.02) h = topo; else if (x <= s.min.x || x >= s.max.x) { d[o] = x; d[o + 3] *= -0.4; } else if (z <= s.min.z || z >= s.max.z) { d[o + 2] = z; d[o + 5] *= -0.4; } else h = topo; }
         if (d[o + 1] < h + 0.006 && d[o + 4] < 0) {
           const v = -d[o + 4]; d[o + 1] = h + 0.006; d[o + 4] *= -0.35; d[o + 3] *= 0.55; d[o + 5] *= 0.55; d[o + 10] *= 0.5; if (d[o + 14]++ < 2) this.aoCair?.(P2.set(d[o], d[o + 1], d[o + 2]), d[o + 15] === 1, Math.min(1, v / 4), s);
           if (d[o + 14] > 3 || v < 0.35) { const a = Math.random() * 6.283; d[o + 16] = 1; d[o + 1] = h + 0.0048 * d[o + 12] * (d[o + 15] ? 2.1 : 1); d[o + 6] = Math.cos(a); d[o + 7] = 0; d[o + 8] = Math.sin(a); d[o + 9] = Math.PI / 2; }

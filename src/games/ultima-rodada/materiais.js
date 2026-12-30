@@ -14,7 +14,9 @@ export const MATERIAL = {
   madeira:  { casca: 0.16, metro: 0.20, rico: 0.04, furo: 2, tam: 0.15, lascas: 9, grao: 0.019, fino: 3.6, faisca: 0,    po: 0.5,  cor: '#c79a63', som: 'madeira' },
   vidro:    { casca: 0.06, metro: 0.90, rico: 0.12, furo: 7, tam: 0.24, lascas: 9, grao: 0.012, fino: 1.8, faisca: 0,    po: 0.18, cor: '#b9d2d4', som: 'vidro' },
   pano:     { casca: 0.04, metro: 0.25, rico: 0,    furo: 3, tam: 0.09, lascas: 0, grao: 0.010, fino: 1,   faisca: 0,    po: 0.4,  cor: '#5a554e', som: 'pano' },
+  papelao:  { casca: 0.03, metro: 0.10, rico: 0,    furo: 3, tam: 0.09, lascas: 3, grao: 0.014, fino: 1.4, faisca: 0,    po: 0.3,  cor: '#a98356', som: 'pano' },
+  borracha: { casca: 0.12, metro: 0.60, rico: 0.02, furo: 3, tam: 0.08, lascas: 2, grao: 0.010, fino: 1,   faisca: 0,    po: 0.2,  cor: '#2a2a2b', som: 'pano' },
 };
-export const material = (nome) => MATERIAL[nome] || MATERIAL.reboco;
-/** Nome da textura usada na parede → material que a bala encontra */
+/** Nome da textura ou da peça → material que a bala encontra */
 export const DA_TEXTURA = { chapa: 'metal', cantaria: 'pedra', tijoloLiso: 'tijolo' };
+export const material = (nome) => MATERIAL[nome] || MATERIAL[DA_TEXTURA[nome]] || MATERIAL.reboco;
