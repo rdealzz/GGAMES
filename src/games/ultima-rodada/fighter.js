@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './models.js';
+import { imprecisao, zera } from './coice.js';
 
 export const RADIUS = 0.34;
 export const TEAM_COLOR = { mare: '#35b7ae', brasa: '#f0763a' };
@@ -17,7 +18,7 @@ export class Fighter {
     this.kills = this.deaths = 0;
     this.yaw = this.pitch = 0;
     this.guns = {};
-    this.punch = { x: 0, y: 0 };
+    this.punch = { x: 0, y: 0, vx: 0, vy: 0 }; // para onde o recuo levou a mira, e com que pressa
     this.strip();
   }
   strip() {
@@ -29,8 +30,8 @@ export class Fighter {
     this.pos.copy(p); this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
-    this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.sinceShot = 9; zera(this); this.manso = false;
+    this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
@@ -45,7 +46,7 @@ export class Fighter {
 
   // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
   move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {
-    this.duck = duck;
+    this.duck = duck; this.manso = walk || duck;
     this.crouch = clamp(this.crouch + (duck ? dt : -dt) * 7, 0, 1);
     this.slow = Math.max(0, this.slow - dt * 2.2);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
@@ -76,7 +77,7 @@ export class Fighter {
       if (fell <= 0) { this.pos.y = s.max.y; this.ground = true; } else this.pos.y = s.min.y - this.height;
       vel.y = 0;
     }
-    if (this.ground && fell < -3) { this.landed = -fell; this.slow = Math.max(this.slow, Math.min(0.5, -fell * 0.05)); }
+    if (this.ground && fell < -3) { this.landed = -fell; this.slow = Math.max(this.slow, Math.min(0.5, -fell * 0.05)); this.tombo = Math.max(this.tombo, Math.min(0.06, -fell * 0.007)); } // bater no chão sacode a mira
     if (this.ground) this.step += Math.hypot(vel.x, vel.z) * dt;
   }
   slide(k, d) {
@@ -87,14 +88,7 @@ export class Fighter {
     this.vel[k] = 0;
   }
 
-  inaccuracy() {
-    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / 5.4;
-    let s = w.scope && this.scoped ? w.scoped : w.spread;
-    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? 0 : 0.09);
-    s += Math.min(this.shots, 12) * w.spread * 0.14;
-    if (!w.scope) s *= 1 - 0.68 * this.ads; // pela mira o tiro sai bem mais junto
-    return s * (1 - this.crouch * 0.25);
-  }
+  inaccuracy() { return imprecisao(this); }
 
   // Teste do tiro contra cabeça (esfera), tronco e pernas.
   hit(o, d, max) {

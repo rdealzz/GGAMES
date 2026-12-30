@@ -83,7 +83,7 @@ class Cenario {
     for (let i = 0; i < n; i++) {
       if (cheio[i]) continue; const a = (i + 0.5) * C, v = R(), par = i + 1 < n && !cheio[i + 1];
       if (v < 0.2 && par) { F.portao(a + 1, 1.35, 3, escolhe(R, ['#5a4a42', '#47524f', '#6b3f30']), Math.floor(R() * 8)); if (R() < 0.6) pinta('INTERDITADO', a + 1, 1.2, 2.1, 0.5); i++; } else if (v < 0.5) {
-        const w = 0.72, y0 = 1.3, y1 = 2.75; F.vaos.push([a - w, a + w, y0, y1]); F.vidraca(a, w, y0, y1, 3, 3, '#33393a', { luz: 0, e: 0.045 }); F.cx('concreto', a - w - 0.12, a + w + 0.12, y0 - 0.12, y0, -0.12, 0.1, '#c9c2b6', { ch: 0.02 }); F.cx('concreto', a - w - 0.16, a + w + 0.16, y1, y1 + 0.2, -0.02, 0.05, '#c9c2b6', { ch: 0.02 });
+        const w = 0.72, y0 = 1.3, y1 = 2.75; F.vaos.push([a - w, a + w, y0, y1, 'vidro']); F.vidraca(a, w, y0, y1, 3, 3, '#33393a', { luz: 0, e: 0.045 }); F.cx('concreto', a - w - 0.12, a + w + 0.12, y0 - 0.12, y0, -0.12, 0.1, '#c9c2b6', { ch: 0.02 }); F.cx('concreto', a - w - 0.16, a + w + 0.16, y1, y1 + 0.2, -0.02, 0.05, '#c9c2b6', { ch: 0.02 });
         for (let q = 0; q < 4; q++) { const y = y0 + 0.17 + q * 0.36 + (R() - 0.5) * 0.08, t = (R() - 0.5) * 0.22, L = w + 0.12 + R() * 0.1, e = 0.085, A = (s, u, z) => F.P(a + s * L, y + s * t + u * e, z), z = 0.03 + (q % 2) * 0.022; this.p.quad('madeira', A(-1, -1, z), A(1, -1, z), A(1, 1, z), A(-1, 1, z), F.n, ['#8d755a', '#a08a6c', '#7a6852'][q % 3], 1); this.p.quad('madeira', A(-1, -1, z), A(1, -1, z), A(1, -1, z - 0.024), A(-1, -1, z - 0.024), [0, -1, 0], '#5c4c3a', 1); this.p.quad('madeira', A(-1, 1, z), A(1, 1, z), A(1, 1, z - 0.024), A(-1, 1, z - 0.024), [0, 1, 0], '#a08a6c', 1); }
       } else if (v < 0.62) { F.portaAco(a, 2.12, escolhe(R, ['#4d5a5c', '#6b3f30', '#5f5a50']), R() < 0.5 ? 'ALMOXARIFADO' : null); if (R() < 0.7) pinta('QUARENTENA', a, 1.25, 0.86, 0.43); } else if (v < 0.86) this.extras(F, a, 1.7, H); else if (R() < 0.5) pinta(R() < 0.5 ? 'QUARENTENA' : 'INTERDITADO', a, 1.35, 1.3, 0.62);
     }
@@ -165,7 +165,7 @@ class Cenario {
   // ── Baixos ──
   caixote(x, z) {
     const { p, R } = this, e = 0.72, H = 1.1, v = R(), nt = this.id === 'estacao', c = nt ? '#c9bda6' : '#e6cda6', r2 = '#c39a6c'; p.em(1.1, R() * 40, 0.75);
-    if (v < 0.2) { this.palete(x, 0, z, 0.7); const cc = escolhe(R, ['#2f5c74', '#8f3a2a', '#a07a2a', '#4a4f4e']); for (const a of [-0.35, 0.35]) for (const b of [-0.35, 0.35]) this.tambor(x + a, 0.14, z + b, cc); return; }
+    if (v < 0.2) { this.palete(x, 0, z, 0.7); const s = this.map.solids.find((s) => s.max.y === 1.1 && Math.abs(s.min.x + 0.72 - x) < 0.01 && Math.abs(s.min.z + 0.72 - z) < 0.01); if (s) s.feito = 'metal'; /* quatro tambores no lugar do caixote */ const cc = escolhe(R, ['#2f5c74', '#8f3a2a', '#a07a2a', '#4a4f4e']); for (const a of [-0.35, 0.35]) for (const b of [-0.35, 0.35]) this.tambor(x + a, 0.14, z + b, cc); return; }
     if (v < 0.36) { // sacos no palete, com lona
       this.palete(x, 0, z, 0.7); for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) for (let q = 0; q < 3; q++) { const vira = i % 2, a = (j - 0.5) * 0.69, b = (q - 1) * 0.46; p.caixa('pano', x + (vira ? b - 0.215 : a - 0.33), 0.145 + i * 0.158, z + (vira ? a - 0.33 : b - 0.215), x + (vira ? b + 0.215 : a + 0.33), 0.298 + i * 0.158, z + (vira ? a + 0.33 : b + 0.215), escolhe(R, ['#c9bfa8', '#beb298', '#d3cab6']), { ch: 0.05 }); } return;
     }
@@ -243,5 +243,5 @@ export function montaCenario(map, material, adesivos) {
   if (T.wall === 'casario') c.chafariz(map.rects('p')[0]); else map.rects('p').forEach((r, i) => (map.horda ? c.poste(r, i) : c.coluna(r, i))); map.janelas.forEach((J, i) => c.janela(J, i));
   c.alto(); for (const k in map.sites) c.terminal(map.sites[k]);
   const f = new Pecas(); fundo[map.id](f, map, map.random);
-  return { malhas: p.malhas(material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor };
+  return { malhas: p.malhas(material), longe: f.malhas(material, 1e6).map((m) => { m.castShadow = false; m.userData.fundo = true; return m; }), H: c.H, cor: c.cor, paredes: p.paredes || [] };
 }

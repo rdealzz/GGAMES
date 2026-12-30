@@ -44,6 +44,8 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
+O tiro segue a escola do Counter-Strike: cada arma automática tem um desenho de recuo fixo, que dá para aprender e compensar. Parado ou agachado a bala sai certa; correndo ou no ar, não. Madeira, chapa e muretas finas não seguram fuzil, e bala de raspão no metal ou no concreto ricocheteia. Sangue e marca de acerto podem ser desligados em Ajustes.
+
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
 
@@ -104,7 +106,10 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/lobby.js` e `equipa.js`: lobby em 3D e roupa do operador
 - `src/shared/boneco.js`: pessoas (corpo, pele, roupa com caimento e poses)
 - `src/games/ultima-rodada/maps.js`: mapas desenhados em texto
-- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
+- `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: números das armas (dano, recuo, precisão, peso), skins e o desenho de cada pintura
+- `src/games/ultima-rodada/coice.js` e `manejo.js`: desenho do recuo, recuperação e precisão; peso da arma na mão e tranco da câmera
+- `src/games/ultima-rodada/materiais.js` e `balistica.js`: do que as coisas são feitas (quanto seguram a bala, como quebram, que som fazem); travessia de parede e ricochete
+- `src/games/ultima-rodada/efeitos.js`, `clarao.js` e `som.js`: poeira, lascas, faíscas, sangue, furos, cápsulas e riscos; fogo da boca do cano; som de tiro e batida, eco e ressonância do lugar
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras

@@ -9,9 +9,11 @@ import { ADESIVO } from './letreiros.js';
 import { montaCenario } from './cenario.js';
 import { Pecas } from './pecas.js';
 import { Rebate, vesteRebate } from './rebate.js';
+import { DA_TEXTURA, MATERIAL } from './materiais.js';
 
 export const CELL = 2;
 const HEIGHT = { C: 2.6, c: 1.1, w: 1.05 };
+const CHAO = { porto: 'concreto', vila: 'pedra', estacao: 'concreto', quarentena: 'concreto' };
 const MOLHA = { porto: 0.1, vila: 0.06, estacao: 0.62, quarentena: 0.34 }; // poças no chão
 
 export class GameMap {
@@ -114,14 +116,14 @@ export class GameMap {
   build(renderer, lado) {
     const sc = this.scene, T = this.theme, { w2, d2 } = this, P = this.rects('p'), meio = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
     const PAREDE = T.wall === 'tijolo' ? 'tijolo' : 'reboco', ALTO = { conteiner: 'metal', vagao: 'metal', barraca: 'madeira' }[T.tall] || 'metal', BAIXO = T.low === 'caixote' ? 'madeira' : 'concreto';
-    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE);
+    for (const r of this.rects('#')) this.solid(r.x0, 0, r.z0, r.x1, 14, r.z1, false, PAREDE).parede = true;
     for (const r of this.rects('C')) this.solid(r.x0, 0, r.z0, r.x1, HEIGHT.C, r.z1, false, ALTO);
     for (const r of this.rects('c')) for (let x = r.x0 + 1; x < r.x1; x += CELL) for (let z = r.z0 + 1; z < r.z1; z += CELL) this.solid(x - 0.72, 0, z - 0.72, x + 0.72, HEIGHT.c, z + 0.72, false, BAIXO);
     for (const r of this.rects('w')) this.solid(r.x0 + 0.6, 0, r.z0, r.x1 - 0.6, HEIGHT.w, r.z1, false, 'concreto');
     if (T.wall === 'casario') { const [x, z] = meio(P[0]); this.solid(x - 1.65, 0, z - 1.65, x + 1.65, 0.75, z + 1.65, false, 'concreto'); this.solid(x - 0.45, 0, z - 0.45, x + 0.45, 3.4, z + 0.45, false, 'concreto'); } else for (const r of P) { const [x, z] = meio(r); this.solid(x - 0.32, 0, z - 0.32, x + 0.32, 6, z + 0.32, false, T.wall === 'tijolo' ? 'metal' : 'concreto'); }
     abreSuperficies(renderer, lado);
     const op = { chave: this.id, molha: MOLHA[this.id], laje: this.id === 'porto' || this.horda ? 4 : 2, noite: T.night ? 1 : 0 }, c = (this.cenario = montaCenario(this, (n) => material(n, n.startsWith('piso_') || n === 'janelas' ? op : undefined), ADESIVO));
-    sc.add(...c.malhas, ...c.longe);
+    sc.add(...c.malhas, ...c.longe); this.guardaParedes(c.paredes);
     // Só a profundidade, antes de tudo: parede atrás de parede não chega a ser pintada
     for (const m of c.malhas) if (m.material.isMeshStandardMaterial && !m.material.transparent && m.material.side === THREE.FrontSide && !m.userData.perto && m.name !== 'vidro' && m.name !== 'letra') { const q = new THREE.Mesh(m.geometry, PROFUNDIDADE); q.renderOrder = -10; q.matrixAutoUpdate = false; sc.add(q); }
     this.miudos = c.malhas.filter((m) => m.userData.perto);
@@ -222,8 +224,34 @@ export class GameMap {
       if (iz) { a = (A.z - oz) * iz; b = (B.z - oz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 2; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oz < A.z || oz > B.z) continue;
       if (ax >= 0 && t0 < best) { best = t0; eixo = ax; qual = s; }
     }
-    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1], feito: 'chao' };
-    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual?.feito };
+    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1], feito: 'chao', parede: false };
+    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual?.feito, parede: !!qual?.parede };
+  }
+  // Fachadas separadas pelo plano em que estão: achar a certa é olhar três ou quatro, não o mapa inteiro
+  guardaParedes(l) {
+    this.paredes = new Map();
+    for (const { f, m, y0, y1 } of l) { const eixo = f.n[0] ? 0 : 2, o = f.P(0, 0, 0), k = `${eixo}|${o[eixo].toFixed(1)}`; if (!this.paredes.has(k)) this.paredes.set(k, []); this.paredes.get(k).push({ s: f.n[eixo], ini: o[2 - eixo], len: f.len, y0, y1, m: DA_TEXTURA[m] || m, vaos: f.vaos, relevos: f.relevos || [] }); }
+  }
+  feitoEm(p, h) { return this.pele(p, h)[0]; }
+  /** O que se vê no ponto `p` da batida `h`: [material, quanto salta da parede]. Porta de aço, vidraça, coluna e batente contam, não só o prédio */
+  pele(p, h) {
+    if (h.feito === 'chao') return [CHAO[this.id], 0]; if (!h.parede || h.normal[0] === 1) return [h.feito, 0];
+    const [eixo, s] = h.normal, l = this.paredes.get(`${eixo}|${p.getComponent(eixo).toFixed(1)}`), a = p.getComponent(2 - eixo);
+    if (l) for (const q of l) { const u = a - q.ini; if (q.s !== s || u < 0 || u > q.len || p.y < q.y0 || p.y > q.y1) continue; const v = q.vaos.find((v) => u > v[0] && u < v[1] && p.y > v[2] && p.y < v[3]); let feito = v?.[4] || q.m, sai = v ? -0.12 : 0;
+      for (const r of q.relevos) if (r[4] > sai && u > r[0] && u < r[1] && p.y > r[2] && p.y < r[3]) { sai = r[4]; const m = DA_TEXTURA[r[5]] || r[5]; if (MATERIAL[m]) feito = m; } return [feito, sai]; }
+    return [h.feito, 0];
+  }
+  /** A bala está em `p`, na pele de um bloco. Diz por onde ela sai e a que distância, juntando blocos encostados; null se há mais de `max` metros de miolo */
+  atravessa(p, v, max) {
+    let t = 1e-3, eixo = -1, ultimo = null;
+    for (let k = 0; k < 8; k++) {
+      const x = p.x + v.x * t, y = p.y + v.y * t, z = p.z + v.z * t; if (t > max || y < 0) return null;
+      const s = this.solids.find((s) => !s.vaza && x > s.min.x && x < s.max.x && y > s.min.y && y < s.max.y && z > s.min.z && z < s.max.z);
+      if (!s) return eixo < 0 ? null : { dist: t, normal: [eixo, Math.sign(v.getComponent(eixo))], feito: ultimo.feito, parede: !!ultimo.parede };
+      let sai = 1e9; for (let i = 0; i < 3; i++) { const d = v.getComponent(i); if (Math.abs(d) < 1e-9) continue; const q = ((d > 0 ? s.max : s.min).getComponent(i) - p.getComponent(i)) / d; if (q < sai) { sai = q; eixo = i; } }
+      t = sai + 1e-3; ultimo = s;
+    }
+    return null;
   }
   clear(a, b) {
     const d = new THREE.Vector3().subVectors(b, a), l = d.length();

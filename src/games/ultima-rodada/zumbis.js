@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep, wrapAngle } from '../../shared/util.js';
 import { Fighter, RADIUS } from './fighter.js';
 import { Game } from './game.js';
+import { atingidos } from './balistica.js';
+import { direcao } from './coice.js';
 import { WEAPONS } from './weapons.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -241,28 +243,25 @@ export class Horda extends Game {
     const w = f.weapon; f.eye(o); f.sinceShot = 0; f.safe = salvo; // aqui atirar não cancela a proteção de quem acabou de levantar
     if (w.melee) return this.corta(f, w, forte);
     if (w.orbe) {
-      this.direcao(f, f.inaccuracy(), d); this.coice(f);
+      direcao(f, w, d); this.coice(f);
       const livre = this.map.ray(o, d, 120).dist, pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
       if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
-      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
+      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, []); return true;
     }
-    const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads), saidas = [];
-    for (let k = 0; k < n; k++) {
-      this.direcao(f, abre, d); const muro = this.map.ray(o, d, 150), l = [];
-      for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(o, d, muro.dist); if (h) l.push([h.dist, z, h.part]); }
-      l.sort((a, b) => a[0] - b[0]); const usa = l.slice(0, w.fura || 1); let forca = 1;
-      for (const [dist, z, part] of usa) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * w.falloff ** (dist / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; }
-      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal, muro.feito]);
-    }
-    this.coice(f); this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
+    const soma = new Map(), tiros = this.balas(f, w, soma); this.emit('shot', f, tiros);
     for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name);
     return true;
   }
+  // A horda vem em fila: `fura` diz quantos zumbis um tiro atravessa, e cada um tira um quarto da força
+  alvos(f, w, b, max, soma) {
+    b.fura ??= w.fura || 1;
+    return atingidos(b, max, this.zumbis, (z) => z.alive, (z, h, b) => this.soma(soma, z, h, w, b.forca * w.falloff ** ((b.andou + h.dist) / 1.4)), () => (--b.fura > 0 ? b.forca * 0.25 : 1));
+  }
   // Faca perdoa a mira: vale o zumbi mais perto na frente
   corta(f, w, forte) {
-    this.direcao(f, 0, d); const muro = this.map.ray(o, d, 2.1); let quem = null, m = 2.1;
+    direcao(f, w, d); const muro = this.map.ray(o, d, 2.1); let quem = null, m = 2.1;
     for (const z of this.zumbis) { if (!z.alive || z.estado === 'brota') continue; const x = z.pos.x - f.pos.x, y = z.pos.z - f.pos.z, l = Math.hypot(x, y); if (l < m && (x * d.x + y * d.z) / (l || 1) > 0.72 * Math.hypot(d.x, d.z) && this.map.clear(o, q.set(z.pos.x, z.pos.y + 1.2, z.pos.z))) { m = l; quem = z; } }
-    this.emit('shot', f, o.clone().addScaledVector(d, muro.dist), null); if (quem) this.fere(quem, w.dmg * (forte ? 1.5 : 1), 'body', 'faca', w.name); return true;
+    this.emit('golpe', f, quem || !muro.normal ? null : o.clone().addScaledVector(d, muro.dist), muro); if (quem) this.fere(quem, w.dmg * (forte ? 1.5 : 1), 'body', 'faca', w.name); return true;
   }
   /** Facada rápida (V) sem trocar de arma: puxa a faca, corta e devolve a arma */
   facada(p) {
