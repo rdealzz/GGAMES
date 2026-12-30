@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { damp, lerp } from '../../shared/util.js';
-import { canvasTexture } from '../../shared/textures.js';
+import { clamp, damp, lerp } from '../../shared/util.js';
 import { PROFUNDIDADE } from '../../shared/shell.js';
 import { filtraTudo } from '../../shared/receitas.js';
 import { GUN_INFO, MAO, MIRA, buildView, maos } from './models.js';
 import { PEGADAS } from './pegadas.js';
 import { inv } from './skins.js';
-import { recoilStep } from './weapons.js';
+import { desenho } from './coice.js';
+import { Clarao } from './clarao.js';
 import { magra } from './magra.js';
 import { LEVE } from '../../shared/leve.js';
 import { LANCA } from './gestos.js';
@@ -38,22 +38,16 @@ export class Visao {
     this.views = {};
     this.lit = 1; this.amb = 0.5; this.chave = 1.55; // luz do ambiente e luz do céu aberto na mão e na arma
     this.anima = new Animacao(); this.fisica = new Procedural(); this.pecas = new Pecas(); this.bracos = new Bracos(); this.tranco = (y, torce, z) => this.fisica.tranco(y, torce, z); this.mirava = 0;
-    const tex = canvasTexture(256, 256, (x) => {
-      const g = x.createRadialGradient(128, 128, 0, 128, 128, 126); g.addColorStop(0, '#fff'); g.addColorStop(0.18, '#ffe9b0'); g.addColorStop(0.45, 'rgba(255,150,50,.4)'); g.addColorStop(1, 'rgba(255,90,0,0)');
-      x.fillStyle = g; x.translate(128, 128);
-      for (let i = 0; i < 9; i++) { x.rotate(0.7 + (i % 3) * 0.13); x.beginPath(); x.ellipse(0, 0, 60 + (i % 4) * 22, 13 + (i % 3) * 5, 0, 0, 7); x.fill(); }
-    }, false);
-    this.flashMat = new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(9, 6.5, 4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-    this.flash = new THREE.Sprite(this.flashMat);
+    this.fogo = new Clarao(2); this.brilho = this.mira = 0;
   }
   // Monta tudo antes da partida para não travar na primeira troca
   prepare() { this.vesteMaos(); this.views = {}; this.id = null; for (const id of Object.keys(GUN_INFO)) this.get(id, mine(id)); this.maos.afinada = null; if (LEVE.on) for (const v of Object.values(this.views)) this.afina(v, true); }
   aquece(r) { this.comTudo(() => { this.marca(r); this.render(r); }); }
   /** Põe todas as armas em cena só enquanto `faz` roda */
-  comTudo(faz) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); const F = this.flash, vis = F.visible; F.visible = true; F.frustumCulled = false; this.root.add(F);
+  comTudo(faz) { const l = [...this.root.children]; for (const v of Object.values(this.views)) this.root.add(v); this.fogo.amostra(); this.root.add(this.fogo.mesh);
     const fora = []; this.scene.traverse((o) => { if (o.isMesh && (o.frustumCulled || !o.visible)) { fora.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); // lente e relógio ficam fora do quadro e só subiam no meio da partida
     const res = faz(); for (const [o, v, f] of fora) { o.visible = v; o.frustumCulled = f; }
-    F.visible = vis; this.root.clear(); for (const o of l) this.root.add(o); return res; }
+    this.fogo.apaga(); this.root.clear(); for (const o of l) this.root.add(o); return res; }
   vesteMaos() { const m = maos(); if (this.maos === m) return; if (this.maos) this.scene.remove(this.maos.d.g, this.maos.e.g); this.maos = m; this.bracos.veste(m); this.scene.add(m.d.g, m.e.g); }
   get olhando() { const a = this.anima; return a.gesto === 'olha' && a.olha < a.inspecao.fim - 0.9; }
   get(id, look) { return (this.views[[id, look.skin, look.knife]] ??= buildView(id, look)); }
@@ -71,8 +65,8 @@ export class Visao {
     const v = this.get(id, look);
     if (this.view === v && this.root.children.includes(v)) return;
     this.id = id; this.view = v; this.info = GUN_INFO[id]; this.knife = look.knife; this.perfil = perfil(id); this.fisica.usa(this.perfil);
-    this.root.clear(); this.root.add(v, this.flash); this.P = poses(id, id === 'faca' ? look.knife : '');
-    this.flash.position.set(0, this.info.eject[1] || 0.05, this.info.muzzle - 0.05);
+    this.root.clear(); this.root.add(v, this.fogo.mesh); this.P = poses(id, id === 'faca' ? look.knife : '');
+    this.fogo.apaga();
     this.equip();
   }
   equip() { this.anima.saca(); this.bracos.corta(); }
@@ -80,27 +74,31 @@ export class Visao {
   facada(look) { this.set('faca', look); this.anima.desde = 1; }
   /** Granada pela mão esquerda. Devolve quanto tempo ela ainda fica na mão */
   lanca(tipo) { if (!this.anima.lanca()) return 0; this.bracos.pega(tipo); return LANCA.solta; }
-  /** `n`: número do tiro na rajada, para a arma puxar para o mesmo lado que a mira */
-  fire(w, heavy, n = 1) {
+  /** `n`: quantos tiros a rajada já tem. A arma pende para o lado em que o desenho do recuo leva a mira (coice.js) */
+  fire(w, heavy, n = 0) {
     this.anima.atira(w.melee, heavy); if (w.melee) return;
-    this.fisica.tiro(recoilStep(w, n).side / (w.sway * 1.7 || 1));
-    this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar((0.13 + Math.random() * 0.1) * (w.mudo ? 0.28 : 1)); this.brilho = w.mudo ? 0.18 : 1;
+    const D = desenho(w); this.fisica.tiro(clamp(D[clamp(Math.floor(n), 0, D.length - 1)][0] / (w.lado || 1), -1, 1)); this.brilho = w.fogo[0] || 0.6;
+    this.fogo.acende(TMP.set(0, this.info.eject[1] || 0.05, this.info.muzzle - 0.008), FRENTE, [w.fogo[0] * (1 - 0.6 * this.mira), w.fogo[1]], this.info.hold === 'pistol' ? 0.13 : 0.15);
   }
   land(v) { this.fisica.pousa(v); }
   jump() { this.fisica.pula(); }
-  /** Um ponto da arma (janela de ejeção, boca do cano) no mundo, no mesmo lugar da tela em que ele aparece: a arma tem campo de visão próprio */
-  ponto(x, y, z, camera, out) { const k = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((this.cam.fov * Math.PI) / 360); out.set(x, y, z).applyMatrix4(this.root.matrix); out.x *= k; out.y *= k; return out.applyQuaternion(camera.quaternion).add(camera.position); }
+  /** Ponto da arma (boca do cano, janela da cápsula) no mundo. Ela é desenhada com outra lente, então o que vale é onde ela aparece na tela */
+  noMundo(x, y, z, camera, out) {
+    this.root.updateMatrix(); out.set(x, y, z).applyMatrix4(this.root.matrix); const d = Math.max(0.12, -out.z), k = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((this.cam.fov * Math.PI) / 360);
+    return out.set(out.x * k, out.y * k, -d).applyMatrix4(camera.matrixWorld);
+  }
+  boca(camera, out) { return this.root.visible ? this.noMundo(0, this.info.eject[1] || 0.05, this.info.muzzle - 0.02, camera, out) : out.set(0.05, -0.09, -0.7).applyMatrix4(camera.matrixWorld); } // pela luneta a arma não aparece
+  janela(camera, out) { const e = this.info.eject; return this.root.visible ? this.noMundo(e[0], e[1], e[2], camera, out) : out.set(0.1, -0.09, -0.4).applyMatrix4(camera.matrixWorld); }
 
   /** `s`: Sinais já lidos neste quadro, os mesmos que a câmera usa */
   update(dt, f, camera, light, s) {
     this.set(f.gun.id, f.gun.pintura ? { skin: f.gun.pintura } : f.isPlayer || !f.skins ? mine(f.gun.id) : f.skins(f.gun.id));
-    const w = f.weapon, info = this.info, U = this.view.userData, a = this.anima, m = this.fisica, e = sua(f.isPlayer ? f.ads : 0), faca = info.hold === 'knife';
-    if (s.novo) m.zera(); a.passo(dt, s, f, w, info, faca ? 0 : e); m.passo(dt, s, faca ? 0 : e); this.pecas.passo(dt, a, f, w, info, U, this.knife, this.tranco);
+    const w = f.weapon, info = this.info, U = this.view.userData, a = this.anima, m = this.fisica, e = (this.mira = sua(f.isPlayer ? f.ads : 0)), faca = info.hold === 'knife';
+    this.fogo.passo(dt); if (s.novo) m.zera(); a.passo(dt, s, f, w, info, faca ? 0 : e); m.passo(dt, s, faca ? 0 : e); this.pecas.passo(dt, a, f, w, info, U, this.knife, this.tranco);
     if (e >= 1 && this.mirava < 1) m.tranco(-0.0012, 0.006, 0.002); this.mirava = e; // a coronha encosta no ombro
 
-    this.coloca(e, faca); this.cam.fov = lerp(ajuste.fov + (this.cam.aspect < 1 ? 20 : 0), MIRA[this.id]?.arma || 54, e); this.cam.updateProjectionMatrix();
+    this.coloca(e, faca, f.punch); this.cam.fov = lerp(ajuste.fov + (this.cam.aspect < 1 ? 20 : 0), MIRA[this.id]?.arma || 54, e); this.cam.updateProjectionMatrix();
     this.bracos.passo(dt, { a, s, m, pecas: this.pecas, raiz: this.root, P: this.P, U, info, visivel: this.root.visible });
-    this.flash.visible = a.tiro < 0.045 && !w.melee;
 
     // A luz do sol só bate na arma quando bate em quem segura
     this.lit = damp(this.lit, light, 7, dt);
@@ -112,16 +110,16 @@ export class Visao {
     this.sun.position.copy(TMP.set(0, 1, 0).applyQuaternion(Q.copy(camera.quaternion).invert()).add(ALTO).normalize().lerp(TMP2.copy(this.sunDir).applyQuaternion(Q), sol).normalize()).multiplyScalar(3).add(this.sun.target.position);
     // O reflexo do mapa chega girado para a câmera
     MAO.sondaQ.value.setFromMatrix4(M4.makeRotationFromQuaternion(camera.quaternion)); MAO.sondaC.value.copy(camera.position);
-    this.clarao.position.copy(this.root.position).add(TMP.set(0, 0.06, info.muzzle - 0.05)); this.clarao.intensity = a.tiro < 0.06 && !w.melee ? 1.1 * (this.brilho ?? 1) * (1 - a.tiro / 0.06) : 0;
+    this.clarao.position.copy(this.root.position).add(TMP.set(0, 0.06, info.muzzle - 0.05)); this.clarao.intensity = a.tiro < 0.07 && !w.melee ? 1.5 * this.brilho * (1 - a.tiro / 0.07) ** 2 : 0; // a luz do gás cai depressa
     const L = this.map.lampadas; if (L.length) { L.sort((a, b) => a.position.distanceToSquared(camera.position) - b.position.distanceToSquared(camera.position)); this.postes.forEach((p, i) => { p.intensity = L[i].intensity; p.color.copy(L[i].color); p.position.copy(L[i].position).sub(camera.position).applyQuaternion(Q); }); } else for (const p of this.postes) p.intensity = 0;
     this.scene.environmentRotation.setFromQuaternion(Q); // reflexos acompanham para onde se olha
   }
   // Descanso + animação dão a pose; o peso entra por cima, girando em volta do pivô: o ombro com a arma baixa, o ponto da mira com ela no olho
-  coloca(e, faca) {
+  coloca(e, faca, coice) {
     const { pos, giro, pivo } = this.perfil, c = this.anima.corpo, { p, r } = this.fisica, j = ajuste, G = Math.PI / 180, M = faca ? null : MIRA[this.id], k = faca ? 0 : e, s = 1 - k, q = 1 - k * 0.6, arco = Math.sin(k * Math.PI), R = this.root;
     R.position.set((pos[0] + j.x / 100) * s + c[0] * q, (pos[1] + j.y / 100) * s + (M ? -M.y * k : 0) + c[1] * q - arco * 0.013, (pos[2] - j.z / 100) * s + (M ? (-M.d - M.z) * k : 0) + c[2] * q);
     R.quaternion.setFromEuler(EU.set((giro[0] + j.gx * G) * s + c[3] * q, (giro[1] + j.gy * G) * s + c[4] * q, (giro[2] - j.gz * G) * s + c[5] * q + arco * 0.05 * s, 'YXZ'));
-    TMP.set(pivo[0] * s, pivo[1] * s, pivo[2] * s - (M ? M.d * k : 0)); Q.setFromEuler(EU.set(r[0], r[1], r[2], 'YXZ'));
+    TMP.set(pivo[0] * s, pivo[1] * s, pivo[2] * s - (M ? M.d * k : 0)); const sobra = s * 0.45; Q.setFromEuler(EU.set(r[0] + (faca ? 0 : coice.y * sobra), r[1] + (faca ? 0 : coice.x * sobra), r[2], 'YXZ')); // a câmera acompanha só parte do recuo; o resto a arma mostra, apontando para onde a bala vai
     R.position.sub(TMP).applyQuaternion(Q).add(TMP); R.position.x += p[0]; R.position.y += p[1]; R.position.z += p[2]; R.quaternion.premultiply(Q); R.updateMatrix();
   }
   /** Texturas de lado: mais leituras na placa boa, menos na fraca */
@@ -152,4 +150,4 @@ export class Visao {
 }
 const EU = new THREE.Euler();
 export const mine = (id) => ({ skin: inv.skin(id), knife: id === 'faca' ? inv.knife : undefined });
-const TMP = new THREE.Vector3(), TMP2 = new THREE.Vector3(), ALTO = new THREE.Vector3(-0.75, 0.1, 0.35), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];
+const FRENTE = new THREE.Vector3(0, 0, -1), TMP = new THREE.Vector3(), TMP2 = new THREE.Vector3(), ALTO = new THREE.Vector3(-0.75, 0.1, 0.35), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];

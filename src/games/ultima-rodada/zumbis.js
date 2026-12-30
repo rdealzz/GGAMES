@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep, wrapAngle } from '../../shared/util.js';
 import { Fighter, RADIUS } from './fighter.js';
-import { Game } from './game.js';
+import { atingidos } from './balistica.js';
+import { direcao } from './coice.js';
+import { Game, empurra, golpe } from './game.js';
+import { anda } from './fisica/andar.js';
+import { G } from './fisica/materiais.js';
 import { WEAPONS } from './weapons.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -69,6 +73,7 @@ export class Zumbi extends Fighter {
     Object.assign(this, { tipo, esc: T.esc, passo, janela: J, estado: 'brota', t: 0, golpe: -1, atonta: 0, preso: 0, semente: Math.random(), voz: tipo === 'bruto' ? 58 : 78 + Math.random() * 46, alive: true, crouch: 0, ground: true, fall: 0, lado, cabeca: null, morto: 0 });
     this.hp = this.vida = Math.round(vida * T.vida);
     this.pos.copy(J.toca).addScaledVector(J.n, (Math.random() - 0.5) * 0.8); this.pos.x += J.n.z * lado * 2.4; this.pos.z += J.n.x * lado * 2.4; this.pos.y = -1.9;
+    this.massa = 75 * T.esc ** 3; this.forca = tipo === 'bruto' ? 1500 : 480; this.salta = 0; this.antes.copy(this.pos); this.vis.copy(this.pos);
     this.yaw = Math.atan2(-J.n.x, -J.n.z);
   }
   /** Cabeça na posição que o corpo desenhado está; tronco e pernas num cilindro */
@@ -83,10 +88,10 @@ export class Zumbi extends Fighter {
     const y = (o.y + d.y * k - this.pos.y) / e; return y < 0 || y > 1.42 ? null : { dist: k, part: y < 0.78 ? 'legs' : 'body' };
   }
   vira(x, z, dt, v = 7) { const a = wrapAngle(Math.atan2(-x, -z) - this.yaw); this.yaw = wrapAngle(this.yaw + clamp(a, -v * dt, v * dt)); }
-  empurra(x, z) { if (this.estado === 'caca') { this.slide('x', x); this.slide('z', z); } else if (this.estado !== 'pula') { this.pos.x += x; this.pos.z += z; } }
+  empurra(x, z) { if (this.estado === 'caca') this.desloca(x, z); else if (this.estado !== 'pula') { this.pos.x += x; this.pos.z += z; } }
 
   pensa(dt, g) {
-    const p = g.player, J = this.janela; this.t += dt; this.atonta -= dt;
+    const p = g.player, J = this.janela; this.t += dt; this.atonta -= dt; this.salta -= dt; if (this.estado !== 'caca') { this.deg = 0; this.ground = true; }
     const dx = p.pos.x - this.pos.x, dz = p.pos.z - this.pos.z, dist = Math.hypot(dx, dz); this.perto = dist < 5;
     if (this.estado === 'brota') { this.pos.y = -1.9 * (1 - smoothstep(0, 1.15, this.t)); if (this.t > 1.15) { this.pos.y = 0; this.troca('fora'); } return; }
     if (this.estado === 'pula') {
@@ -114,16 +119,19 @@ export class Zumbi extends Fighter {
     let x = dx, z = dz;
     if (dist > 2.4 || !this.livreAte(p)) { const n = this.map.rumo(this.pos, alvo); if (n && this.map.longe(this.pos) > 1.1) { x = alvo.x - this.pos.x; z = alvo.z - this.pos.z; } }
     const l = Math.hypot(x, z) || 1, lento = this.golpe >= 0 ? 0.3 : this.atonta > 0 ? 0.35 : 1, v = p.alive && dist < 0.75 * this.esc ? 0 : this.passo * lento;
-    this.vel.x = damp(this.vel.x, (x / l) * v, 9, dt); this.vel.z = damp(this.vel.z, (z / l) * v, 9, dt); if (this.golpe < 0) this.vira(x, z, dt);
-    const ax = this.pos.x, az = this.pos.z; this.slide('x', this.vel.x * dt); this.slide('z', this.vel.z * dt);
+    const pega = this.ground ? 9 : 1.2; this.vel.x = damp(this.vel.x, (x / l) * v, pega, dt); this.vel.z = damp(this.vel.z, (z / l) * v, pega, dt); if (this.golpe < 0) this.vira(x, z, dt);
+    const ax = this.pos.x, az = this.pos.z;
+    // Você lá no alto e nenhum caminho por perto: ele se atira para cima, agarrando a beirada
+    const sobe = p.pos.y - this.pos.y; if (p.alive && this.ground && this.salta <= 0 && sobe > 1 && sobe < 3.4 && dist < 1.9 && this.map.longe(this.pos) > 3) { this.salta = 1.6 + this.semente; this.vel.y = Math.sqrt(2 * G * (sobe + 0.25)); this.ground = false; this.vel.x = (dx / (dist || 1)) * 1.6; this.vel.z = (dz / (dist || 1)) * 1.6; }
+    anda(this.map.col, this, dt, RADIUS); this.tombo = 0; this.step += Math.hypot(this.pos.x - ax, this.pos.z - az) * dt;
     // Enroscou: tenta um passo de lado; se não sai do lugar de jeito nenhum, volta por outra janela
     const andou = Math.hypot(this.pos.x - ax, this.pos.z - az) / dt; this.preso = v > 0 && andou < v * 0.2 && dist > 2 ? this.preso + dt : Math.max(0, this.preso - dt * 2);
-    if (this.preso > 0.8) { const s = Math.sin(this.semente * 60 + g.tempo * 2) > 0 ? 1 : -1; this.slide('x', (-z / l) * s * dt * 1.5); this.slide('z', (x / l) * s * dt * 1.5); }
+    if (this.preso > 0.8) { const s = Math.sin(this.semente * 60 + g.tempo * 2) > 0 ? 1 : -1; this.desloca((-z / l) * s * dt * 1.5, (x / l) * s * dt * 1.5); }
     if (this.preso > 7) { this.preso = 0; g.recoloca(this); }
   }
   troca(e) { this.estado = e; this.t = 0; }
   alcanca(p) { return Math.abs(p.pos.y - this.pos.y) < 1.75 && this.map.clear(o.set(this.pos.x, this.pos.y + 1.3, this.pos.z), q.set(p.pos.x, p.pos.y + 1.25, p.pos.z)); }
-  livreAte(p) { return this.map.clear(o.set(this.pos.x, 0.5, this.pos.z), q.set(p.pos.x, Math.max(0.5, p.pos.y + 0.3), p.pos.z)); }
+  livreAte(p) { return Math.abs(p.pos.y - this.pos.y) < 0.5 && this.map.clear(o.set(this.pos.x, this.pos.y + 0.5, this.pos.z), q.set(p.pos.x, p.pos.y + 0.5, p.pos.z), false); }
 }
 
 export class Horda extends Game {
@@ -131,6 +139,7 @@ export class Horda extends Game {
     super(map, emit, level, 'zumbis');
     Object.assign(this, { horda: true, nivel: NIVEL[level] || NIVEL.normal, zumbis: [], orbes: [], itens: [], efeito: { subita: 0, dobro: 0 }, luz: false, tempo: 0, cabecas: 0, ganhos: 0, juntou: 0, meta: 1500, saco: [], cocos: 0, rota: 0, conserta: 0, usava: false, perto: null, faltam: 0, pausa: 0, puxada: 1.5, forja: { estado: 'livre', t: 0, arma: null } });
     map.fechaPortas(); for (const J of map.janelas) { J.tabuas = Z.tabuas; J.livre = 0; }
+    this.gente = () => { const l = this.zumbis.filter((z) => z.alive && z.estado === 'caca'); if (this.player.alive) l.push(this.player); return l; };
     this.locais = map.itens.filter((i) => i.tipo === 'caixa');
     this.caixa = { local: this.locais[Math.floor(Math.random() * this.locais.length)], estado: 'fechada', t: 0, premio: null, usos: 0 };
   }
@@ -192,23 +201,24 @@ export class Horda extends Game {
     // Ninguém ocupa o mesmo lugar. Cercado, você também é empurrado e fica preso
     for (let i = 0; i < L.length; i++) {
       const a = L[i]; if (!a.alive || a.estado === 'brota' || a.estado === 'pula') continue;
-      for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (!b.alive || b.estado === 'brota' || b.estado === 'pula' || (a.estado === 'caca') !== (b.estado === 'caca')) continue; const x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z, m = 0.33 * (a.esc + b.esc), l2 = x * x + z * z; if (l2 > m * m || l2 < 1e-6) continue; const l = Math.sqrt(l2), k = ((m - l) / l) * Math.min(1, dt * 14) * 0.5; a.empurra(x * k, z * k); b.empurra(-x * k, -z * k); }
-      if (a.estado !== 'caca' || !p.alive || p.pos.y > 0.9) continue; const x = a.pos.x - p.pos.x, z = a.pos.z - p.pos.z, m = 0.36 * a.esc + RADIUS * 0.8, l = Math.hypot(x, z); if (l > m || l < 1e-3) continue; const k = ((m - l) / l) * Math.min(1, dt * 18) * 0.5; a.empurra(x * k, z * k); p.slide('x', -x * k); p.slide('z', -z * k);
+      for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (!b.alive || b.estado === 'brota' || b.estado === 'pula' || (a.estado === 'caca') !== (b.estado === 'caca')) continue; if (Math.abs(a.pos.y - b.pos.y) > 1.6) continue; const x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z, m = 0.33 * (a.esc + b.esc), l2 = x * x + z * z; if (l2 > m * m || l2 < 1e-6) continue; const l = Math.sqrt(l2), k = ((m - l) / l) * Math.min(1, dt * 14) * 0.5; a.empurra(x * k, z * k); b.empurra(-x * k, -z * k); }
+      if (a.estado !== 'caca' || !p.alive || Math.abs(p.pos.y - a.pos.y) > 0.9) continue; const x = a.pos.x - p.pos.x, z = a.pos.z - p.pos.z, m = 0.36 * a.esc + RADIUS * 0.8, l = Math.hypot(x, z); if (l > m || l < 1e-3) continue; const k = ((m - l) / l) * Math.min(1, dt * 18) * 0.5; a.empurra(x * k, z * k); p.desloca(-x * k, -z * k);
     }
-    for (const z of L) if (!z.alive) { z.morto += dt; z.pos.y = z.estado === 'brota' ? z.pos.y : Math.max(0, z.pos.y - dt * 4); }
+    for (const z of L) if (!z.alive) { z.morto += dt; if (z.estado !== 'brota') z.inerte(dt); }
     this.zumbis = L.filter((z) => z.alive || z.morto < 7);
   }
 
   // ── Pontos e dano ──
   ganha(n) { n *= this.efeito.dobro > 0 ? 2 : 1; this.player.money += n; this.ganhos += n; this.juntou += n; this.emit('z-pontos', n); }
   gasta(n) { this.player.money -= n; this.emit('z-pontos', -n); }
-  fere(z, dmg, part, modo = '', how = '') {
+  fere(z, dmg, part, modo = '', how = '', fim = null) {
     if (!z.alive) return;
     if (this.efeito.subita > 0) dmg = z.tipo === 'bruto' ? dmg * 5 : 1e9;
     if (z.tipo === 'soldado' && part !== 'head' && modo !== 'explosao') dmg *= 0.45;
     z.hp -= dmg; if (z.tipo !== 'bruto') z.atonta = 0.2;
     this.emit('hurt', z, this.player, part, dmg);
     if (z.hp > 0) return this.ganha(Z.pontos.acerto);
+    z.fim = fim;
     this.mata(z, part, modo, how);
   }
   mata(z, part, modo, how, paga = true) {
@@ -241,28 +251,25 @@ export class Horda extends Game {
     const w = f.weapon; f.eye(o); f.sinceShot = 0; f.safe = salvo; // aqui atirar não cancela a proteção de quem acabou de levantar
     if (w.melee) return this.corta(f, w, forte);
     if (w.orbe) {
-      this.direcao(f, f.inaccuracy(), d); this.coice(f);
+      direcao(f, w, d); this.coice(f);
       const livre = this.map.ray(o, d, 120).dist, pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
       if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
-      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
+      this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, []); return true;
     }
-    const soma = new Map(), n = w.chumbos || 1, abre = f.inaccuracy() + (w.cone || 0) * (1 - 0.35 * f.ads), saidas = [];
-    for (let k = 0; k < n; k++) {
-      this.direcao(f, abre, d); const muro = this.map.ray(o, d, 150), l = [];
-      for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(o, d, muro.dist); if (h) l.push([h.dist, z, h.part]); }
-      l.sort((a, b) => a[0] - b[0]); const usa = l.slice(0, w.fura || 1); let forca = 1;
-      for (const [dist, z, part] of usa) { const s = soma.get(z) || { dano: 0, part }; s.dano += w.dmg * forca * w.falloff ** (dist / 1.4) * (part === 'head' ? w.head : part === 'legs' ? 0.75 : 1); if (part === 'head') s.part = part; soma.set(z, s); forca *= 0.75; }
-      const parou = usa.length === (w.fura || 1); saidas.push([o.clone().addScaledVector(d, parou ? usa.at(-1)[0] : muro.dist), parou ? null : muro.normal, muro.feito]);
-    }
-    this.coice(f); this.emit('shot', f, ...saidas[0]); for (let k = 1; k < saidas.length; k++) this.emit('z-chumbo', f, ...saidas[k]);
-    for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name);
+    const soma = new Map(), tiros = this.balas(f, w, soma); this.emit('shot', f, tiros);
+    for (const [z, s] of soma) this.fere(z, s.dano, s.part, '', w.name, s.fim);
     return true;
+  }
+  // A horda vem em fila: `fura` diz quantos zumbis um tiro atravessa, e cada um tira um quarto da força
+  alvos(f, w, b, max, soma) {
+    b.fura ??= w.fura || 1;
+    return atingidos(b, max, this.zumbis, (z) => z.alive, (z, h, b) => this.soma(soma, z, h, w, b.forca * w.falloff ** ((b.andou + h.dist) / 1.4), b), () => (--b.fura > 0 ? b.forca * 0.25 : 1));
   }
   // Faca perdoa a mira: vale o zumbi mais perto na frente
   corta(f, w, forte) {
-    this.direcao(f, 0, d); const muro = this.map.ray(o, d, 2.1); let quem = null, m = 2.1;
+    direcao(f, w, d); const muro = this.map.ray(o, d, 2.1); let quem = null, m = 2.1;
     for (const z of this.zumbis) { if (!z.alive || z.estado === 'brota') continue; const x = z.pos.x - f.pos.x, y = z.pos.z - f.pos.z, l = Math.hypot(x, y); if (l < m && (x * d.x + y * d.z) / (l || 1) > 0.72 * Math.hypot(d.x, d.z) && this.map.clear(o, q.set(z.pos.x, z.pos.y + 1.2, z.pos.z))) { m = l; quem = z; } }
-    this.emit('shot', f, o.clone().addScaledVector(d, muro.dist), null); if (quem) this.fere(quem, w.dmg * (forte ? 1.5 : 1), 'body', 'faca', w.name); return true;
+    const fim = o.clone().addScaledVector(d, muro.dist); this.emit('golpe', f, quem || !muro.normal ? null : fim.clone(), muro); if (quem) this.fere(quem, w.dmg * (forte ? 1.5 : 1), 'body', 'faca', w.name, golpe(q.set(quem.pos.x, quem.pos.y + 1.25, quem.pos.z), d, empurra(w, forte) * 2)); else if (muro.corpo) this.mundo.tiro(muro.corpo, fim, d, empurra(w, forte)); return true;
   }
   /** Facada rápida (V) sem trocar de arma: puxa a faca, corta e devolve a arma */
   facada(p) {
@@ -270,16 +277,17 @@ export class Horda extends Game {
   }
   equip(f, slot) { if (f.volta) { if (!f.guns[slot]) return; f.volta = 0; } super.equip(f, slot); }
   estoura(n) {
-    for (const z of this.zumbis) { if (!z.alive) continue; q.set(z.pos.x, z.pos.y + 1, z.pos.z); const l = q.distanceTo(n.pos); if (l < 6.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q)) this.fere(z, (320 + 65 * this.round) * (1 - (l / 6.5) * 0.7), 'body', 'explosao', 'Granada'); }
-    const p = this.player, l = q.set(p.pos.x, p.pos.y + 1, p.pos.z).distanceTo(n.pos); if (p.alive && l < 5 && p.hp > 1 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q)) this.machuca(Math.min(p.hp - 1, 60 * (1 - l / 5)), null);
+    for (const z of this.zumbis) { if (!z.alive) continue; q.set(z.pos.x, z.pos.y + 1, z.pos.z); const l = q.distanceTo(n.pos); if (l < 6.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q, false)) { if (z.estado === 'caca') this.sopra(z, n.pos, l); this.fere(z, (320 + 65 * this.round) * (1 - (l / 6.5) * 0.7), 'body', 'explosao', 'Granada', { p: n.pos.clone(), sopro: true }); } }
+    const p = this.player, l = q.set(p.pos.x, p.pos.y + 1, p.pos.z).distanceTo(n.pos); if (p.alive && l < 5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q, false)) { this.sopra(p, n.pos, l); if (p.hp > 1) this.machuca(Math.min(p.hp - 1, 60 * (1 - l / 5)), null); }
+    this.mundo.explode(n.pos.x, n.pos.y, n.pos.z);
   }
   stepOrbes(dt) {
     for (const b of this.orbes) {
       const v = b.vel.length(), passo = v * dt; d.copy(b.vel).divideScalar(v); const r = this.map.ray(b.pos, d, passo + 0.05); let l = r.dist < passo + 0.05 ? r.dist : 1e9, quem = null;
       for (const z of this.zumbis) { if (!z.alive) continue; const h = z.hit(b.pos, d, Math.min(l, passo + 0.3)); if (h) { l = h.dist; quem = z; } }
       if (l < 1e9 || (b.vida -= dt) <= 0) {
-        b.fim = true; if (l < 1e9) b.pos.addScaledVector(d, Math.max(0, l - 0.08)); this.emit('z-orbe', b.pos);
-        for (const z of this.zumbis) { if (!z.alive) continue; const k = z === quem ? 0 : q.set(z.pos.x, z.pos.y + 1, z.pos.z).distanceTo(b.pos); if (z === quem || (k < 2.9 && this.map.clear(b.pos, q))) this.fere(z, b.w.dmg * (z === quem ? 1 : 0.7 * (1 - (k / 2.9) * 0.6)), 'body', 'explosao', b.w.name); }
+        b.fim = true; if (l < 1e9) b.pos.addScaledVector(d, Math.max(0, l - 0.08)); this.emit('z-orbe', b.pos); this.mundo.explode(b.pos.x, b.pos.y, b.pos.z, 0.45, 4);
+        for (const z of this.zumbis) { if (!z.alive) continue; const k = z === quem ? 0 : q.set(z.pos.x, z.pos.y + 1, z.pos.z).distanceTo(b.pos); if (z === quem || (k < 2.9 && this.map.clear(b.pos, q, false))) this.fere(z, b.w.dmg * (z === quem ? 1 : 0.7 * (1 - (k / 2.9) * 0.6)), 'body', 'explosao', b.w.name, { p: b.pos.clone(), sopro: true }); }
       } else b.pos.addScaledVector(d, passo);
     }
     this.orbes = this.orbes.filter((b) => !b.fim);
@@ -288,7 +296,7 @@ export class Horda extends Game {
   // ── Itens que caem ──
   solta1(pos, tipo) {
     if (!tipo) { if (!this.saco.length) this.saco = Object.keys(ITENS).sort(() => Math.random() - 0.5); tipo = this.saco.pop(); if (tipo === 'carpinteiro' && this.map.janelas.filter((J) => J.tabuas < Z.tabuas).length < 3) tipo = 'municao'; }
-    const it = { tipo, pos: new THREE.Vector3(pos.x, 0, pos.z), t: Z.itemDura }; this.itens.push(it); this.emit('z-item', it);
+    const it = { tipo, pos: new THREE.Vector3(pos.x, this.map.piso(pos.x, pos.y + 0.5, pos.z), pos.z), t: Z.itemDura }; this.itens.push(it); this.emit('z-item', it);
   }
   pega(tipo) {
     const p = this.player;
@@ -300,7 +308,7 @@ export class Horda extends Game {
   }
   stepItens(dt) {
     const p = this.player; for (const k in this.efeito) this.efeito[k] = Math.max(0, this.efeito[k] - dt);
-    for (const it of this.itens) { it.t -= dt; if (p.alive && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < 1.1) { it.fim = true; this.pega(it.tipo); } }
+    for (const it of this.itens) { it.t -= dt; if (p.alive && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < 1.1 && Math.abs(it.pos.y - p.pos.y) < 1.5) { it.fim = true; this.pega(it.tipo); } }
     this.itens = this.itens.filter((i) => !i.fim && i.t > 0);
   }
 
@@ -360,6 +368,9 @@ export class Horda extends Game {
     if (F.estado === 'forjando' && F.t > 3.4) { F.estado = 'pronta'; F.t = 0; this.emit('z-forja', 'pronta'); }
   }
 
+  queda(f) { const v = f.tombo; f.tombo = 0; if (v > 7.6 && f.alive) this.machuca((v - 7.6) * 24, null); }
+  marca() { super.marca(); for (const z of this.zumbis) z.marca(); }
+  mostra(alfa) { super.mostra(alfa); for (const z of this.zumbis) z.mostra(alfa); }
   step(dt, usa = false) {
     if (this.phase === 'done') return;
     const p = this.player; this.tempo += dt;
@@ -367,6 +378,6 @@ export class Horda extends Game {
     this.stepArmas(dt); p.ferido += dt;
     if (p.alive && p.ferido > Z.cura && p.hp < p.vidaMax) p.hp = Math.min(p.vidaMax, p.hp + dt * p.vidaMax * 0.7);
     if (p.volta && (p.tVolta -= dt) <= 0) { const s = p.volta; p.volta = 0; if (p.guns[s]) { p.slot = s; p.cool = Math.max(0.16, p.resta - 0.44); p.pronta = p.shots = 0; this.emit('z-guarda'); /* o intervalo da arma continua contando: a faca não acelera o tiro */ } }
-    this.stepHorda(dt); this.stepNades(dt); this.stepOrbes(dt); this.stepItens(dt); this.stepUso(dt, usa);
+    this.stepHorda(dt); this.stepNades(dt); this.stepFisica(dt); this.stepOrbes(dt); this.stepItens(dt); this.stepUso(dt, usa);
   }
 }

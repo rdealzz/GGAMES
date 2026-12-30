@@ -4,7 +4,7 @@ import { WEAPONS } from '../weapons.js';
 
 // Como cada arma se comporta na mão. Metros e graus, no espaço da câmera (x direita, y cima, -z frente).
 //  pos, giro = descanso · pivo = em volta de onde ela gira ao ficar para trás: o ombro nas longas, o punho nas curtas
-//  recua (mm) e sobe (graus) = tamanho do coice com kick 1/48 · peso: 0 leve, 1 pesada
+//  recua (mm) e sobe (graus) = tamanho do coice com kick 1/48 · o peso vem de weapons.js: aqui, 0 é a faca e 1 a M249
 const CLASSE = {
   rifle: { pos: [0.108, -0.142, -0.372], giro: [0.8, 2.2, -2.2], pivo: [0.12, -0.14, -0.1], recua: 23, sobe: 2.7 },
   curta: { pos: [0.106, -0.14, -0.375], giro: [0.8, 2.4, -2.6], pivo: [0.12, -0.14, -0.14], recua: 20, sobe: 2.5 },
@@ -14,13 +14,13 @@ const CLASSE = {
   pistola: { pos: [0.088, -0.116, -0.43], giro: [0.6, 2.2, -1.2], pivo: [0.12, -0.17, -0.22], recua: 19, sobe: 5.6 },
   faca: { pos: [0.104, -0.13, -0.36], giro: [-11.5, 35.5, 11.5], pivo: [0.15, -0.2, -0.16], recua: 0, sobe: 0 },
 };
-const ARMA = { // classe, peso
-  faca: ['faca', 0], vento: ['pistola', 0.1], cochicho: ['pistola', 0.18], raio: ['pistola', 0.22], trovao: ['pistola', 0.34], marimbondo: ['curta', 0.28], brisa: ['curta', 0.4], sombra: ['rifle', 0.5], falcao: ['rifle', 0.54], lince: ['rifle', 0.58], marreta: ['rifle', 0.62],
-  tranco: ['bomba', 0.6], boca: ['bomba', 0.72], agulha: ['fuzilao', 0.64], arpao: ['fuzilao', 0.86], muralha: ['metranca', 1],
+const ARMA = {
+  faca: 'faca', vento: 'pistola', cochicho: 'pistola', raio: 'pistola', trovao: 'pistola', marimbondo: 'curta', brisa: 'curta', sombra: 'rifle', falcao: 'rifle', lince: 'rifle', marreta: 'rifle',
+  tranco: 'bomba', boca: 'bomba', agulha: 'fuzilao', arpao: 'fuzilao', muralha: 'metranca',
 };
 const G = Math.PI / 180, feitos = {};
 export function perfil(id) {
-  if (feitos[id]) return feitos[id]; const [classe, peso] = ARMA[id] || ARMA.falcao, C = CLASSE[classe], forca = clamp((WEAPONS[id].kick || 0) * 48, 0, 1.75), m = (a, b) => lerp(a, b, peso);
+  if (feitos[id]) return feitos[id]; const classe = ARMA[id] || 'rifle', C = CLASSE[classe], peso = clamp(((WEAPONS[id].peso ?? 1) - 0.4) / 1.2, 0, 1), forca = clamp((WEAPONS[id].kick || 0) * 48, 0, 1.75), m = (a, b) => lerp(a, b, peso);
   return (feitos[id] = {
     classe, peso, pos: C.pos, giro: C.giro.map((x) => x * G), pivo: C.pivo, forca,
     recua: (C.recua * forca) / 1000, sobe: C.sobe * forca * G,

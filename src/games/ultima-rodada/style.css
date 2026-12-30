@@ -4,8 +4,9 @@
 .u-hud > * { position: absolute; }
 .u-cross { left: 50%; top: 50%; }
 .u-cross i { position: absolute; left: -1px; top: -9px; width: 2px; height: 9px; background: var(--lima); outline: 1px solid #0008; transform-origin: 1px 9px; }
-.u-hit { left: 50%; top: 50%; width: 30px; height: 30px; translate: -50% -50%; opacity: 0; background: linear-gradient(45deg, transparent 47%, #fff 47% 53%, transparent 53%), linear-gradient(-45deg, transparent 47%, #fff 47% 53%, transparent 53%); mask: radial-gradient(transparent 6px, #000 7px); }
-.u-hit.head { filter: sepia(1) saturate(9) hue-rotate(-30deg); scale: 1.25; }
+/* Marca de acerto: quatro traços finos, fora do centro para não tapar o alvo */
+.u-hit { --c: rgba(255,255,255,.92); left: 50%; top: 50%; width: 20px; height: 20px; translate: -50% -50%; opacity: 0; background: linear-gradient(45deg, transparent 47.5%, var(--c) 47.5% 52.5%, transparent 52.5%), linear-gradient(-45deg, transparent 47.5%, var(--c) 47.5% 52.5%, transparent 52.5%); mask: radial-gradient(transparent 5px, #000 6px); }
+.u-hit.head { --c: #ffd27a; }
 .u-hurt { inset: 0; opacity: 0; background: radial-gradient(transparent 45%, #c4321bcc); }
 .u-dirs { left: 50%; top: 50%; }
 .u-dirs i { position: absolute; left: -45px; top: -7px; width: 90px; height: 14px; border-top: 7px solid #ff5533; border-radius: 50%; transform-origin: 45px 7px; }
@@ -153,7 +154,7 @@
 /* Modo zumbis */
 .horda :is(.u-top, .u-ar, .u-feed, .u-money) { display: none !important; }
 .horda .u-hurt { background: radial-gradient(transparent 38%, #8c1408d9); }
-.u-hit.fim { background: linear-gradient(45deg, transparent 45%, #ff4a2e 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #ff4a2e 45% 55%, transparent 55%); mask: radial-gradient(transparent 5px, #000 6px); filter: none; }
+.u-hit.fim { --c: #ff5a3c; width: 24px; height: 24px; }
 .z-hud { inset: 0; }
 .z-hud > * { position: absolute; }
 .z-rodada { top: 14px; left: 50%; translate: -50%; display: grid; justify-items: center; line-height: 1; }

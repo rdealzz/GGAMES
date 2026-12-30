@@ -34,8 +34,8 @@ export class Procedural {
     }
     if (Math.abs(s.desce) > 0.5) { M.y.v += s.desce * 0.3 * dt; M.bicoX.v += s.desce * 0.5 * dt; } // agachar deixa a arma no alto um instante, e levantar o contrário
     const ay = M.atrasoY.passo(dt, macio(-s.giro * P.atraso, P.solta)), ax = M.atrasoX.passo(dt, macio(-s.sobe * P.atraso, P.solta * 0.8));
-    const x = M.x.passo(dt, clamp(-s.lado * 0.0014 - s.trancoX * 0.0075, -0.024, 0.024)), z = M.z.passo(dt, clamp(s.frente * 0.0016 + s.trancoZ * 0.0085, -0.024, 0.026)), y = M.y.passo(dt, s.chao ? 0 : clamp(-s.vy * 0.0062, -0.03, 0.04));
-    const tomba = M.tomba.passo(dt, clamp(-s.lado * 0.0125 - s.trancoX * 0.016, -0.1, 0.1)), bico = M.bicoX.passo(dt, s.chao ? clamp(s.trancoZ * 0.007, -0.03, 0.03) : clamp(-s.vy * 0.011, -0.05, 0.075));
+    const x = M.x.passo(dt, clamp(-s.lado * 0.0014 - s.trancoX * 0.0075, -0.024, 0.024)), z = M.z.passo(dt, clamp(s.frente * 0.0016 + s.trancoZ * 0.0085, -0.024, 0.026)), y = M.y.passo(dt, s.chao ? 0 : clamp(-s.vy * 0.0088, -0.03, 0.04));
+    const tomba = M.tomba.passo(dt, clamp(-s.lado * 0.0125 - s.trancoX * 0.016, -0.1, 0.1)), bico = M.bicoX.passo(dt, s.chao ? clamp(s.trancoZ * 0.007, -0.03, 0.03) : clamp(-s.vy * 0.0155, -0.05, 0.075));
     const rec = M.recuo.passo(dt), sobe = M.sobe.passo(dt), vira = M.vira.passo(dt), torce = M.torce.passo(dt); this.mao = M.aperta.passo(dt);
     this.ay = ay; this.ax = ax; this.recuo = rec; this.sobe = sobe; this.balanco = tomba;
     // Com a arma no olho ela gira em volta do ponto da mira (ver `pivo` em visao.js): o corpo da arma mexe, o ponto não sai do centro
