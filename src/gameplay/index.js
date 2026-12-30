@@ -4,7 +4,7 @@ import '../ui/style.css';
 import { icone, silhuetas } from '../ui/silhueta.js';
 import { Shell } from '../engine/shell.js';
 import { store } from '../core/store.js';
-import { clamp, damp, lerp } from '../core/util.js';
+import { clamp, damp, lerp, reais } from '../core/util.js';
 import { LEVELS } from '../ai/bot.js';
 import { TEAM_COLOR } from '../player/fighter.js';
 import { Corpo, proximoCorpo, loadBodies, soltarCorpos } from '../animation/corpo.js';
@@ -31,8 +31,10 @@ import { MAO } from '../weapons/models.js';
 import { Sonda } from '../rendering/reflexo.js';
 import { Efeitos } from '../rendering/efeitos.js';
 import { Fumaca } from '../rendering/fumaca.js';
+import { Perfil } from '../optimization/perfil.js';
+import { Passos } from '../engine/passos.js';
+import { Suave } from '../engine/suave.js';
 
-const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
 
 export async function start(root, exit) {
@@ -44,10 +46,11 @@ export async function start(root, exit) {
   const muzzle = new THREE.PointLight(0xffb060, 0, 9, 2);
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
-  let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1);
+  let game = null, mode = 'menu', buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1);
   let scoreHold = false, spect = 0, eyeY = 1.64, bob = 0, hitT = 0, msgT = 0, beep = 0, sunT = 0, sunlit = 1, dipY = 0, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
 
   const frente = new THREE.Vector3();
+  const relogio = new Passos(), suave = new Suave(), moveis = (faz) => game.cadaMovel(faz); let usou = false;
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
   vm.prepare(); silhuetas(renderer);
@@ -127,12 +130,12 @@ export async function start(root, exit) {
       <div class="u-right"><div class="u-ammo"><b></b><span></span></div><div class="u-gun"></div><div class="u-slots"></div></div>
     </div>
     <div class="u-buy" hidden></div><div class="u-score" hidden></div><div class="u-menu"></div>`;
-  const $ = (s) => hud.querySelector(s);
+  const achado = new Map(), $ = (s) => { let e = achado.get(s); if (!e?.isConnected) achado.set(s, (e = hud.querySelector(s))); return e; }; // o painel procura as mesmas peças a cada quadro
   const ui = Object.fromEntries(['hud', 'hurt', 'dirs', 'scope', 'cross', 'hit', 'clock', 'feed', 'msg', 'use', 'hint', 'money', 'gun', 'slots', 'buy', 'score', 'menu'].map((k) => [k, $('.u-' + k)]));
   const radar = $('.u-radar').getContext('2d');
   const toque = new Toque(input, on, { pausa: () => showPause(), loja: () => toggleBuy(!buyOpen), lojaAberta: () => buyOpen, vivo: () => !!game?.player.alive }); ui.hud.append(toque.el);
   const text = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; };
-  const crossBars = [...ui.cross.children];
+  const crossBars = [...ui.cross.children]; let crossGap = -1;
 
   function say(title, sub = '', secs = 2.4) { ui.msg.children[0].textContent = title; ui.msg.children[1].textContent = sub; ui.msg.classList.add('show'); msgT = secs; }
   const viewed = () => {
@@ -442,6 +445,7 @@ export async function start(root, exit) {
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
     if (input.pressed('ControlLeft') && !input.ctrlLivre && !avisouCtrl) { avisouCtrl = true; say('Agache com C', 'O Ctrl só funciona em tela cheia, senão Ctrl + W fecha a aba'); }
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
+    p.segura = false;
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump();
     if (buyOpen) { p.mira = false; for (let n = 1; n < 10; n++) if (input.pressed('Digit' + n)) escolheLoja(n); return; }
@@ -461,7 +465,8 @@ export async function start(root, exit) {
       const antes = p.mira; if (opt.mira === 'clique' || input.toque) { if (input.pressed('Mouse2')) { p.mira = !p.mira; if (p.mira) toque.puxa = 0.16; } } else p.mira = input.buttons.has(2);
       if (p.mira !== antes) audio.burst({ freq: p.mira ? 1500 : 900, type: 'bandpass', q: 0.9, gain: 0.09, dur: 0.07 });
     } else p.mira = false;
-    if (p.use <= 0 && ((input.toque && toque.vendo > 0.12) || (w.auto || w.melee ? input.buttons.has(0) : input.pressed('Mouse0')))) game.fire(p);
+    p.segura = (input.toque && toque.vendo > 0.12) || ((w.auto || w.melee) && input.buttons.has(0));
+    if (input.pressed('Mouse0')) { p.pedeTiro(); game.puxaGatilho(p, 0); } // o primeiro tiro sai neste quadro, sem esperar o passo
   }
   function movePlayer(dt) {
     const p = game.player;
@@ -514,7 +519,7 @@ export async function start(root, exit) {
     text(ui.clock, game.phase === 'end' ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     ui.clock.classList.toggle('hot', !!game.hack);
     text($('.u-hp b'), Math.ceil(v.hp)); text($('.u-ar b'), Math.ceil(v.armor));
-    text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : '$ ' + p.money.toLocaleString('pt-BR'));
+    text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : reais(p.money));
     text($('.u-ammo b'), w.melee ? '' : g.ammo); text($('.u-ammo span'), w.melee ? '' : '/ ' + g.reserve);
     text(ui.gun, game.horda ? painel.arma(g) : v === p ? w.name : `${v.name}: ${w.name}`);
     // O que está na bolsa, em silhueta: a da mão acesa, as outras apagadas
@@ -523,7 +528,7 @@ export async function start(root, exit) {
     // A mira abre conforme a imprecisão real da arma
     const gap = 3 + (v.inaccuracy() + (w.cone || 0)) * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360);
     ui.cross.hidden = !v.alive || !!w.scope; ui.cross.style.opacity = v === p ? clamp(1 - v.ads * 2.4, 0, 1) : 1;
-    crossBars.forEach((b, i) => (b.style.transform = `rotate(${i * 90}deg) translateY(${-Math.min(gap, 90)}px)`));
+    const abre = Math.round(Math.min(gap, 90) * 4) / 4; if (abre !== crossGap) { crossGap = abre; crossBars.forEach((b, i) => (b.style.transform = `rotate(${i * 90}deg) translateY(${-abre}px)`)); }
     hitT -= dt; ui.hit.style.opacity = hitT > 0 ? 1 : 0;
     ui.hurt.style.opacity = Math.max(p.hp < (game.horda ? p.vidaMax * 0.55 : 25) && p.alive ? (game.horda ? 0.75 : 0.3) : 0, ui.hurt.style.opacity - dt * 1.4);
     hurtDirs = hurtDirs.filter((h) => { h.t -= dt; if (h.t <= 0) { h.el.remove(); return false; } const a = Math.atan2(-(h.by.pos.x - p.pos.x), -(h.by.pos.z - p.pos.z)) - p.yaw; h.el.style.transform = `rotate(${-a}rad) translateY(-150px)`; h.el.style.opacity = h.t; return true; });
@@ -546,7 +551,9 @@ export async function start(root, exit) {
 
   await poeMapa(mapaDaVez()); lobby.poeMapa(map);
   showMenu();
+  const perfil = (shell.perfil = new Perfil(shell));
   shell.run((dt, t) => {
+    suave.desfaz(); perfil.parte('regras');
     if (mode === 'abre') return; // a tela de abertura cobre tudo
     if (mode === 'play') {
       if (input.pressed('Escape', 'KeyP')) { if (buyOpen) toggleBuy(false); else showPause(); }
@@ -554,15 +561,14 @@ export async function start(root, exit) {
     }
     // Com jogo pausado, os bots esperam
     if (game && mode === 'play') {
-      // Passos do tamanho exato do quadro. Com passo fixo, sobrava resto e a imagem tremia mesmo com FPS alto
-      const n = Math.max(1, Math.ceil(dt / STEP - 0.01)), h = dt / n;
-      for (let i = 0; i < n && mode === 'play'; i++) { movePlayer(h); game.step(h, input.down('KeyE') || input.pressed('KeyE')); }
+      usou ||= input.pressed('KeyE'); // toque rápido num quadro sem passo não se perde
+      relogio.avanca(dt, (h) => { suave.guarda(moveis); movePlayer(h); game.step(h, usou || input.down('KeyE')); usou = false; game.puxaGatilho(game.player, h); return mode === 'play'; });
+      if (mode === 'play') suave.aplica(moveis, relogio.alfa);
       if (game.hack && game.phase === 'live' && (beep -= dt) <= 0) { beep = clamp(game.time / 26, 0.12, 1); const s = at(map.sites[game.hack.site], 60); audio.tone({ freq: 1500, dur: 0.06, gain: 0.35 * s.gain, pan: s.pan, type: 'square' }); }
     }
     for (const k in map.terminals) { const h = game?.hack?.site === k; map.terminals[k].forEach((m, i) => { m.emissive.set(h ? 0xff3b1f : 0x4be08a); m.emissiveIntensity = (i ? 5 : 1.6) * (h ? 1 + 0.7 * Math.sin(t * 12) : 1); }); }
-    if (game && mode !== 'menu') {
-      if (mode === 'play') { updateView(dt, t); updateHud(dt); }
-    }
+    if (game && mode === 'play') { perfil.parte('corpos e câmera'); updateView(dt, t); perfil.parte('painel'); updateHud(dt); }
+    perfil.parte('efeitos');
     const fdt = mode === 'pause' ? 0 : dt;
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
@@ -581,6 +587,7 @@ export async function start(root, exit) {
     luz.foco.d = 0.6; luz.foco.f = damp(luz.foco.f, arms && vm.olhando ? 0.6 : 0, 5, dt); // inspecionando a arma, o fundo desfoca
     luz.arma = arms ? vm.cam : null; luz.postes(camera, map.halos);
     if (arms && shell.lados) { const some = shell.level < 3 ? [...[...bodies.values()].map((b) => b.root), ...map.miudos].filter((o) => o.visible) : []; for (const o of some) o.visible = false; /* no reflexo do nível baixo não se vê gente nem miudeza */ map.disco.value = 0; sonda.passo(scene, camera.position, viewed().pos.y, shell.lados, [], map.sun); map.disco.value = 1; for (const o of some) o.visible = true; } else if (!shell.lados) MAO.sondaK.value.x = 0;
+    perfil.parte('desenho');
     shell.post.render(scene, camera, dt, t, arms ? (r) => vm.render(r) : null, arms ? (r) => vm.marca(r) : null);
   });
 

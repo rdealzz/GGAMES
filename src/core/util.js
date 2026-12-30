@@ -63,3 +63,5 @@ export async function lerBytes(url) {
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return u;
 }
+// Dinheiro por extenso. Formatar número no idioma é caro e o painel pede o mesmo valor a cada quadro: guarda o último
+let ultimo = null, escrito = ''; export const reais = (n) => (n === ultimo ? escrito : ((ultimo = n), (escrito = '$ ' + n.toLocaleString('pt-BR'))));

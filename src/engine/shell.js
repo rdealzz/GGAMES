@@ -58,7 +58,12 @@ export const parado = () => { const g = new THREE.Group(); g.matrixAutoUpdate = 
 // Malha que só existe no mapa de sombra: na tela ela nem entra na fila (ver o constructor de Shell)
 export const SO_SOMBRA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); SO_SOMBRA.visible = false;
 // Grava só a profundidade, antes de tudo: o que vai ficar escondido não chega a ser pintado. Fica um fio atrás da malha de verdade para nunca tapar ela
-export const PROFUNDIDADE = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// Um material de profundidade para cada uso (mapa, arma, mão): o mesmo em malha comum e em malha com ossos, ou em cenas diferentes,
+// faz o three.js conferir o material inteiro a cada troca, várias vezes por quadro
+const soFundo = () => new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// Mesma razão no mapa de sombra: malha com ossos e malha em cópias não dividem o material com o resto do mapa
+export const SOMBRA_OSSOS = new THREE.MeshDepthMaterial(), SOMBRA_COPIAS = new THREE.MeshDepthMaterial();
+export const PROFUNDIDADE = soFundo(), FUNDO_ARMA = soFundo(), FUNDO_MAO = soFundo();
 export const avisarQueda = (motivo) => dispatchEvent(new CustomEvent('ggames:queda', { detail: motivo }));
 // Solta da placa de vídeo tudo que a cena usa. Sem isso, o que fica guardado entre partidas segura o jogo antigo inteiro na memória
 export function soltar(raiz) {
@@ -231,13 +236,13 @@ export class Shell {
       const raw = Math.max(0.0001, (now - last) / 1000);
       last = now;
       if (!this.parado) this.govern(raw);
-      const t0 = performance.now(), sol = this.sombraAlterna && this.sun?.isSunLight && this.sun.shadow; this.relogio.abre();
+      this.perfil?.comeca(raw); const t0 = performance.now(), sol = this.sombraAlterna && this.sun?.isSunLight && this.sun.shadow; this.relogio.abre();
       if (sol) { sol.autoUpdate = this.level > 2; sol.needsUpdate = !sol.map || (this.par = !this.par); } // nos degraus baixos a sombra se refaz a cada dois quadros. O jogo de carro não pede: lá ela descolaria do carro
       try { frame(import.meta.env.DEV && window.__dt || Math.min(raw, 0.05), now / 1000); erros = 0; } catch (e) {
         if (!erros++) console.error(e);
         if (erros === 45) avisarQueda(String(e?.stack || e).slice(0, 400));
       }
-      this.relogio.fecha(); this.cpu += (performance.now() - t0 - this.cpu) * 0.05; this.input.endFrame();
+      this.perfil?.parte(null); this.relogio.fecha(); this.cpu += (performance.now() - t0 - this.cpu) * 0.05; this.input.endFrame();
     };
     requestAnimationFrame(tick);
   }

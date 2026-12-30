@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../core/util.js';
-import { v3 } from './esqueleto.js';
+import { te, tq, tv, v3 } from './esqueleto.js';
 import { Boneco, USO, montar } from './boneco.js';
 import { colete, coleteLeve, fones, vestir } from './equipa.js';
 import { buildGun } from '../weapons/models.js';
@@ -32,10 +32,10 @@ export function soltarCorpos() { for (const l of Object.values(prontos)) for (co
 
 // Queda: joelhos cedem, tronco tomba e os membros soltam. Vale para qualquer Boneco já posado
 export function tombar(b, d, dir) {
-  const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+  const k = d * d * (3 - 2 * d), kn = Math.sin(Math.min(1, d * 1.6) * Math.PI * 0.5), e = te;
   const h = b.bones.hips;
   h.position.y = lerp(h.position.y, 0.13, k); h.position.z += dir * 0.35 * k;
-  const S = (n, q, w = k) => { const c = b.bones[n].userData.q.clone().slerp(q, w); b.set(n, c); };
+  const S = (n, q, w = k) => { const c = tq().copy(b.bones[n].userData.q).slerp(q, w); b.set(n, c); };
   S('hips', e(dir * 1.5, 0.25, 0.1)); S('spine', e(dir * 1.53, 0.2, 0.05)); S('chest', e(dir * 1.52, 0.12, -0.04)); S('neck', e(dir * 1.45, 0.3, 0.1)); S('head', e(dir * 1.42, 0.6, 0.15));
   // De bruços as pernas deitam com o peito do pé no chão; de costas um joelho fica dobrado com a sola apoiada
   if (dir > 0) { S('thighL', e(1.46, 0.2, 0.22)); S('shinL', e(1.68, 0.2, 0.1)); S('footL', e(2.5, 0.5, 0.2)); S('thighR', e(1.5, -0.2, -0.16)); S('shinR', e(1.64, -0.2, -0.1)); S('footR', e(2.5, -0.5, -0.2)); }
@@ -67,7 +67,7 @@ export class Corpo extends Boneco {
   }
   /** s: { speed, vx, vz (no espaço do corpo), crouch, ground, vy, pitch, dead, fallDir, reload (0-1), since } */
   update(dt, s) {
-    const e = (x, y, z, o = 'YXZ') => q2.setFromEuler(new THREE.Euler(x, y, z, o)).clone();
+    const e = te;
     this.crouch = s.crouch;
     this.air = damp(this.air, s.ground ? 0 : 1, 14, dt);
     if (s.ground && !this.wasGround) this.dip = 0.09;
@@ -97,9 +97,9 @@ export class Corpo extends Boneco {
     for (const [k, sg, off] of [['L', 1, 0], ['R', -1, Math.PI]]) {
       const p = ph + off, sw = Math.cos(p), lift = Math.max(0, Math.sin(p));
       const reach = stride * 0.36 * mv, stanceX = sg * lerp(0.115, 0.15, c), stanceZ = (sg > 0 ? 0.13 : -0.12) * (1 - mv * 0.8) + (c * (sg > 0 ? 0.14 : -0.2)) * (1 - mv * 0.6);
-      const f = v3(stanceX + dx * -sw * reach, this.pe0 + lift * lerp(0.05, 0.2, run) * mv, stanceZ - 0.03 + dz * -sw * reach);
-      if (this.air > 0.01) f.lerp(v3(sg * 0.12, hy - lerp(0.62, 0.74, sg > 0 ? 0 : 1) + (c * 0.2), sg > 0 ? 0.16 : -0.2), this.air * 0.9);
-      this.ik('leg' + k, f, v3(sg * 0.18 + Math.sin(this.hipYaw) * 0.5, 0, 1));
+      const f = tv(stanceX + dx * -sw * reach, this.pe0 + lift * lerp(0.05, 0.2, run) * mv, stanceZ - 0.03 + dz * -sw * reach);
+      if (this.air > 0.01) f.lerp(tv(sg * 0.12, hy - lerp(0.62, 0.74, sg > 0 ? 0 : 1) + (c * 0.2), sg > 0 ? 0.16 : -0.2), this.air * 0.9);
+      this.ik('leg' + k, f, tv(sg * 0.18 + Math.sin(this.hipYaw) * 0.5, 0, 1));
       const push = Math.max(0, -Math.cos(p + 0.7)) * mv * run * lerp(0, 0.75, lift + 0.2) + this.air * 0.5 + (c && sg < 0 ? c * 0.6 * (1 - mv) : 0);
       this.set('foot' + k, e(push, this.hipYaw * 0.7 + sg * 0.16, 0));
     }
@@ -107,23 +107,23 @@ export class Corpo extends Boneco {
     // Arma apoiada no ombro direito; as mãos buscam o punho e o guarda-mão
     const info = GUN_INFO[this.gunId] || GUN_INFO.falcao, pistol = info.hold === 'pistol', knife = info.hold === 'knife';
     this.recoil = s.since < 0.07 ? 1 : damp(this.recoil, 0, 16, dt);
-    const head = this.where('head', v3());
-    const gp = pistol ? v3(-0.035, -0.115, 0.47) : knife ? v3(-0.16, -0.28, 0.36) : v3(-0.085, -0.145, 0.255);
+    const head = this.where('head', tv());
+    const gp = pistol ? tv(-0.035, -0.115, 0.47) : knife ? tv(-0.16, -0.28, 0.36) : tv(-0.085, -0.145, 0.255);
     gp.z -= this.recoil * 0.035;
     gp.y += Math.sin(ph * 2) * 0.008 * mv;
     gp.applyQuaternion(q2.setFromAxisAngle(X, -aim)).add(head);
     const rl = Math.sin(Math.PI * clamp(s.reload, 0, 1));
     this.gun.position.copy(gp);
-    this.gun.quaternion.setFromEuler(new THREE.Euler(aim - this.recoil * 0.03 + rl * 0.25, Math.PI + rl * 0.25, rl * -0.35 + 0.04, 'YXZ'));
-    const G = (x, y, z) => v3(x, y, z).applyQuaternion(this.gun.quaternion).add(gp);
-    const rt = G(0.02, -0.075, 0.085), lt = knife ? v3(0.18, -0.42, 0.24).add(head) : pistol ? G(-0.045, -0.095, 0.055) : G(-0.03, info.front[0] - 0.055, info.front[1] + 0.05);
+    this.gun.quaternion.copy(e(aim - this.recoil * 0.03 + rl * 0.25, Math.PI + rl * 0.25, rl * -0.35 + 0.04));
+    const G = (x, y, z) => tv(x, y, z).applyQuaternion(this.gun.quaternion).add(gp);
+    const rt = G(0.02, -0.075, 0.085), lt = knife ? tv(0.18, -0.42, 0.24).add(head) : pistol ? G(-0.045, -0.095, 0.055) : G(-0.03, info.front[0] - 0.055, info.front[1] + 0.05);
     if (rl > 0 && !knife) lt.lerp(G(-0.03, -0.2 - rl * 0.12, info.mag + 0.05), Math.min(1, rl * 1.6));
-    this.ik('armR', rt, v3(-0.62, -0.8, -0.25));
-    this.ik('armL', lt, v3(0.22, -1, -0.05));
+    this.ik('armR', rt, tv(-0.62, -0.8, -0.25));
+    this.ik('armL', lt, tv(0.22, -1, -0.05));
     // Mãos fechadas na arma: punho, guarda-mão ou carregador
-    const D = (x, y, z) => v3(x, y, z).applyQuaternion(this.gun.quaternion).normalize();
+    const D = (x, y, z) => tv(x, y, z).applyQuaternion(this.gun.quaternion).normalize();
     this.mao('R', D(-0.1, -0.15, -1), D(1, 0.15, 0)); this.dedos('R', 1.2 * alive + 0.3 * d);
-    this.mao('L', knife ? v3(-0.2, 0.2, 1).normalize() : pistol ? D(0.25, 0.1, -1) : D(0.45, 0.45, -0.8), knife ? v3(1, 0.3, 0.1).normalize() : pistol ? D(-1, 0.1, 0) : D(-0.5, -0.8, 0.1)); this.dedos('L', knife ? 0.7 : 0.95 * alive + 0.3 * d);
+    this.mao('L', knife ? tv(-0.2, 0.2, 1).normalize() : pistol ? D(0.25, 0.1, -1) : D(0.45, 0.45, -0.8), knife ? tv(1, 0.3, 0.1).normalize() : pistol ? D(-1, 0.1, 0) : D(-0.5, -0.8, 0.1)); this.dedos('L', knife ? 0.7 : 0.95 * alive + 0.3 * d);
     this.rosto(dt, { sono: d * 1.2 });
 
     if (d > 0) this.collapse(d, s.fallDir || 1);
@@ -132,9 +132,9 @@ export class Corpo extends Boneco {
   collapse(d, dir) {
     const k = tombar(this, d, dir);
     // Mão que passaria do chão, ou ficaria no ar com o corpo de costas, se apoia nele
-    for (const l of ['L', 'R']) { const m = this.where('hand' + l, v3()); if (m.y > 0.055 && (dir > 0 || m.y < 0.09)) continue; const q = this.bones['hand' + l].userData.q.clone(); m.y = lerp(m.y, 0.055, k); this.ik('arm' + l, m, v3(l === 'L' ? 0.5 : -0.5, dir > 0 ? 1 : 0.15, 0)); this.set('hand' + l, q); }
-    this.gun.position.lerp(v3(-0.55, 0.05, 0.3 + dir * 0.3), k);
-    this.gun.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 2.2, 1.5, 'YXZ')), k);
+    for (const l of ['L', 'R']) { const m = this.where('hand' + l, tv()); if (m.y > 0.055 && (dir > 0 || m.y < 0.09)) continue; const q = tq().copy(this.bones['hand' + l].userData.q); m.y = lerp(m.y, 0.055, k); this.ik('arm' + l, m, tv(l === 'L' ? 0.5 : -0.5, dir > 0 ? 1 : 0.15, 0)); this.set('hand' + l, q); }
+    this.gun.position.lerp(tv(-0.55, 0.05, 0.3 + dir * 0.3), k);
+    this.gun.quaternion.slerp(te(0, 2.2, 1.5), k);
   }
   lod(d) { super.lod(d); if (this.colete?.[2]) { this.colete[0].visible = this.colete[1].visible = this.perto.visible; this.colete[2].visible = this.longe.visible; } }
   // Copia o estado do combatente para o corpo

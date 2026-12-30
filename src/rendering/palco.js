@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { SOMBRA_COPIAS } from '../engine/shell.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { largura, letras } from '../assets/letras.js';
 import { canvasTexture, speckle } from './textures.js';
-import { damp, lerp, rng, smoothstep } from '../core/util.js';
+import { damp, lerp, reais, rng, smoothstep } from '../core/util.js';
 import { materialPeca as material } from './cenario/superficies.js';
 import { buildGun } from '../weapons/models.js';
 import { BEBIDAS, PINTURA_FORJA, Z } from '../gameplay/zumbis.js';
@@ -29,7 +30,6 @@ class Molde {
 
 const halo = () => canvasTexture(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 2, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, false);
 const ajusta = (x, t, max, k, peso = 900) => { do { x.font = `${peso} ${k}px ${FONTE}`; k -= 2; } while (x.measureText(t).width > max && k > 10); };
-const reais = (n) => '$ ' + n.toLocaleString('pt-BR');
 
 export class Palco {
   /** t: { map, audio, at, puff, addFx, jogador, muzzle, clarao } */
@@ -50,7 +50,7 @@ export class Palco {
   // ── Janelas ──
   tabuas() {
     const J = this.map.janelas, N = Z.tabuas, R = rng(77), M = new Molde(); M.cx('madeira', 1, 1, 1, 0, 0, 0, '#a08a70', 0.02); { const g = M.p.madeira[0], P = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < P.count; i++) u.setXY(i, 0.006 + (P.getY(i) + 0.5) * 0.08, P.getX(i) * 1.3 + P.getZ(i) * 0.02); } // veio ao longo da tábua
-    this.inst = new THREE.InstancedMesh(mergeGeometries(M.p.madeira), material('madeira'), J.length * N); this.inst.castShadow = this.inst.receiveShadow = true; this.inst.frustumCulled = false; this.g.add(this.inst); this.tb = [];
+    this.inst = new THREE.InstancedMesh(mergeGeometries(M.p.madeira), material('madeira'), J.length * N); this.inst.customDepthMaterial = SOMBRA_COPIAS; this.inst.castShadow = this.inst.receiveShadow = true; this.inst.frustumCulled = false; this.g.add(this.inst); this.tb = [];
     J.forEach((j, a) => { j.k = a; for (let i = 0; i < N; i++) { const lado = R() - 0.5; this.tb.push({ j, i, k: 1, quer: 1, y: 1.08 + i * 0.245 + (R() - 0.5) * 0.05, rz: (R() - 0.5) * 0.24 + (i === 3 ? 0.42 : 0), l: 2 + R() * 0.2, h: 0.17 + R() * 0.04, dx: lado * 0.12, gx: (R() - 0.5) * 5, gz: (R() - 0.5) * 3, prof: 1.03 + (i % 2) * 0.035 }); } });
     this.tb.forEach((b, n) => this.poeTabua(b, n)); this.ordem = [0, 5, 2, 4, 1, 3];
   }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/util.js';
 import { canvasTexture } from '../rendering/textures.js';
-import { PROFUNDIDADE } from '../engine/shell.js';
+import { FUNDO_ARMA, FUNDO_MAO } from '../engine/shell.js';
 import { filtraTudo } from '../rendering/receitas.js';
 import { MAO, PIVOT, RING, buildView, maos } from '../weapons/models.js';
 import { GUN_INFO, MIRA } from '../weapons/medidas.js';
@@ -236,10 +236,11 @@ export class Visao {
   /** Só a profundidade de braços e arma, antes do cenário (ver post.js) */
   marca(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
-    const fora = [], sm = r.shadowMap.autoUpdate; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isSprite || o.isPoints || o.isLine) && [o.material].flat().some((m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible)) fora.push(o); });
-    for (const o of fora) o.visible = false; this.scene.overrideMaterial = PROFUNDIDADE; r.shadowMap.autoUpdate = false;
+    const sm = r.shadowMap.autoUpdate; troca.length = 0; this.scene.traverseVisible(guardaTroca); r.shadowMap.autoUpdate = false;
+    for (const t of troca) if (t.some) t.o.visible = false; else t.o.material = t.o.isSkinnedMesh ? FUNDO_MAO : FUNDO_ARMA;
     r.render(this.scene, this.cam); r.getContext().depthRange(0, 1);
-    this.scene.overrideMaterial = null; r.shadowMap.autoUpdate = sm; for (const o of fora) o.visible = true;
+    for (const t of troca) if (t.some) t.o.visible = true; else t.o.material = t.m;
+    r.shadowMap.autoUpdate = sm;
   }
   render(r) {
     this.maos.d.g.visible = this.root.visible; this.maos.e.g.visible &&= this.root.visible;
@@ -249,6 +250,9 @@ export class Visao {
 }
 const ZERO = new Float64Array(6), mola = (t) => t * t * t * (t * (t * 6 - 15) + 10), A1 = new Float32Array(NP), A2 = new Float32Array(NP), M5 = new THREE.Matrix4(), ARCO_E = [-0.035, -0.02, 0.01], ARCO_S = [-0.05, 0.035, 0.01], ARCO_D = [0.03, 0.012, 0.015];
 const PARADO = [0, 0, 0, 0, 0], Q2 = new THREE.Quaternion(), EU = new THREE.Euler(), UM = new THREE.Vector3(1, 1, 1);
+// O que `marca` troca por quadro: peça opaca vira só profundidade, peça transparente sai de cena
+const troca = [], some1 = (m) => m.transparent || m.depthWrite === false || m.alphaTest > 0 || !m.visible;
+const guardaTroca = (o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) troca.push({ o, m: o.material, some: Array.isArray(o.material) ? o.material.some(some1) : some1(o.material) }); };
 const TAU = Math.PI * 2, AX = new THREE.Vector3(1, 0, 0);
 export const mine = (id) => ({ skin: inv.skin(id), knife: id === 'faca' ? inv.knife : undefined });
 const TMP = new THREE.Vector3(), TMP2 = new THREE.Vector3(), ALTO = new THREE.Vector3(-0.75, 0.1, 0.35), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), MED = [0, 0, 0];

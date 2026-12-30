@@ -193,3 +193,6 @@
 .dedo .z-efeitos { bottom: auto; top: calc(var(--c) + 6px); left: auto; right: calc(var(--d) + 112px); translate: none; } .dedo .z-efeitos div { min-width: 80px; padding: 5px 9px 8px; } .dedo .z-efeitos b { font-size: 15px; } .dedo .z-efeitos span { font-size: 12px; }
 @media (orientation: portrait) { .dedo .z-rodada { left: 50%; right: auto; translate: -50%; } .dedo .z-dinheiro { top: calc(var(--c) + 160px); } .dedo .z-efeitos { right: var(--d); top: calc(var(--c) + 170px); flex-direction: column; } .dedo .z-uso { right: auto; left: var(--e); bottom: calc(var(--b) + 318px); max-width: calc(100% - 172px); } }
 @media (orientation: landscape) and (max-width: 760px) { .dedo .z-uso { right: calc(var(--d) + 330px); max-width: 240px; } }
+.perfil { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); z-index: 7; padding: 10px 12px; border-radius: 8px; background: #0b0d10d9; color: #e9edf0; pointer-events: none; }
+.perfil pre { margin: 0 0 8px; font: 500 11px/1.5 ui-monospace, Consolas, monospace; } .perfil canvas { display: block; }
+.perfil[hidden] { display: none; }

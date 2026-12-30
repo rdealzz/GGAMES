@@ -4,6 +4,13 @@ import { clamp } from '../core/util.js';
 
 // Esqueleto usado por todas as pessoas dos jogos. Mesmas medidas de tools/esculpir.mjs. Frente em +Z.
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// Rascunhos em anel para contas de um quadro só: posar um corpo pede dezenas de vetores, e criar cada um é lixo que o
+// navegador depois para o jogo para recolher. O valor vale até o fim da pose: quem precisa guardar copia, ou usa v3
+const ANEL = 512, vs = Array.from({ length: ANEL }, () => new THREE.Vector3()), qs = Array.from({ length: ANEL }, () => new THREE.Quaternion()), eu = new THREE.Euler(); let vi = 0, qi = 0;
+export const tv = (x = 0, y = 0, z = 0) => vs[(vi = (vi + 1) % ANEL)].set(x, y, z);
+export const tq = () => qs[(qi = (qi + 1) % ANEL)].identity();
+/** Rotação a partir de ângulos, em rascunho */
+export const te = (x, y, z, o = 'YXZ') => tq().setFromEuler(eu.set(x, y, z, o));
 export const J = { hips: [null, 0, 0.96, 0], spine: ['hips', 0, 1.08, 0], chest: ['spine', 0, 1.24, 0], neck: ['chest', 0, 1.48, -0.01], head: ['neck', 0, 1.56, 0], upperL: ['chest', 0.18, 1.43, -0.01], foreL: ['upperL', 0.357, 1.207, -0.01], handL: ['foreL', 0.515, 1.007, 0.01], thighL: ['hips', 0.095, 0.93, 0], shinL: ['thighL', 0.108, 0.505, 0.012], footL: ['shinL', 0.115, 0.09, -0.02] };
 export const ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperL', 'foreL', 'handL', 'thighL', 'shinL', 'footL', 'upperR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'];
 for (const n of ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot']) { const [p, x, y, z] = J[n + 'L']; J[n + 'R'] = [p.replace(/L$/, 'R'), -x, y, z]; }

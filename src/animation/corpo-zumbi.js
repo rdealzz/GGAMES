@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Boneco, materialGente, montar } from './boneco.js';
-import { v3 } from './esqueleto.js';
+import { te, tv, v3 } from './esqueleto.js';
 import { canvasTexture } from '../rendering/textures.js';
 import { clamp, damp, lerp, smoothstep } from '../core/util.js';
 import { tombar } from './corpo.js';
@@ -60,7 +60,7 @@ function olhos() {
   return (OLHO ??= { g: new THREE.PlaneGeometry(0.2, 0.1), m: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.62, 0.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, map: canvasTexture(128, 64, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, 128, 64); x.globalCompositeOperation = 'lighter'; for (const c of [43, 85]) { const g = x.createRadialGradient(c, 32, 0, c, 32, 24); g.addColorStop(0, '#fff'); g.addColorStop(0.2, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 64); } }, false) }) });
 }
 
-const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), X1 = v3(1, 0, 0), seg = (t, a, b) => smoothstep(a, b, t), TAU = Math.PI * 2;
+const E = te, X1 = v3(1, 0, 0), seg = (t, a, b) => smoothstep(a, b, t), TAU = Math.PI * 2;
 
 export class CorpoZumbi extends Boneco {
   constructor(z, cena, qual = Math.floor(z.semente * 997)) {
@@ -104,21 +104,21 @@ export class CorpoZumbi extends Boneco {
     this.set('chest', E(inc * 1.05 + Math.sin(t * 1.9) * 0.02, -tq * 0.8 + tr * 0.5 * this.lado + (G.up - G.dn) * 0.35 * this.lado, S.torto - rol * 0.4 + bal * 0.05));
     this.set('neck', E(inc * 0.55, -tq * 0.2 + S.cab * 0.25, S.cab * 0.4 + S.torto)); this.set('head', E(-0.04 + S.curva * 0.25 - G.up * 0.35 + G.dn * 0.2 - tr * 0.45 + sobe * 0.1 + esp * 0.12 + Math.sin(t * 1.1) * 0.06, S.cab * 0.3 + Math.sin(t * 0.8) * 0.12 + esp * 0.3 * this.lado + tr * 0.35 * this.lado, S.cab + esp * 0.22 + Math.sin(t * 0.9 + 1) * 0.06));
     for (const [k, sg, P] of [['L', 1, PL], ['R', -1, PR]]) {
-      const al = v3(sg * lerp(0.12, 0.08, anda), lerp(h0, P[1], anda), lerp(sg > 0 ? 0.06 : -0.07, P[0] - 0.02, anda)), arrasta = manco === sg ? 0.45 : 0;
-      if (sobe > 0.01) al.lerp(v3(sg * 0.13, h0 + (sg > 0 ? 0.1 : 0.16), sg > 0 ? lerp(0.42, 0.12, pu) : lerp(0.05, -0.42, sobe)), Math.min(1, sobe * 1.6));
-      this.ik('leg' + k, al, v3(sg * (0.14 + arrasta * 0.4), 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) + sobe * (sg > 0 ? 0 : 0.8), sg * (lerp(0.22, 0.1, anda) + arrasta), 0));
+      const al = tv(sg * lerp(0.12, 0.08, anda), lerp(h0, P[1], anda), lerp(sg > 0 ? 0.06 : -0.07, P[0] - 0.02, anda)), arrasta = manco === sg ? 0.45 : 0;
+      if (sobe > 0.01) al.lerp(tv(sg * 0.13, h0 + (sg > 0 ? 0.1 : 0.16), sg > 0 ? lerp(0.42, 0.12, pu) : lerp(0.05, -0.42, sobe)), Math.min(1, sobe * 1.6));
+      this.ik('leg' + k, al, tv(sg * (0.14 + arrasta * 0.4), 0, 1)); this.set('foot' + k, E(lerp(0, P[2], anda) + sobe * (sg > 0 ? 0 : 0.8), sg * (lerp(0.22, 0.1, anda) + arrasta), 0));
       // Braços: caídos, um esticado ou os dois; perto de você, todos esticam
-      const o = this.where('upper' + k, v3()), bb = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda, est1 = S.braco === 0 || (S.braco === 1 && sg > 0) || (S.braco === 2 && sg < 0) ? 1 : 0, es = Math.max(est1, this.alc) * (1 - c * 0.35);
-      const h = v3(sg * 0.075, -0.475, 0.05 + bb * 0.09).lerp(v3(-sg * 0.03, -0.045 + Math.sin(t * 2.3 + sg) * 0.045, 0.455 + Math.sin(t * 1.7 + sg * 2) * 0.03), es); h.lerp(v3(sg * 0.03, -0.1 + bb * 0.17, 0.38 + bb * 0.1), c * 0.75);
-      const usa = z.tipo === 'bruto' || S.braco === 0 || this.lado === sg ? 1 : 0.35; if (G.up) h.lerp(v3(sg * 0.13, 0.36, 0.16), G.up * usa); if (G.dn) h.lerp(v3(-sg * 0.14, -0.2, 0.47), G.dn * usa);
-      if (agarra) h.lerp(v3(sg * 0.02, 0.1 - arranca * 0.12, 0.47 - arranca * 0.24), agarra); if (sobe) h.lerp(v3(sg * 0.12, -0.36, 0.3 - pu * 0.45), Math.min(1, sobe * 1.4)); if (br) h.lerp(v3(sg * 0.1, 0.3 + bal * 0.08 * sg, 0.3), 0.85); if (tr) h.addScaledVector(v3(sg * 0.12, 0.06, -0.12), tr);
-      h.multiplyScalar(this.br); this.ik('arm' + k, o.clone().add(h), v3(sg * 0.45, -0.75, -0.5));
-      const fd = v3().copy(h).normalize().lerp(v3(0, -0.45, 0.6), 0.35 * es).normalize(); this.mao(k, fd, v3(sg * (1 - es), Math.max(0.15, es), 0.1)); this.dedos(k, lerp(0.35, 0.62, es) + (agarra ? 0.5 : 0) + Math.sin(t * 3 + sg) * 0.08);
+      const o = this.where('upper' + k, tv()), bb = -Math.cos(w + (sg > 0 ? 0 : Math.PI)) * anda, est1 = S.braco === 0 || (S.braco === 1 && sg > 0) || (S.braco === 2 && sg < 0) ? 1 : 0, es = Math.max(est1, this.alc) * (1 - c * 0.35);
+      const h = tv(sg * 0.075, -0.475, 0.05 + bb * 0.09).lerp(tv(-sg * 0.03, -0.045 + Math.sin(t * 2.3 + sg) * 0.045, 0.455 + Math.sin(t * 1.7 + sg * 2) * 0.03), es); h.lerp(tv(sg * 0.03, -0.1 + bb * 0.17, 0.38 + bb * 0.1), c * 0.75);
+      const usa = z.tipo === 'bruto' || S.braco === 0 || this.lado === sg ? 1 : 0.35; if (G.up) h.lerp(tv(sg * 0.13, 0.36, 0.16), G.up * usa); if (G.dn) h.lerp(tv(-sg * 0.14, -0.2, 0.47), G.dn * usa);
+      if (agarra) h.lerp(tv(sg * 0.02, 0.1 - arranca * 0.12, 0.47 - arranca * 0.24), agarra); if (sobe) h.lerp(tv(sg * 0.12, -0.36, 0.3 - pu * 0.45), Math.min(1, sobe * 1.4)); if (br) h.lerp(tv(sg * 0.1, 0.3 + bal * 0.08 * sg, 0.3), 0.85); if (tr) h.addScaledVector(tv(sg * 0.12, 0.06, -0.12), tr);
+      h.multiplyScalar(this.br); this.ik('arm' + k, o.add(h), tv(sg * 0.45, -0.75, -0.5));
+      const fd = tv().copy(h).normalize().lerp(tv(0, -0.45, 0.6), 0.35 * es).normalize(); this.mao(k, fd, tv(sg * (1 - es), Math.max(0.15, es), 0.1)); this.dedos(k, lerp(0.35, 0.62, es) + (agarra ? 0.5 : 0) + Math.sin(t * 3 + sg) * 0.08);
     }
     b.palpebra.quaternion.setFromAxisAngle(X1, z.alive ? 0.06 : 0.35); b.queixo.quaternion.setFromAxisAngle(X1, clamp(0.12 + Math.sin(t * 1.6) * 0.07 + (G.up + G.dn) * 0.22 + esp * 0.1, 0, 0.42));
     if (!z.alive) { z.fall = Math.min(1, z.morto * (z.explodiu ? 2.2 : 1.55)); tombar(this, z.fall, z.fallDir || 1); if (z.fall >= 1) this.caido = true; }
     // Centro da cabeça no mundo: é onde o tiro procura
-    const H = this.where('head', z.cabeca); H.add(v3(0, 0.1, 0.02).applyQuaternion(b.head.userData.q)).multiplyScalar(this.esc).applyQuaternion(this.root.quaternion).add(z.pos);
+    const H = this.where('head', z.cabeca); H.add(tv(0, 0.1, 0.02).applyQuaternion(b.head.userData.q)).multiplyScalar(this.esc).applyQuaternion(this.root.quaternion).add(z.pos);
   }
   dispose() { this.colete = null; super.dispose(); }
 }

@@ -1,8 +1,8 @@
 import { BEBIDAS, ITENS, Z } from '../gameplay/zumbis.js';
+import { reais } from '../core/util.js';
 
 // Informações na tela do modo zumbis: rodada, dinheiro, bebidas, efeitos e o que dá para usar com E
 const COR_ITEM = { subita: '#ffd21f', dobro: '#c9f04b' }, NIVEIS = ['', 'I', 'II', 'III'];
-const reais = (n) => '$ ' + n.toLocaleString('pt-BR');
 
 export class Painel {
   constructor(hud) {

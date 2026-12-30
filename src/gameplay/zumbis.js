@@ -199,6 +199,8 @@ export class Horda extends Game {
     this.zumbis = L.filter((z) => z.alive || z.morto < 7);
   }
 
+  cadaMovel(faz) { super.cadaMovel(faz); this.zumbis.forEach(faz); this.orbes.forEach(faz); }
+
   // ── Pontos e dano ──
   ganha(n) { n *= this.efeito.dobro > 0 ? 2 : 1; this.player.money += n; this.ganhos += n; this.juntou += n; this.emit('z-pontos', n); }
   gasta(n) { this.player.money -= n; this.emit('z-pontos', -n); }

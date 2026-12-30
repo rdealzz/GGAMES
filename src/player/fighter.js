@@ -30,7 +30,7 @@ export class Fighter {
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
     this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.tiroAsk = 0; this.segura = false; this.safe = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
@@ -42,6 +42,8 @@ export class Fighter {
 
   // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
   askJump() { this.jumpAsk = 0.13; }
+  // O clique também: entre dois tiros de pistola, apertar um pouco cedo não se perde
+  pedeTiro() { this.tiroAsk = 0.09; }
 
   // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
   move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {

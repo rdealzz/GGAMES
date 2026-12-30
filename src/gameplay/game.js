@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
+import { TICK } from '../engine/passos.js';
 import { Brain, LEVELS } from '../ai/bot.js';
 import { Fighter } from '../player/fighter.js';
 import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from '../weapons/weapons.js';
@@ -106,7 +107,7 @@ export class Game {
   }
   equip(f, slot) {
     if (!f.guns[slot] || f.slot === slot) return;
-    f.last = f.slot; f.slot = slot;
+    f.last = f.slot; f.slot = slot; f.tiroAsk = 0;
     f.cool = 0.55; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
     if (f.isPlayer) this.emit('equip');
   }
@@ -123,11 +124,21 @@ export class Game {
     if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
-    f.cool = heavy ? 1.05 : 60 / w.rpm;
+    // O que passou do ponto desconta do próximo intervalo: sem isso a cadência caía conforme o tamanho do passo
+    const passou = f.cool > -TICK * 1.01 ? f.cool : 0;
+    f.cool = passou + (heavy ? 1.05 : 60 / w.rpm);
     f.heavy = heavy;
     f.safe = 0;
     return true;
   }
+  /** Gatilho do jogador, a cada passo. Clique dado um instante antes da hora também vale (ver Fighter.pedeTiro) */
+  puxaGatilho(f, dt) {
+    f.tiroAsk -= dt;
+    if (!(f.segura || f.tiroAsk > 0) || f.use > 0 || !f.alive) return;
+    if (this.fire(f)) f.tiroAsk = 0;
+  }
+  /** Chama `faz` para tudo que se move, para a imagem ficar lisa entre dois passos */
+  cadaMovel(faz) { this.fighters.forEach(faz); this.nades.forEach(faz); }
   // Direção de um tiro, já com a imprecisão
   direcao(f, spread, d) {
     const r = Math.sqrt(Math.random()) * spread, a = Math.random() * 6.283, pitch = f.pitch + f.punch.y + Math.sin(a) * r, yaw = f.yaw + f.punch.x + Math.cos(a) * r;
