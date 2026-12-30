@@ -142,7 +142,7 @@ export class Brain {
           const guard = game.hack && attacker && Math.random() < 0.5 && m.sites[game.hack.site];
           if (guard) { this.look = Math.atan2(-(guard.x - f.pos.x), -(guard.z - f.pos.z)); far = 99; }
           for (let i = 0; i < 7; i++) {
-            const a = Math.random() * 6.283, r = m.ray(eye, tmp.set(-Math.sin(a), 0, -Math.cos(a)), 40).dist;
+            const a = Math.random() * 6.283, r = m.alcance(eye, tmp.set(-Math.sin(a), 0, -Math.cos(a)), 40);
             if (r > far) { far = r; this.look = a + 1e-6; }
           }
         }

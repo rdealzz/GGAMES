@@ -128,7 +128,7 @@ export class Toque {
   /** O tiro, saindo agora, pegaria em alguém? */
   acerta(p, game) {
     const w = p.weapon; if (w.melee || (w.scope && !p.scoped)) return false;
-    const y = p.yaw + p.punch.x, t = p.pitch + p.punch.y; p.eye(o); d.set(-Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)); const max = game.map.ray(o, d, 60).dist;
+    const y = p.yaw + p.punch.x, t = p.pitch + p.punch.y; p.eye(o); d.set(-Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)); const max = game.map.alcance(o, d, 60);
     return (game.zumbis || game.fighters).some((f) => { if (f === p || !f.alive || !(game.zumbis || game.enemy(p, f)) || f.safe > 0) return false; const h = f.hit(o, d, max); return h && !game.smoked(o, c.copy(o).addScaledVector(d, h.dist)); });
   }
 

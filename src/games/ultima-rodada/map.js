@@ -9,8 +9,10 @@ import { ADESIVO } from './letreiros.js';
 import { montaCenario } from './cenario.js';
 import { Pecas } from './pecas.js';
 import { Rebate, vesteRebate } from './rebate.js';
+import { Espaco } from './espaco.js';
 
 export const CELL = 2;
+const RUMO = new THREE.Vector3();
 const HEIGHT = { C: 2.6, c: 1.1, w: 1.05 };
 const MOLHA = { porto: 0.1, vila: 0.06, estacao: 0.62, quarentena: 0.34 }; // poças no chão
 
@@ -64,7 +66,7 @@ export class GameMap {
     return out;
   }
   // `vaza`: barra gente, mas tiro e visão passam (janela)
-  solid(x0, y0, z0, x1, y1, z1, vaza = false, feito = 'metal') { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza, feito }; this.solids.push(s); return s; }
+  solid(x0, y0, z0, x1, y1, z1, vaza = false, feito = 'metal') { const s = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), vaza, feito }; this.solids.push(s); this.espaco = null; return s; }
 
   // ── Zumbis: acha janelas, portas e máquinas na planta ──
   leHorda() {
@@ -101,12 +103,12 @@ export class GameMap {
   }
   abrePorta(id) {
     const P = this.portas[id]; if (!P || P.aberta) return;
-    P.aberta = true; this.solids = this.solids.filter((s) => !P.solidos.includes(s)); this.buildNav();
+    P.aberta = true; this.solids = this.solids.filter((s) => !P.solidos.includes(s)); this.espaco = null; this.buildNav();
   }
 
   // Partida nova: portões fechados outra vez
   fechaPortas() {
-    let mudou = false; for (const P of Object.values(this.portas)) if (P.aberta) { P.aberta = false; this.solids.push(...P.solidos); mudou = true; } if (mudou) this.buildNav();
+    let mudou = false; for (const P of Object.values(this.portas)) if (P.aberta) { P.aberta = false; this.solids.push(...P.solidos); mudou = true; } if (mudou) { this.espaco = null; this.buildNav(); }
   }
 
 
@@ -211,28 +213,22 @@ export class GameMap {
   dispose() { this.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.sun.shadow.map?.dispose(); this.env?.dispose(); this.rebate?.solta(); }
 
   // ── Colisão e linha de visão ──
-  // Devolve a distância até a primeira parede (ou `max`), com a normal da face.
+  // A busca fica em espaco.js e é refeita só quando uma porta abre ou fecha
+  get busca() { return (this.espaco ??= new Espaco(this.solids)); }
+  /** Só a distância até a primeira parede (ou `max`). Não cria nada: serve para o que roda muitas vezes por quadro */
+  alcance(o, d, max = 200) { const l = this.busca.raio(o, d, max); return d.y < 0 && -o.y / d.y < l ? -o.y / d.y : l; }
+  /** O mesmo, com a normal da face e o material: para o tiro que deixa marca */
   ray(o, d, max = 200) {
-    // Conta tudo com números soltos: isto roda centenas de vezes por quadro e não pode deixar lixo na memória
-    const ox = o.x, oy = o.y, oz = o.z, ix = Math.abs(d.x) < 1e-9 ? 0 : 1 / d.x, iy = Math.abs(d.y) < 1e-9 ? 0 : 1 / d.y, iz = Math.abs(d.z) < 1e-9 ? 0 : 1 / d.z, S = this.solids; let best = max, eixo = -1, qual = null;
-    for (let n = 0; n < S.length; n++) {
-      const s = S[n], A = s.min, B = s.max; if (s.vaza) continue; let t0 = 0, t1 = best, ax = -1, a, b;
-      if (ix) { a = (A.x - ox) * ix; b = (B.x - ox) * ix; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 0; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (ox < A.x || ox > B.x) continue;
-      if (iy) { a = (A.y - oy) * iy; b = (B.y - oy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 1; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oy < A.y || oy > B.y) continue;
-      if (iz) { a = (A.z - oz) * iz; b = (B.z - oz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) { t0 = a; ax = 2; } if (b < t1) t1 = b; if (t0 > t1) continue; } else if (oz < A.z || oz > B.z) continue;
-      if (ax >= 0 && t0 < best) { best = t0; eixo = ax; qual = s; }
-    }
-    if (d.y < 0 && -oy / d.y < best) return { dist: -oy / d.y, normal: [1, 1], feito: 'chao' };
-    return { dist: best, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual?.feito };
+    const E = this.busca, l = E.raio(o, d, max), { eixo, qual } = E;
+    if (d.y < 0 && -o.y / d.y < l) return { dist: -o.y / d.y, normal: [1, 1], feito: 'chao' };
+    return { dist: l, normal: eixo < 0 ? null : [eixo, -Math.sign(d.getComponent(eixo))], feito: qual < 0 ? undefined : this.solids[qual].feito };
   }
+  /** Dá para ver `b` de `a`? Para na primeira parede que achar no meio */
   clear(a, b) {
-    const d = new THREE.Vector3().subVectors(b, a), l = d.length();
-    return this.ray(a, d.divideScalar(l || 1), l).dist >= l - 0.01;
+    const d = RUMO.subVectors(b, a), l = d.length(), livre = l - 0.01; d.divideScalar(l || 1); if (d.y < 0 && -a.y / d.y < livre) return false;
+    return this.busca.raio(a, d, l, livre) >= livre;
   }
-  overlaps(p, r, hh) {
-    for (const s of this.solids) if (p.x + r > s.min.x && p.x - r < s.max.x && p.z + r > s.min.z && p.z - r < s.max.z && p.y + hh > s.min.y && p.y < s.max.y) return s;
-    return null;
-  }
+  overlaps(p, r, hh) { const E = this.busca, n = E.corpo(p, r, hh); return n < 0 ? null : this.solids[n]; }
 
   // ── Caminhos dos bots (A* numa grade de 1 m) ──
   buildNav() {
@@ -261,21 +257,19 @@ export class GameMap {
   path(from, to) {
     const { nw, nh, free } = this, a = this.nearestFree(from), b = this.nearestFree(to);
     if (a < 0 || b < 0) return [];
-    const g = new Float32Array(nw * nh).fill(1e9), prev = new Int32Array(nw * nh).fill(-1), bx = b % nw, by = Math.floor(b / nw);
-    const heap = [[0, a]];
-    const push = (e) => { heap.push(e); let i = heap.length - 1; while (i) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
-    const pop = () => { const top = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return top; };
-    g[a] = 0;
-    while (heap.length) {
-      const [, n] = pop();
-      if (n === b) break;
-      const x = n % nw, y = Math.floor(n / nw);
+    // As folhas de rascunho são do mapa e servem para todos: um caminho atrás do outro, nunca dois ao mesmo tempo
+    const T = (this.rasc ??= { g: new Float32Array(nw * nh), prev: new Int32Array(nw * nh), K: new Float64Array(nw * nh * 8), V: new Int32Array(nw * nh * 8) }), { K, V } = T, g = T.g.fill(1e9), prev = T.prev.fill(-1), bx = b % nw, by = Math.floor(b / nw);
+    let n = 1; K[0] = 0; V[0] = a; g[a] = 0; // fila com o mais promissor na frente
+    while (n) {
+      const m0 = V[0]; if (--n) { const k = K[n], v = V[n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (k <= K[c]) break; K[i] = K[c]; V[i] = V[c]; i = c; } K[i] = k; V[i] = v; }
+      if (m0 === b) break;
+      const x = m0 % nw, y = Math.floor(m0 / nw);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const X = x + dx, Y = y + dy, m = Y * nw + X;
         if (X < 0 || Y < 0 || X >= nw || Y >= nh || !free[m] || !free[y * nw + X] || !free[Y * nw + x]) continue;
-        const c = g[n] + (dx && dy ? 1.414 : 1);
-        if (c < g[m]) { g[m] = c; prev[m] = n; push([c + Math.hypot(X - bx, Y - by), m]); }
+        const c = g[m0] + (dx && dy ? 1.414 : 1);
+        if (c < g[m]) { g[m] = c; prev[m] = m0; const k = c + Math.hypot(X - bx, Y - by); let i = n++; while (i) { const q = (i - 1) >> 1; if (K[q] <= k) break; K[i] = K[q]; V[i] = V[q]; i = q; } K[i] = k; V[i] = m; }
       }
     }
     if (b !== a && prev[b] < 0) return [];

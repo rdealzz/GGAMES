@@ -242,7 +242,7 @@ export class Horda extends Game {
     if (w.melee) return this.corta(f, w, forte);
     if (w.orbe) {
       this.direcao(f, f.inaccuracy(), d); this.coice(f);
-      const livre = this.map.ray(o, d, 120).dist, pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
+      const livre = this.map.alcance(o, d, 120), pos = o.clone().addScaledVector(d, Math.min(0.7, livre * 0.5)), vel = d.clone();
       if (livre > 1.5) { pos.x += Math.cos(f.yaw) * 0.08; pos.z -= Math.sin(f.yaw) * 0.08; pos.y -= 0.06; vel.copy(o).addScaledVector(d, livre).sub(pos).normalize(); } // sai do cano e vai para onde a mira aponta
       this.orbes.push({ pos, vel: vel.multiplyScalar(40), w, vida: 3 }); this.emit('shot', f, pos.clone(), null); return true;
     }
