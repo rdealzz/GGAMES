@@ -28,6 +28,12 @@ export const GEAR = {
   fumaca:  { name: 'Fumaça', price: 300 },
 };
 
+// Na mão, granada e fumaça ocupam os lugares 4 e 5. Segurar o botão puxa o pino e deixa o braço armado; soltar arremessa.
+//  pino = até poder soltar, sai = quando ela larga a mão, volta = quando a arma de antes é sacada (segundos) · forte e leve = velocidade (m/s) e quanto sobe
+export const NADE = { saca: 0.42, pino: 0.36, sai: 0.13, volta: 0.44, forte: [17, 0.16], leve: [7.5, 0.3] };
+const naMao = (id, slot) => ({ id, w: { name: GEAR[id].name, slot, nade: id, melee: true, rpm: 110, speed: 1, spread: 0.004, move: 0.01 } });
+export const NADES = { 4: naMao('granada', 4), 5: naMao('fumaca', 5) };
+
 // Desvio da mira no tiro número `n` da rajada: sobe primeiro, depois serpenteia.
 // É sempre igual para a mesma arma, então dá para aprender e compensar.
 export function recoilStep(w, n) {

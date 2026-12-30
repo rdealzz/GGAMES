@@ -11,7 +11,7 @@ import { store } from './store.js';
 // Menor imagem que o jogo desenha: 1080 linhas (o lado menor da tela), em qualquer janela.
 // O teto de pixels só segura janelas muito compridas e finas.
 const LINHAS = 1080, PISO_MAX = 5200 * 1080, CELULAR = 720; // no celular, os três degraus de baixo podem ir até 720 linhas: a tela é pequena e a placa também
-// Degraus de qualidade. O jogo sobe e desce sozinho para segurar o alvo de Ajustes (75 quadros por segundo) ou o que o monitor mostrar, o que for menor. Primeiro saem
+// Degraus de qualidade. O jogo sobe e desce sozinho para segurar o que o monitor mostra por segundo, ou o alvo de Ajustes se for menor. Primeiro saem
 // os efeitos. Só na qualidade automática, e só se a placa não aguentar nem sem eles, a imagem encolhe: ver `linhasDe`.
 // scale: resolução sobre a da tela; pixels: teto dela; ao: amostras dos cantos escuros e da sombra de contato; relva: quanto capim aparece
 // perto: até onde carros e pessoas usam o modelo pesado
@@ -101,7 +101,7 @@ export class Shell {
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // perguntar por erro obriga a esperar cada shader ficar pronto, um por um
     this.poeDegrau(Math.min(store.get('degrau', FRACA.test(placa) || matchMedia('(pointer: coarse)').matches ? (FRACA.test(placa) ? 1 : 2) : 4), this.topo)); // começa onde a última partida ficou firme
     if (this.pedido !== null) this.poeDegrau(this.pedido); this.feito = opt.quality; tela.gargalo = () => this.gargalo;
-    this.gov = { t: 0, n: 0, late: 0, good: 0, wait: 2.5, up: 0, firme: 0, antes: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
+    this.gov = { t: 0, n: 0, late: 0, igual: 0, good: 0, wait: 2.5, up: 0, firme: 0, antes: 0, ruim: 0, desde: 99, teto: 99, piso: 0 };
     this.resize = () => {
       const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, L = LEVELS[this.level], toque = matchMedia('(pointer: coarse)').matches;
       // Sozinho, o jogo não passa da resolução do monitor; só o Ultra desenha maior e reduz depois
@@ -179,13 +179,13 @@ export class Shell {
     const g = this.gov;
     if (raw > 0.4) return; // aba em segundo plano
     g.t += raw; g.n++;
-    const A = this.alvo; if (raw > 1.17 / A) g.late++;
+    const A = this.alvo; if (raw > Math.max(1.17 / A, 1 / A + 0.0016)) g.late++; if (Math.abs(raw * this.fps - 1) < 0.08) g.igual++; // com tela rápida um quadro dura 5 ms: sem a folga fixa, qualquer tremida contaria como atraso
     if (g.t < 0.5) return;
-    const fps = g.n / g.t, bad = g.late / g.n;
+    const fps = g.n / g.t, bad = g.late / g.n, cravado = g.igual / g.n > 0.9; // `cravado`: todos os quadros com a mesma duração, no compasso de uma tela
     this.fps = fps; tela.vista(fps);
     if (opt.fps) this.fpsEl.textContent = `${Math.round(fps)} FPS · ${this.linhas}p`;
     this.fpsEl.hidden = !opt.fps;
-    g.t = g.n = g.late = 0; g.desde += 0.5;
+    g.t = g.n = g.late = g.igual = 0; g.desde += 0.5;
     if (this.lisa) { this.lento = fps < 40 ? (this.lento || 0) + 1 : 0; if (this.lento > 4) { this.fraco = true; this.nitidez(false); } if (opt.quality !== 'auto') this.fix(); return; } // o lobby não decide a qualidade da partida
     if (bad < 0.05 && ++g.firme === 40 && this.adapta) store.set('degrau', this.degrau); else if (bad >= 0.05) g.firme = 0;
     if (this.trocando) g.wait = Math.max(g.wait, 1.5); // os materiais leves ainda estão sendo preparados: o que se mede agora é o degrau antigo
@@ -193,16 +193,18 @@ export class Shell {
     // `folga`: a placa termina bem antes do prazo. Quadro lento com folga = quem segura é o processador, o monitor ou o navegador, e baixar não ajuda
     const ms = this.relogio.ms, meta = 1000 / A, folga = ms > 0 && ms < meta * 0.75, salta = this.temLeve && this.degrau === 1; // do 1 para o 2 os materiais voltam a ser os cheios e o quadro quase dobra de preço: só com muita sobra
     // Trocar de degrau recria a imagem inteira, e isso também engasga: só baixa se a queda durar, e não insiste num degrau que já não segurou
-    // Acima de 60 vale trocar efeito por fluidez, mas não a imagem inteira: aí ele para no degrau 2
-    if (fps < A * 0.95 && bad > 0.12 && (fps < 57 || this.level > 2)) {
+    // Quanto pode tirar depende do ritmo: ver `chao`
+    const chao = this.chao(fps, A);
+    if (fps < A * 0.95 && bad > 0.12 && (this.degrau > chao || fps < 57 || g.antes)) {
       if (g.piso && fps > g.piso) return;
       if (fps > A * 0.63 && ++g.ruim < 3) return; g.ruim = 0;
       if (!g.antes) { g.antes = fps; g.degrau = this.degrau; }
-      if (folga || this.degrau <= this.fundo) { // não é a placa, ou já não há o que tirar
-        g.piso = fps * 0.85; if (ms ? folga : fps < g.antes * 1.06) this.muda(ms ? g.degrau : Math.min(g.degrau, 1)); g.antes = 0; g.wait = 5; return; // devolve a imagem e não tenta de novo enquanto ficar nesse ritmo
+      if (folga || this.degrau <= chao) { // não é a placa, ou já não há o que tirar
+        g.piso = fps * 0.85; const nada = ms ? folga : fps < g.antes * 1.06; if (nada && cravado && fps > 57) tela.poe(fps); // a janela foi para um monitor mais lento, ou o navegador limita: esse passa a ser o alvo
+        if (nada) this.muda(ms || cravado ? g.degrau : Math.min(g.degrau, Math.max(1, chao))); g.antes = 0; g.wait = 5; return; // devolve a imagem e não tenta de novo enquanto ficar nesse ritmo
       }
       if (g.desde < 30) g.teto = Math.min(g.teto, this.degrau - 1);
-      this.muda(Math.max(this.fundo, this.degrau - (ms > meta * 2.2 ? 3 : ms > meta * 1.5 || (!ms && fps < A * 0.63) ? 2 : 1)));
+      this.muda(Math.max(chao, this.degrau - (ms > meta * 2.2 ? 3 : ms > meta * 1.5 || (!ms && fps < A * 0.63) ? 2 : 1)));
       g.good = 0; g.wait = 1; g.up = Math.min(60, g.up * 2 + 8); // depois de cair, demora mais para tentar subir
     } else if ((g.antes = g.ruim = 0, bad < 0.02) && ++g.good > (8 + g.up) * (salta && !ms ? 4 : 1) && this.degrau < Math.min(this.topo, g.teto) && !(ms > meta * (salta ? 0.4 : 0.8))) { this.muda(this.degrau + 1); g.good = g.desde = 0; g.wait = 1.5; }
   }
@@ -213,6 +215,8 @@ export class Shell {
   minimo(w, h) { return linhasDe(this.level, this.aperto, Math.min(w, h) * (devicePixelRatio || 1)); }
   /** Último degrau que ainda muda a imagem nesta tela */
   get fundo() { const n = Math.min(this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight) * (devicePixelRatio || 1), L = (a) => linhasDe(0, a, n); if (matchMedia('(pointer: coarse)').matches) return 0; let a = 0; while (a + 1 < APERTO.length && L(a + 1) < L(a)) a++; return -a; }
+  /** Até onde baixar para ganhar quadros. Até 57 por segundo vale tudo, até encolher a imagem. Para quem pede mais que 75, os materiais leves (degraus 1 e 0) também valem, e abaixo de 100 a imagem ainda encolhe um passo */
+  chao(fps, A) { return fps < 57 ? this.fundo : A > 75 ? (fps < 95 ? Math.max(this.fundo, -1) : 0) : 2; }
   /** Em palavras, o que segura os quadros: vai para Ajustes */
   get gargalo() {
     const f = this.fps, ms = this.relogio.ms; if (!f) return ''; if (SEM_PLACA.test(this.placa)) return 'O navegador está sem aceleração de vídeo. Ligue "Usar aceleração gráfica" nas configurações dele.';

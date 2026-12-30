@@ -92,7 +92,7 @@ export async function start(root, exit) {
   const addFx = (obj, life, update) => { scene.add(obj); fx.push({ obj, life, max: life, update }); };
   const puff = (...a) => ef.puff(...a), feitoDe = (f) => (f === 'chao' ? CHAO[map.id] : f);
   const bate = (p, n, feito, forte) => ef.impacto(p, eixoN.set(0, 0, 0).setComponent(n[0], n[1]), feitoDe(feito), forte);
-  const nadeMeshes = new Map(), nadeGeo = new THREE.SphereGeometry(0.06, 12, 8), nadeMat = { granada: new THREE.MeshStandardMaterial({ color: 0x55663c }), fumaca: new THREE.MeshStandardMaterial({ color: 0x9aa7ad }) };
+  const nadeMeshes = new Map(), fazNade = (id) => { const g = buildGun(id, true); g.userData.mag.visible = g.userData.bolt.visible = false; g.scale.setScalar(1.35); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); return g; }; // no ar vai sem pino nem alavanca, e um pouco maior para dar para ver de longe
 
   // Cápsula ejetada: gira, cai, quica e fica um tempo no chão
   const tine = () => audio.tone({ freq: 4200 + Math.random() * 900, to: 3600, dur: 0.05, gain: 0.03, type: 'triangle' });
@@ -197,7 +197,8 @@ export async function start(root, exit) {
     if (type === 'cartucho') { const s = a[0] === p ? { gain: 0.42, pan: 0 } : at(a[0].pos, 14); audio.burst({ freq: 1500 + Math.random() * 250, type: 'bandpass', q: 2.4, gain: s.gain, pan: s.pan, dur: 0.045 }); audio.burst({ freq: 820, type: 'bandpass', q: 2, gain: s.gain * 0.7, pan: s.pan, dur: 0.05, delay: 0.05 }); }
     if (type === 'reload' && a[0].weapon.bomba) { if (a[0].rec.vazia) for (const [t, k] of [[0.34, 1250], [0.55, 1750]]) audio.burst({ freq: k, type: 'bandpass', q: 1.8, gain: 0.4 * (a[0] === p ? 1 : at(a[0].pos, 16).gain), dur: 0.07, delay: a[0].rec.t - (0.95 - t) * a[0].rec.k }); }
     else if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
-    if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
+    if (type === 'equip') { vm.equip(); if (p.weapon.nade) for (const [t, k] of [[0.05, 900], [0.22, 2300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.2, dur: 0.05, delay: t }); else if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
+    if (type === 'pino') { for (const [t, k, v] of [[0.15, 2600, 0.2], [0.26, 4300, 0.32]]) audio.burst({ freq: k, type: 'bandpass', q: 8, gain: v, dur: 0.05, delay: t }); audio.tone({ freq: 3900, to: 3500, dur: 0.12, gain: 0.05, delay: 0.27, type: 'triangle' }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
     if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
     if (type === 'bounce') audio.tone({ freq: 1300, to: 800, dur: 0.05, gain: 0.25 * at(a[0].pos, 25).gain, type: 'triangle' });
@@ -271,7 +272,7 @@ export async function start(root, exit) {
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
   const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${input.toque ? optToque.sens : sens}"></label>${input.toque ? `<label>Ajuda na mira<input name="ajuda" type="checkbox" ${optToque.ajuda ? 'checked' : ''}></label><label>Atirar sozinho ao mirar no inimigo<input name="sozinho" type="checkbox" ${optToque.sozinho ? 'checked' : ''}></label>` : `<label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label>`}<label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label><label>Balanço da câmera<input name="balanco" type="range" min="0" max="1" step="0.1" value="${opt.balanco}"></label>${displaySettings()}</div>`;
-  const keys = () => input.toque ? `<dl><dt>Polegar esquerdo</dt><dd>andar; perto do meio anda em silêncio, até a borda corre</dd><dt>Resto da tela</dt><dd>arraste para olhar. Atirar e Mirar também giram a câmera enquanto você segura</dd><dt>Mirar</dt><dd>um toque levanta a mira, outro abaixa (na faca, golpe forte)</dd><dt>Agachar</dt><dd>um toque abaixa, outro levanta</dd><dt>Armas</dt><dd>toque para trocar; tocar na que está na mão inspeciona</dd><dt>Invadir, Desligar</dt><dd>aparece perto do terminal; segure até o fim</dd></dl>` : `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas. Tocar de novo ao pousar emenda o pulo; no ar, A ou D junto com o mouse faz a curva</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar; nos zumbis, comprar, abrir e consertar janelas</dd><dt>V</dt><dd>facada rápida (só nos zumbis)</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const keys = () => input.toque ? `<dl><dt>Polegar esquerdo</dt><dd>andar; perto do meio anda em silêncio, até a borda corre</dd><dt>Resto da tela</dt><dd>arraste para olhar. Atirar e Mirar também giram a câmera enquanto você segura</dd><dt>Mirar</dt><dd>um toque levanta a mira, outro abaixa (na faca, golpe forte)</dd><dt>Granada, Fumaça</dt><dd>um toque põe na mão; segure Atirar para puxar o pino e solte para arremessar. Mirar joga perto</dd><dt>Agachar</dt><dd>um toque abaixa, outro levanta</dd><dt>Armas</dt><dd>toque para trocar; tocar na que está na mão inspeciona</dd><dt>Invadir, Desligar</dt><dd>aparece perto do terminal; segure até o fim</dd></dl>` : `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas. Tocar de novo ao pousar emenda o pulo; no ar, A ou D junto com o mouse faz a curva</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4 ou G, 5</dt><dd>sacar granada, fumaça. Segure o botão esquerdo para puxar o pino e solte para arremessar; o direito joga perto. A mesma tecla guarda</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar; nos zumbis, comprar, abrir e consertar janelas</dd><dt>V</dt><dd>facada rápida (só nos zumbis)</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   // ── Lobby em 3D ──
   const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
   const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
@@ -317,7 +318,7 @@ export async function start(root, exit) {
   // Uma peça de cada efeito: vai para a placa de vídeo ao abrir a partida, não no primeiro tiro
   function efeitos() {
     const g = new THREE.Group(); ef.amostra(map.def.horda ? map.janelas[0].dentro : new THREE.Vector3(map.sites.A.x, 1, map.sites.A.z)); ef.passo(0.001, camera); shell.post.aquece();
-    g.add(...Object.values(nadeMat).map((m) => new THREE.Mesh(nadeGeo, m)));
+    g.add(fazNade('granada'), fazNade('fumaca'));
     return g;
   }
   // A partida abre em pedaços, com a barra andando. Antes era tudo de uma vez, e o navegador parecia travado
@@ -346,7 +347,7 @@ export async function start(root, exit) {
     }
     game.begin();
     const tudo = efeitos(); // e as armas de todo mundo
-    for (const f of game.fighters) if (!f.isPlayer) { if (await passo(0.38 + (0.12 * (k++ - game.fighters.length)) / game.fighters.length)) return; for (const id of Object.keys(GUN_INFO)) tudo.add(buildGun(id, true, { ...f.skins(id), longe: true })); }
+    for (const f of game.fighters) if (!f.isPlayer) { if (await passo(0.38 + (0.12 * (k++ - game.fighters.length)) / game.fighters.length)) return; for (const id of Object.keys(WEAPONS)) tudo.add(buildGun(id, true, { ...f.skins(id), longe: true })); }
     scene.add(tudo); return [null, tudo];
   }
   async function novaHorda() {
@@ -443,7 +444,7 @@ export async function start(root, exit) {
     x.restore();
   }
 
-  let avisouCtrl = false;
+  let avisouCtrl = false, avisouPino = false;
   function playerInput(dt) {
     const p = game.player, w = p.weapon;
     const s = 0.0022 * (input.toque ? optToque.sens : sens) * Math.pow(Math.tan((camera.fov * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
@@ -455,14 +456,16 @@ export async function start(root, exit) {
     if (!p.alive) { if (input.pressed('Mouse0')) spect++; return; }
     if (input.pressed('Space') && !buyOpen) p.askJump(); // um pulo por toque: segurar a tecla não emenda
     if (buyOpen) { p.mira = false; for (let n = 1; n < 10; n++) if (input.pressed('Digit' + n)) escolheLoja(n); return; }
-    const swap = (n) => { if (input.toque && n !== p.slot) p.mira = false; game.equip(p, n); };
+    const swap = (n) => { if (p.lanca) return; if (input.toque && n !== p.slot) p.mira = false; game.equip(p, n); };
     if (input.pressed('Digit1')) swap(1);
     if (input.pressed('Digit2')) swap(2);
     if (input.pressed('Digit3')) swap(3);
-    if (input.pressed('KeyQ') && p.last) swap(p.last);
-    if (input.wheel) { const l = [1, 2, 3].filter((n) => p.guns[n]), i = l.indexOf(p.slot); swap(l[(i + Math.sign(input.wheel) + l.length) % l.length]); }
-    if (input.pressed('Digit4', 'KeyG')) game.throwNade(p, 'granada');
-    if (input.pressed('Digit5')) game.throwNade(p, 'fumaca');
+    if (input.pressed('KeyQ')) swap(p.slot > 3 ? p.arma : p.last || p.slot);
+    if (input.wheel) { const l = [1, 2, 3].filter((n) => p.guns[n]), i = l.indexOf(p.slot); swap(p.slot > 3 ? p.arma : l[(i + Math.sign(input.wheel) + l.length) % l.length]); }
+    for (const [n, ...t] of [[4, 'Digit4', 'KeyG'], [5, 'Digit5']]) if (input.pressed(...t)) { // saca a granada; a mesma tecla guarda
+      swap(p.slot === n ? p.arma : n); if (p.slot === n && !avisouPino) { avisouPino = true; say(`${p.weapon.name} na mão`, input.toque ? 'Segure Atirar para puxar o pino e solte para arremessar' : 'Segure o botão esquerdo para puxar o pino e solte para arremessar. O direito joga perto', 5); }
+    }
+    if (p.weapon.nade) { p.mira = false; game.armaNade(p, p.use > 0 ? 0 : input.pressed('Mouse0') ? 1 : input.pressed('Mouse2') ? 2 : 0, input.buttons.has(0) || input.buttons.has(2)); if (game.horda && input.pressed('KeyV')) game.facada(p); return; }
     if (input.pressed('KeyF') && !p.reloading && !p.ads) { vm.inspect(); audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 }); }
     if (w.melee && input.buttons.has(2) && p.use <= 0) game.fire(p, true);
     if (game.horda && input.pressed('KeyV')) { game.facada(p); return; }
@@ -538,11 +541,11 @@ export async function start(root, exit) {
     ui.clock.classList.toggle('hot', !!game.hack);
     text($('.u-hp b'), Math.ceil(v.hp)); text($('.u-ar b'), Math.ceil(v.armor));
     text(ui.money, game.ffa ? (p.alive ? (p.safe > 0 ? 'Protegido' : '') : `Volta em ${Math.max(1, Math.ceil(p.back))}`) : '$ ' + p.money.toLocaleString('pt-BR'));
-    text($('.u-ammo b'), w.melee ? '' : g.ammo); text($('.u-ammo span'), w.melee ? '' : '/ ' + g.reserve);
+    text($('.u-ammo b'), w.nade ? v[w.nade] : w.melee ? '' : g.ammo); text($('.u-ammo span'), w.melee ? '' : '/ ' + g.reserve);
     text(ui.gun, game.horda ? painel.arma(g) : v === p ? w.name : `${v.name}: ${w.name}`);
     // O que está na bolsa, em silhueta: a da mão acesa, as outras apagadas
     const bolsa = [v.guns[1]?.id, v.guns[2]?.id, v.slot, p.granada, p.fumaca, inv.knife].join();
-    if (ui.slots.dataset.b !== bolsa) { ui.slots.dataset.b = bolsa; ui.slots.innerHTML = [1, 2, 3].filter((n) => v.guns[n]).map((n) => `<span class="${v.slot === n ? 'usa' : ''}">${icone(v.guns[n].id, v === p ? inv.knife : 'tatica')}<kbd>${n}</kbd></span>`).join('') + `<span class="gr">${p.granada ? `${p.granada > 1 ? `<b>${p.granada}</b>` : ''}${icone('granada')}<kbd>4</kbd>` : ''}${p.fumaca ? `${icone('fumaca')}<kbd>5</kbd>` : ''}</span>`; }
+    if (ui.slots.dataset.b !== bolsa) { ui.slots.dataset.b = bolsa; ui.slots.innerHTML = [1, 2, 3].filter((n) => v.guns[n]).map((n) => `<span class="${v.slot === n ? 'usa' : ''}">${icone(v.guns[n].id, v === p ? inv.knife : 'tatica')}<kbd>${n}</kbd></span>`).join('') + `<span class="gr${v.slot > 3 ? ' n' + v.slot : ''}">${p.granada ? `${p.granada > 1 ? `<b>${p.granada}</b>` : ''}${icone('granada')}<kbd>4</kbd>` : ''}${p.fumaca ? `${icone('fumaca')}<kbd>5</kbd>` : ''}</span>`; }
     // A mira abre conforme a imprecisão real da arma
     const gap = 3 + (v.inaccuracy() + (w.cone || 0)) * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360);
     ui.cross.hidden = !v.alive || !!w.scope; ui.cross.style.opacity = v === p ? clamp(1 - v.ads * 2.4, 0, 1) : 1;
@@ -595,7 +598,7 @@ export async function start(root, exit) {
     }
     if (game && mode !== 'menu') { ef.passo(fdt, camera); fumo.passo(fdt, game.smokes, shell.level); }
     if (game) {
-      for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
+      for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = fazNade(n.type); scene.add(m); nadeMeshes.set(n, m); } const m = nadeMeshes.get(n), v = Math.hypot(n.vel.x, n.vel.z); m.position.copy(n.pos); m.rotation.x += v * dt * 0.9; m.rotation.z += v * dt * 0.35; }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
     if (scene && !shell.parado) troca.passo(leveza(), shell.post.main, dt); shell.post.poeLeve(LEVE.on); shell.trocando = LEVE.on !== leveza();

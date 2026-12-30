@@ -266,9 +266,9 @@ export class Horda extends Game {
   }
   /** Facada rápida (V) sem trocar de arma: puxa a faca, corta e devolve a arma */
   facada(p) {
-    if (!p.alive || p.volta || (p.slot === 3 && p.cool > 0)) return; if (p.slot !== 3) { p.resta = p.cool; p.volta = p.slot; p.slot = 3; p.reloading = p.ads = 0; p.scoped = false; this.emit('z-facada'); } p.cool = 0; p.tVolta = 0.44; this.fire(p);
+    if (!p.alive || p.volta || p.lanca || (p.slot === 3 && p.cool > 0)) return; if (p.slot !== 3) { p.resta = p.cool; p.volta = p.slot; p.slot = 3; p.reloading = p.ads = 0; p.scoped = false; this.emit('z-facada'); } p.cool = 0; p.tVolta = 0.44; this.fire(p);
   }
-  equip(f, slot) { if (f.volta) { if (!f.guns[slot]) return; f.volta = 0; } super.equip(f, slot); }
+  equip(f, slot) { if (f.volta) { if (!f.tem(slot)) return; if (slot > 3) f.slot = f.volta; f.volta = 0; } super.equip(f, slot); }
   estoura(n) {
     for (const z of this.zumbis) { if (!z.alive) continue; q.set(z.pos.x, z.pos.y + 1, z.pos.z); const l = q.distanceTo(n.pos); if (l < 6.5 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q)) this.fere(z, (320 + 65 * this.round) * (1 - (l / 6.5) * 0.7), 'body', 'explosao', 'Granada'); }
     const p = this.player, l = q.set(p.pos.x, p.pos.y + 1, p.pos.z).distanceTo(n.pos); if (p.alive && l < 5 && p.hp > 1 && this.map.clear(o.copy(n.pos).setY(n.pos.y + 0.2), q)) this.machuca(Math.min(p.hp - 1, 60 * (1 - l / 5)), null);
@@ -345,7 +345,7 @@ export class Horda extends Game {
   // Você leva duas armas e a faca: a nova ocupa o lugar vago ou o da arma na mão. Se já tem uma igual, fica com a melhor das duas, cheia
   recebe(g) {
     const p = this.player, igual = [1, 2].find((k) => p.guns[k]?.id === g.id); if (igual && p.guns[igual].nivel > g.nivel) { const a = p.guns[igual]; a.ammo = a.w.mag; a.reserve = a.w.reserve; g = a; }
-    const s = igual || (!p.guns[1] ? 1 : !p.guns[2] ? 2 : p.slot !== 3 ? p.slot : p.last === 2 ? 2 : 1); if (p.slot !== s) p.last = p.slot; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
+    const s = igual || (!p.guns[1] ? 1 : !p.guns[2] ? 2 : p.arma !== 3 ? p.arma : p.last === 2 ? 2 : 1); if (p.arma !== s) p.last = p.arma; p.volta = 0; p.guns[s] = g; p.slot = s; p.cool = 0.5; p.reloading = p.pronta = p.ads = p.shots = 0; p.scoped = false; this.emit('equip');
   }
   stepUso(dt, usa) {
     const p = this.player, it = (this.perto = this.phase === 'live' ? this.acha() : null), J = it?.tipo === 'janela' ? it.J : null;
@@ -366,7 +366,7 @@ export class Horda extends Game {
     if (this.phase === 'fim') { p.fall = Math.min(1, p.fall + dt * 1.6); if ((this.time -= dt) <= 0) { this.phase = 'done'; this.emit('over'); return; } }
     this.stepArmas(dt); p.ferido += dt;
     if (p.alive && p.ferido > Z.cura && p.hp < p.vidaMax) p.hp = Math.min(p.vidaMax, p.hp + dt * p.vidaMax * 0.7);
-    if (p.volta && (p.tVolta -= dt) <= 0) { const s = p.volta; p.volta = 0; if (p.guns[s]) { p.slot = s; p.cool = Math.max(0.16, p.resta - 0.44); p.pronta = p.shots = 0; this.emit('z-guarda'); /* o intervalo da arma continua contando: a faca não acelera o tiro */ } }
+    if (p.volta && (p.tVolta -= dt) <= 0) { const s = p.volta; p.volta = 0; if (p.tem(s)) { p.slot = s; p.cool = Math.max(0.16, p.resta - 0.44); p.pronta = p.shots = 0; this.emit('z-guarda'); /* o intervalo da arma continua contando: a faca não acelera o tiro */ } }
     this.stepHorda(dt); this.stepNades(dt); this.stepOrbes(dt); this.stepItens(dt); this.stepUso(dt, usa);
   }
 }

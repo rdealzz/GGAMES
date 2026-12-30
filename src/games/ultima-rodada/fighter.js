@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../../shared/util.js';
 import { MOV, acelera, aceleraNoAr, anda, freia, limita } from './movimento.js';
-import { WEAPONS, newGun } from './weapons.js';
+import { NADES, WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './models.js';
 
 export const RADIUS = 0.34;
@@ -35,10 +35,14 @@ export class Fighter {
     this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.use = 0; this.slow = 0; this.cansaco = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
     this.passada = 0.5; this.pisou = this.landed = 0; this.hopped = false; this.sola = 'chao'; this.rastro.x = this.rastro.z = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
-    if (this.guns[1]) this.slot = 1;
+    this.pino = this.lanca = this.quer = 0; this.slot = this.guns[1] ? 1 : this.slot > 3 ? 2 : this.slot;
     this.lives = (this.lives || 0) + 1;
   }
-  get gun() { return this.guns[this.slot]; }
+  get gun() { return this.slot > 3 ? NADES[this.slot] : this.guns[this.slot]; }
+  /** Tem alguma coisa neste lugar? 1 e 2 armas, 3 faca, 4 granada, 5 fumaça */
+  tem(slot) { return slot > 3 ? this[NADES[slot].id] > 0 : !!this.guns[slot]; }
+  /** A última arma de verdade: a da mão ou a que volta depois da granada */
+  get arma() { return this.slot < 4 ? this.slot : this.guns[this.antes] ? this.antes : [1, 2, 3].find((n) => this.guns[n]); }
   get weapon() { return this.gun.w || WEAPONS[this.gun.id]; } // no modo zumbis cada arma leva os próprios números
   get height() { return 1.8 - this.crouch * 0.52; }
   eye(out = eyeV) { return out.set(this.pos.x, this.pos.y + 1.64 - this.crouch * 0.5, this.pos.z); }

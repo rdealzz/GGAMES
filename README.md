@@ -42,7 +42,7 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
 | R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
-| 4 / 5 | granada / fumaça |
+| 4 ou G / 5 | sacar granada / fumaça: segurar o botão esquerdo puxa o pino, soltar arremessa; o direito joga perto; a mesma tecla guarda |
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
@@ -85,7 +85,7 @@ Também aceita controle e botões na tela do celular.
 
 A cena é desenhada em HDR, com sombra de contato, raios de sol, desfoque de movimento, brilho, adaptação de luz, curva de filme e nitidez (`src/shared/post.js`). A névoa e a sombra em dois alcances ficam em `src/shared/atmosfera.js`.
 
-A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem aos poucos, até 540 linhas. A Baixa faz o mesmo, sem nunca subir os efeitos. A qualidade sobe e desce sozinha mirando 75 quadros por segundo quando o monitor mostra isso (60 nos monitores de 60 Hz) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 120 ou a máxima do monitor) e dá para fixar a qualidade:
+A imagem tem pelo menos 1080 linhas; em janelas menores que isso ela é desenhada maior e reduzida. A exceção é a qualidade automática numa placa fraca: depois de tirar os efeitos, ela desenha só o que a tela mostra e, se ainda faltar, encolhe a imagem aos poucos, até 540 linhas. A Baixa faz o mesmo, sem nunca subir os efeitos. A qualidade sobe e desce sozinha mirando o que o monitor mostra por segundo (60, 75, 144, 180...) e para de insistir num nível que a máquina não segura (`src/shared/shell.js`). O que muda são os efeitos, as sombras e o capim, além da resolução que passa de 1080p. Em placas de vídeo muito simples pode não chegar a 60. Quando o navegador permite, o tempo da placa de vídeo é medido, e é ele que diz se baixar a qualidade vai ajudar. Ajustes mostra em uma linha o que está segurando os quadros. Em Ajustes, "Fluidez" muda a meta (60, 75, 100, 120, 144 ou a máxima do monitor, que é o padrão). Acima de 75 o jogo troca os materiais pelos leves antes de perder quadros, e só encolhe a imagem se ficar abaixo de 100. Também dá para fixar a qualidade:
 
 | Qualidade | Resolução | Efeitos |
 | --- | --- | --- |

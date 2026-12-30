@@ -34,6 +34,8 @@ const R = {
   boca: { punho: punho(-0.045, [0, -0.004, -0.0485], [0.002, -0.012, 0.037]), apoio: apoio(-0.31, 0.005, 0.052, 0.0245), pente: fundo(-0.132, -0.118), ferrolho: porCima(-0.15, 0.086) },
   raio: { punho: punho(-0.045, [0, 0.006, -0.047], [0, 0.003, 0.0475], 0.015, undefined, 0.8), apoio: duas(-0.034, -0.048, [-0.028, 0.0, 0.034], [-0.0265, 0.022, -0.052]), pente: fundo(-0.12, 0.036), ferrolho: porCima(0.058, 0.1) },
   muralha: { punho: punho(-0.045, [0, -0.004, -0.0485], [0.002, -0.012, 0.037]), apoio: apoio(-0.32, 0.017, 0.07, 0.0238), pente: fundo(-0.111, -0.12), ferrolho: porCima(-0.03, 0.108) },
+  granada: { punho: { C: [0.031, -0.004, 0.012], F: [0.42, -0.06, -0.9], N: [-0.9, 0, -0.43], solto: 1.6, cheio: 1, pol: [-0.021, 0.006, 0.03], fpol: 0.5 }, pente: { esq: 1, sobre: 1, pinca: [-0.0165, 0.034, 0.004], C: [-0.062, -0.016, -0.008], F: [0.62, 0.75, 0.21], N: [-0.355, 0, 0.92], solto: 1.4 } },
+  fumaca: { punho: { C: [0.026, -0.008, 0.012], F: [0.42, -0.06, -0.9], N: [-0.9, 0, -0.43], solto: 1.6, cheio: 1, pol: [-0.018, 0.008, 0.025], fpol: 0.5 }, pente: { esq: 1, sobre: 1, pinca: [-0.0165, 0.0455, 0.004], C: [-0.062, -0.005, -0.008], F: [0.62, 0.75, 0.21], N: [-0.355, 0, 0.92], solto: 1.4 } },
   faca: Object.fromEntries(FACAS.map((k) => [k, { C: [0.0125, -0.046, 0.018], F: [0.42, -0.3, -0.86], N: [-0.9, 0, -0.43], solto: 1.2, cheio: 1, teia: [0.001, -0.004, 0.017], fteia: 0.6, pol: [-0.02, -0.004, -0.02], fpol: 0.6 }])),
 };
 
@@ -159,7 +161,7 @@ async function trabalha(id) {
   for (const [nome, rec] of Object.entries(faca ? { punho: R.faca[faca] } : R[arma]).filter(([k]) => k !== 'reto')) {
     if (SO && !SO.includes(nome) && PEGADAS[id]?.[nome]) { out[nome] = PEGADAS[id][nome]; if (nome === 'punho') { direita = { P: out.punho }; if (PEGADAS[id].reto) out.reto = PEGADAS[id].reto; } continue; }
     const campoDe = rec.sobre ? campo([...triangulos(g), ...vestida(direita.P)], ...LIMITES) : rec.peca ? campo(triangulos(g.userData[rec.peca]), ...LIMITES) : F; // a segunda mão se apoia na arma e na primeira
-    const r = [1, 2, 3, 4, 5, 6].map((k) => resolve(rec, campoDe, k)).sort((a, b) => a.custo - b.custo)[0]; if (nome === 'punho') { direita = r; if (!faca) out.reto = indicador(r.P, F, R[arma].reto ?? [0, 0.022, -0.078]).map((x) => +x.toFixed(4)); }
+    const r = [1, 2, 3, 4, 5, 6].map((k) => resolve(rec, campoDe, k)).sort((a, b) => a.custo - b.custo)[0]; if (nome === 'punho') { direita = r; if (rec.gat) out.reto = indicador(r.P, F, R[arma].reto ?? [0, 0.022, -0.078]).map((x) => +x.toFixed(4)); }
     out[nome] = r.P.map((x) => +x.toFixed(4)); log.push(`${id} ${nome}: custo ${r.custo.toFixed(1)}, atravessa ${(r.fundo * 1000).toFixed(1)} mm, encosta ${(r.toca * 100).toFixed(0)}%`);
   }
   await s.close(); return { id, out, log };

@@ -137,7 +137,8 @@ export class Toque {
     const some = (el, v) => { if (el.hidden !== v) { el.hidden = v; if (v) this.larga(el); } }, diz = (el, v) => { if (el.textContent !== v) el.textContent = v; }, q = this.q, w = p.weapon, g = p.gun;
     this.el.classList.toggle('caido', !p.alive); some(q.usar, !usar); if (usar) diz(q.usar, usar); some(q.loja, !loja); if (loja) diz(q.loja, loja);
     some(q.granada, !p.granada); some(q.fumaca, !p.fumaca); some(q.faca, !facada || p.slot === 3); some(q.recarga, !!w.melee);
-    const faca = !!w.melee; if (faca !== this.faca) { this.faca = faca; q.mirar.querySelector('svg').innerHTML = faca ? ICO.golpe : ICO.mirar; q.mirar.ariaLabel = q.mirar.lastChild.textContent = faca ? 'Golpe forte' : 'Mirar'; }
+    q.granada.classList.toggle('usa', p.slot === 4); q.fumaca.classList.toggle('usa', p.slot === 5);
+    const faca = !!w.melee, qual = w.nade ? 'nade' : faca; if (qual !== this.faca) { this.faca = qual; q.mirar.querySelector('svg').innerHTML = faca ? ICO.golpe : ICO.mirar; q.mirar.ariaLabel = q.mirar.lastChild.textContent = w.nade ? 'Jogar perto' : faca ? 'Golpe forte' : 'Mirar'; }
     q.mirar.classList.toggle('usa', p.mira); q.baixar.classList.toggle('usa', this.baixo); q.placar.classList.toggle('usa', this.input.keys.has('Tab')); q.recarga.classList.toggle('pede', !faca && !p.reloading && g.ammo <= w.mag * 0.25 && g.reserve > 0);
     this.armas.forEach((b, i) => { const a = p.guns[i + 1], na = p.slot === i + 1; some(b, !a); if (!a) return; const s = 'u-sil sil-' + (a.id === 'faca' ? inv.knife : a.id); if (b.children[0].className !== s) { b.children[0].className = s; b.ariaLabel = WEAPONS[a.id].name; } diz(b.children[1], a.ammo === undefined ? '' : `${a.ammo} / ${a.reserve}`); b.classList.toggle('usa', na); });
   }

@@ -42,6 +42,8 @@ export const GUN_INFO = {
   muralha: { hold: 'rifle', muzzle: -0.706, front: [0.006, -0.32], mag: -0.12, eject: [0.03, 0.035, -0.06] },
   boca: { hold: 'rifle', muzzle: -0.62, front: [0.002, -0.3], mag: -0.12, eject: [0.03, 0.062, -0.07] },
   raio: { hold: 'pistol', muzzle: -0.31, front: [0, 0], mag: 0.02, eject: [0.02, 0.07, -0.05] },
+  granada: { hold: 'nade', muzzle: -0.05, front: [0, 0], mag: 0, eject: [0, 0, 0] },
+  fumaca: { hold: 'nade', muzzle: -0.05, front: [0, 0], mag: 0, eject: [0, 0, 0] },
 };
 
 // Mirar com a arma: altura e posição da mira na peça, distância do olho, zoom (campo de visão do mundo e da arma) e tempo para levantar
@@ -143,7 +145,14 @@ const otica = (z, y) => [moldura(0.0405, 0.0425, 0.0036, 0.034, 0, y, z - 0.005,
   uvScale(new THREE.CylinderGeometry(0.0052, 0.0052, 0.007, 20).rotateZ(Math.PI / 2).translate(0.0205, y - 0.0235, z - 0.008)), uvScale(new THREE.CylinderGeometry(0.0046, 0.0046, 0.006, 20).rotateZ(Math.PI / 2).translate(-0.0195, y - 0.0305, z + 0.008)), ...[0, 1].map((i) => uvScale(new THREE.CylinderGeometry(0.0024, 0.0024, 0.0022, 14).rotateZ(Math.PI / 2).translate(-0.0172, y - 0.0245, z + 0.006 + i * 0.011)))];
 const lente = (z, y) => ({ lente: [rect(0.0335, 0.036, 0.0015, 0, y + 0.0005, z - 0.012, 0, 0.0005)], ponto: [uvScale(new THREE.CircleGeometry(0.00062, 14).translate(0, y, z - 0.0108)), uvScale(new THREE.RingGeometry(0.0046, 0.0052, 40).translate(0, y, z - 0.0108))] });
 const redonda = (z, y, r) => ({ lente: [uvScale(new THREE.CircleGeometry(r, 36).translate(0, y, z))], ponto: [uvScale(new THREE.CircleGeometry(0.0007, 14).translate(0, y, z + 0.0008))] });
+// Granadas, de pé, com o miolo na origem. `mag` = pino e anel, `bolt` = alavanca
+const torno = (pts, seg = 36) => uvScale(new THREE.LatheGeometry(pts.map(([y, r]) => new THREE.Vector2(r, y)), seg));
+const espoleta = (y) => ({ dark: [ycyl(0.0098, 0.0098, y - 0.004, y + 0.004), ycyl(0.0076, 0.007, y + 0.004, y + 0.0165)], steel: [uvScale(new THREE.CylinderGeometry(0.0022, 0.0022, 0.017, 12).rotateZ(Math.PI / 2).translate(0, y + 0.0205, 0.0068)), ...[-1, 1].map((s) => rect(0.0018, 0.012, 0.0095, s * 0.0064, y + 0.0185, 0.0035, 0, 0.0007))] });
+const alavanca = (y, r, fim) => ({ metal: [prof([[-0.0085, y + 0.0205], [0.007, y + 0.0238], [0.0125, y + 0.0195], [r + 0.0022, y - 0.013], [r + 0.0042, fim + 0.02], [r + 0.0052, fim], [r + 0.0036, fim], [r + 0.0024, fim + 0.02], [r + 0.0004, y - 0.0125], [0.0112, y + 0.018], [0.0065, y + 0.0218], [-0.0085, y + 0.0187]], 0.0112, 0, 0.0006)] });
+const pino = (y) => ({ steel: [uvScale(new THREE.CylinderGeometry(0.0011, 0.0011, 0.0215, 10).rotateZ(Math.PI / 2).translate(-0.0015, y + 0.0125, 0)), uvScale(new THREE.TorusGeometry(0.0098, 0.0011, 10, 36).rotateY(Math.PI / 2 - 0.5).translate(-0.0158, y + 0.0055, 0.004))] });
 const DEF = {
+  granada: () => ({ oliva: [torno([[-0.0315, 0], [-0.0312, 0.008], [-0.029, 0.0155], [-0.0225, 0.0235], [-0.0125, 0.0297], [-0.0022, 0.0319], [-0.0016, 0.0327], [0.0016, 0.0327], [0.0022, 0.0319], [0.0125, 0.0297], [0.0225, 0.0235], [0.0285, 0.0158], [0.0305, 0.0112], [0.0315, 0]], 48)], ...espoleta(0.034), bolt: alavanca(0.034, 0.03, -0.017), mag: pino(0.034) }),
+  fumaca: () => ({ cinza: [torno([[-0.052, 0], [-0.052, 0.0235], [-0.0505, 0.0262], [-0.0485, 0.0262], [-0.0475, 0.0252], [0.0365, 0.0252], [0.0375, 0.0262], [0.0395, 0.0262], [0.041, 0.0235], [0.042, 0]], 40)], band: [torno([[-0.0265, 0.0252], [-0.0262, 0.0256], [-0.0128, 0.0256], [-0.0125, 0.0252]], 40), torno([[0.0135, 0.0252], [0.0138, 0.0256], [0.0182, 0.0256], [0.0185, 0.0252]], 40)], ...espoleta(0.0455), bolt: alavanca(0.0455, 0.0252, -0.02), mag: pino(0.0455) }),
   cochicho: () => ({ bolt: { glow: [rect(0.0022, 0.0022, 0.001, 0, 0.0855, -0.1655, 0, 0.0003), rect(0.0022, 0.0022, 0.001, -0.0062, 0.0855, 0.0482, 0, 0.0003), rect(0.0022, 0.0022, 0.001, 0.0062, 0.0855, 0.0482, 0, 0.0003)] } }),
   marimbondo: () => ({ lente: [rect(0.0272, 0.0262, 0.0012, 0, 0.1114, -0.0575, 0, 0.004)], ponto: [uvScale(new THREE.CircleGeometry(0.0006, 14).translate(0, 0.1115, -0.0562))] }),
   sombra: () => ({ ...redonda(-0.016, 0.1235, 0.0182) }), tranco: () => ({ glow: [uvScale(new THREE.SphereGeometry(0.0021, 14, 10).translate(0, 0.1, -0.5765))] }), muralha: () => ({}),
@@ -191,7 +200,7 @@ export function buildGun(id, shadow = false, look = {}) {
   const g = new THREE.Group();
   for (const part of ['base', 'mag', 'bolt']) {
     const s = new THREE.Group();
-    for (const [geo, m] of cache[key][part]) { const o = new THREE.Mesh(geo, skin && PAINT[id].includes(m) ? paint(mm[m], key, skin, cache[key].box) : mm[m]); o.userData.tipo = m; o.castShadow = shadow && m !== 'gravura' && m !== 'lente' && m !== 'ponto'; s.add(o); }
+    for (const [geo, m] of cache[key][part]) { const o = new THREE.Mesh(geo, skin && PAINT[id]?.includes(m) ? paint(mm[m], key, skin, cache[key].box) : mm[m]); o.userData.tipo = m; o.castShadow = shadow && m !== 'gravura' && m !== 'lente' && m !== 'ponto'; s.add(o); }
     g.add(s);
     g.userData[part] = s;
   }

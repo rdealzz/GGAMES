@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../../shared/util.js';
 import { Brain, LEVELS } from './bot.js';
 import { Fighter } from './fighter.js';
-import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep } from './weapons.js';
+import { BOMBA, GEAR, WEAPONS, newGun, recarga, recoilStep, NADE } from './weapons.js';
 
 export const RULES = { buy: 8, round: 105, hackTime: 30, hackHold: 3.5, stopHold: 7, end: 5, toWin: 7, half: 6, reach: 2.2, dmTime: 300, dmKills: 30, respawn: 3, safe: 1.6 };
 const NAMES = { mare: ['Cida', 'Rato', 'Dondoca'], brasa: ['Faísca', 'Tijolo', 'Neblina', 'Gambá'] };
@@ -90,7 +90,7 @@ export class Game {
     if (this.ffa) { // arma livre: vale na hora e continua depois de voltar
       if (!w || p.guns[w.slot]?.id === id) return false;
       p.guns[w.slot] = newGun(id);
-      if (p.alive) { p.last = p.slot; p.slot = w.slot; p.cool = 0.45; p.reloading = p.pronta = p.ads = 0; p.scoped = false; this.emit('equip'); }
+      if (p.alive) { p.last = p.arma; p.slot = w.slot; p.cool = 0.45; p.reloading = p.pronta = p.ads = 0; p.scoped = false; this.emit('equip'); }
       return true;
     }
     if (this.phase !== 'buy' || !p.alive) return false;
@@ -105,9 +105,10 @@ export class Game {
     return true;
   }
   equip(f, slot) {
-    if (!f.guns[slot] || f.slot === slot) return;
-    f.last = f.slot; f.slot = slot;
-    f.cool = 0.55; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
+    if (!f.tem(slot) || f.slot === slot) return;
+    const de = f.arma; if (slot > 3) f.antes = de; else if (de !== slot) f.last = de; // a granada passa pela mão sem mexer no par de armas do Q
+    f.slot = slot; f.pino = f.lanca = f.quer = 0;
+    f.cool = slot > 3 ? NADE.saca : 0.55; f.reloading = f.pronta = f.ads = 0; f.scoped = false; f.shots = 0;
     if (f.isPlayer) this.emit('equip');
   }
   reload(f) {
@@ -119,7 +120,7 @@ export class Game {
 
   // Pode atirar agora? Se sim, já conta o intervalo até o próximo tiro
   gatilho(f, heavy) {
-    const w = f.weapon, g = f.gun;
+    const w = f.weapon, g = f.gun; if (w.nade) return false;
     if (f.reloading && w.bomba && f.rec.postos && g.ammo > 0) f.reloading = 0; // já tem cartucho: larga a recarga e atira
     if (this.phase === 'buy' || f.cool > 0 || f.reloading || !f.alive) return false;
     if (!w.melee && g.ammo <= 0) { this.reload(f); f.cool = 0.25; if (f.isPlayer) this.emit('dry'); return false; }
@@ -200,12 +201,26 @@ export class Game {
     this.emit('kill', by, t, how, part === 'head');
   }
 
-  throwNade(f, type) {
+  /** Granada na mão: `aperta` 1 = longe, 2 = de leve, 0 = nada novo; `segura` = o botão continua apertado */
+  armaNade(f, aperta, segura) {
+    if (!f.weapon.nade || !f.alive || f.lanca || this.phase === 'buy') return;
+    if (aperta && !f.quer) { f.quer = aperta; } // pedido feito enquanto ela ainda sobe também vale
+    f.solto = !segura;
+  }
+  stepMao(f, dt) {
+    if (!f.weapon.nade) { f.pino = f.lanca = f.quer = 0; return; }
+    if (!f.quer || !f.alive) return;
+    if (!f.pino) { if (f.cool > 0) return; this.emit('pino', f); }
+    f.pino += dt;
+    if (f.lanca) { const a = f.lanca; f.lanca += dt; if (a < NADE.sai && f.lanca >= NADE.sai) this.throwNade(f, f.weapon.nade, f.quer === 2 ? NADE.leve : NADE.forte); if (f.lanca >= NADE.volta) this.equip(f, f.arma); }
+    else if (f.solto && f.pino >= NADE.pino) f.lanca = 1e-6;
+  }
+  throwNade(f, type, [forca, sobe] = NADE.forte) {
     if (!f[type] || this.phase === 'buy') return false;
     f[type]--;
     f.eye(o);
-    d.set(-Math.sin(f.yaw) * Math.cos(f.pitch), Math.sin(f.pitch) + 0.16, -Math.cos(f.yaw) * Math.cos(f.pitch)).normalize();
-    this.nades.push({ type, by: f, pos: o.clone().addScaledVector(d, 0.35), vel: d.clone().multiplyScalar(17).addScaledVector(f.vel, 0.6), fuse: type === 'granada' ? 1.6 : 1.8 });
+    d.set(-Math.sin(f.yaw) * Math.cos(f.pitch), Math.sin(f.pitch) + sobe, -Math.cos(f.yaw) * Math.cos(f.pitch)).normalize();
+    this.nades.push({ type, by: f, pos: o.clone().addScaledVector(d, 0.35), vel: d.clone().multiplyScalar(forca).addScaledVector(f.vel, 0.6), fuse: type === 'granada' ? 1.6 : 1.8 });
     this.emit('throw', f);
     return true;
   }
@@ -295,7 +310,7 @@ export class Game {
   stepArmas(dt) {
     for (const f of this.fighters) {
       f.safe -= dt;
-      f.cool -= dt; f.sinceShot += dt;
+      f.cool -= dt; f.sinceShot += dt; if (f.isPlayer) this.stepMao(f, dt);
       const calm = f.sinceShot > 60 / (f.weapon.rpm || 600) + 0.06;
       if (calm) f.shots = Math.max(0, f.shots - dt * 22);
       const k = Math.exp(-(calm ? 9 : 1.6) * dt);

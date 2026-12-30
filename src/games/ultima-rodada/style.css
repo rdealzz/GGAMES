@@ -37,7 +37,7 @@
 .u-ammo b { font-size: 58px; line-height: 1; font-weight: 850; } .u-ammo span { font-size: 23px; margin-left: 6px; }
 .u-sil { display: block; background: currentColor; mask: var(--s) center / contain no-repeat; }
 .u-slots { display: grid; justify-items: end; gap: 7px; margin-top: 8px; } .u-slots span { display: flex; align-items: center; gap: 9px; opacity: 0.5; filter: drop-shadow(0 1px 2px #000a); } .u-slots .usa { opacity: 1; } .u-slots .gr { opacity: 0.85; gap: 6px; min-height: 22px; } .u-slots .gr:empty { display: none; }
-.u-slots .u-sil { width: 104px; height: 34px; mask-position: right; } .u-slots .usa .u-sil { width: 132px; height: 44px; } .u-slots .gr .u-sil { width: 30px; height: 22px; mask-position: center; } .u-slots kbd { font: 700 13px 'Archivo Variable', sans-serif; width: 11px; text-align: center; } .u-slots .gr b { font-size: 16px; }
+.u-slots .u-sil { width: 104px; height: 34px; mask-position: right; } .u-slots .usa .u-sil { width: 132px; height: 44px; } .u-slots .gr .u-sil { width: 30px; height: 22px; mask-position: center; } .u-slots :is(.n4, .n5) { opacity: 1; } .u-slots .n4 :is(.sil-fumaca, .sil-fumaca + kbd), .u-slots .n5 :is(.sil-granada, .sil-granada + kbd) { opacity: 0.4; } .u-slots .n4 .sil-granada, .u-slots .n5 .sil-fumaca { width: 42px; height: 32px; } .u-slots kbd { font: 700 13px 'Archivo Variable', sans-serif; width: 11px; text-align: center; } .u-slots .gr b { font-size: 16px; }
 
 .rodada button { font: 650 16px/1.25 'Archivo Variable', sans-serif; border: 0; border-radius: 9px; padding: 12px 16px; min-height: 46px; background: #3a3542; color: var(--papel); cursor: pointer; }
 .rodada button:hover:enabled { background: #4b4555; }
