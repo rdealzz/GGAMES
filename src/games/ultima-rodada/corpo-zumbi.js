@@ -76,9 +76,9 @@ export class CorpoZumbi extends Boneco {
     cena.add(this.root);
   }
   /** Copia o estado do zumbi para o corpo. `vez` é a posição na fila de distância: só os primeiros ganham o corpo detalhado, e os do fundo se mexem quadro sim, quadro não */
-  follow(z, dt, cam, quadro, vez = 0) {
+  follow(z, dt, cam, quadro, vez = 0, visto = true) {
     const d = cam.distanceTo(z.pos), P = this.root.position; P.copy(z.pos); this.root.rotation.y = z.yaw + Math.PI;
-    this.sobra += dt; const pula = d > 34 ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
+    this.sobra += dt; const pula = d > 34 || (!visto && d > 10) ? 3 : d > 18 || vez > 9 ? 2 : 1; this.lod(vez > 5 || !visto ? 99 : d * (z.tipo === 'bruto' ? 1 : 1.5));
     const sombra = d < 26; this.perto.castShadow = this.longe.castShadow = sombra; if (this.colete) this.colete[0].castShadow = sombra;
     if (!z.alive) {
       this.brilho.visible = false; if (z.explodiu) { const k = Math.min(1, z.morto * 1.8); P.y += Math.sin(k * Math.PI) * 0.55; P.x += Math.sin(z.yaw) * k * 0.9 * -z.fallDir; P.z += Math.cos(z.yaw) * k * 0.9 * -z.fallDir; }

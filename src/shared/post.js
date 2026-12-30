@@ -11,6 +11,21 @@ const pass = (uniforms, fs, extra) => new THREE.ShaderMaterial({ uniforms, verte
 const FUNDO = 'uniform vec2 nf;float lin(float z){return nf.x*nf.y/(nf.y-z*(nf.y-nf.x));}';
 const RUIDO = 'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}';
 
+// Curva de filme e acerto de cor: iguais na passada final cheia e na leve
+const COR = `      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      vec3 film(vec3 x){ // curva ACES (Stephen Hill)
+        x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
+        vec3 a=x*(x+.0245786)-.000090537,c=x*(.983729*x+.432951)+.238081;x=a/c;
+        return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);}`;
+const FIM = `        c=film(c*ex*k_tint*1.6);
+        float g=dot(c,vec3(.2126,.7152,.0722));
+        c=mix(vec3(g),c,k_saturation+(1.-g)*.06);
+        c=mix(c,c*c*(3.-2.*c),clamp((k_contrast-1.)*2.2,0.,1.));
+        c+=k_shadow*(1.-g)*(1.-g);
+        vec2 z=(u-.5)*vec2(asp,1.)/max(asp,1.)*1.9;c*=1.-k_vignette*smoothstep(.35,1.35,length(z));
+        c=clamp(c,0.,1.);
+        c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
+        c+=(h(gl_FragCoord.xy+fract(time*7.))-.5)*.010;`;
 // Fumaça e poeira não gravam profundidade: sem aviso, a sombra de contato do que está atrás apareceria por cima delas,
 // desenhando até quem se esconde. O alfa da imagem cai de 1 até TAPA conforme a fumaça cobre, e a sombra some junto.
 export const TAPA = 0.55;
@@ -25,6 +40,7 @@ export class Post {
     this.scene = new THREE.Scene();
     this.scene.add(this.quad);
     this.samples = 4;
+    this.leve = false; this.onze = !!renderer.getContext().getExtension('EXT_color_buffer_float'); // versão leve (shared/leve.js): quem liga é o jogo, com `poeLeve`
     this.bloomOn = true;
     this.raiosOn = true;
     this.sol = null; // direção do sol no mundo, para os raios
@@ -58,11 +74,7 @@ export class Post {
     this.final = pass(U, `
       varying vec2 u;uniform sampler2D t,d,b,tiny,ra;uniform mat4 re;uniform float amt,asp,bloom,time,fx;uniform int SAMP;uniform vec2 px,rpx;uniform vec3 solCor;
       uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt,k_raios,k_nitidez;uniform vec3 k_tint,k_shadow;${FUNDO}
-      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-      vec3 film(vec3 x){ // curva ACES (Stephen Hill)
-        x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
-        vec3 a=x*(x+.0245786)-.000090537,c=x*(.983729*x+.432951)+.238081;x=a/c;
-        return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);}
+${COR}
       // Vizinhos lidos já comprimidos: uma luz forte não estoura a média
       vec3 T(vec2 q){vec3 c=max(texture2D(t,q).rgb,0.);return c/(1.+max(c.r,max(c.g,c.b)));}
       vec3 iT(vec3 c){return c/max(1.-max(c.r,max(c.g,c.b)),1e-4);}
@@ -89,33 +101,41 @@ export class Post {
         if(bloom>0.)c=mix(c,texture2D(b,u).rgb,k_bloom);
         float ex=k_exposure;
         if(bloom>0.){vec3 m=(texture2D(tiny,vec2(.5)).rgb*2.+texture2D(tiny,vec2(.25,.4)).rgb+texture2D(tiny,vec2(.75,.4)).rgb)*.25;ex*=mix(1.,clamp(.42/max(dot(m,vec3(.2126,.7152,.0722)),.02),.45,2.4),k_adapt);}
-        c=film(c*ex*k_tint*1.6);
-        float g=dot(c,vec3(.2126,.7152,.0722));
-        c=mix(vec3(g),c,k_saturation+(1.-g)*.06);
-        c=mix(c,c*c*(3.-2.*c),clamp((k_contrast-1.)*2.2,0.,1.));
-        c+=k_shadow*(1.-g)*(1.-g);
-        vec2 z=(u-.5)*vec2(asp,1.)/max(asp,1.)*1.9;c*=1.-k_vignette*smoothstep(.35,1.35,length(z));
-        c=clamp(c,0.,1.);
-        c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
-        c+=(h(gl_FragCoord.xy+fract(time*7.))-.5)*.010;
-        gl_FragColor=vec4(c,1.);}`, { defines: {} });
+${FIM}        gl_FragColor=vec4(c,1.);}`, { defines: {} });
+    // Placa fraca: cinco leituras por ponto em vez de treze (mais quatro só em borda), sem desfoque de movimento e sem raios
+    this.finalLeve = pass(U, `
+      varying vec2 u;uniform sampler2D t,b,tiny;uniform float asp,bloom,time;uniform vec2 px;
+      uniform float k_exposure,k_contrast,k_saturation,k_bloom,k_vignette,k_adapt,k_nitidez;uniform vec3 k_tint,k_shadow;
+${COR}
+      vec3 T(vec2 q){vec3 c=max(texture2D(t,q).rgb,0.);return c/(1.+max(c.r,max(c.g,c.b)));}
+      float lu(vec3 c){return dot(c,vec3(.299,.587,.114));}
+      void main(){
+        vec3 m=T(u),A=T(u+vec2(-px.x,px.y)),B=T(u+px),C=T(u-px),E=T(u+vec2(px.x,-px.y)),r=m;float a=lu(A),d=lu(B),e=lu(C),f=lu(E),M=lu(m),lo=min(M,min(min(a,d),min(e,f))),hi=max(M,max(max(a,d),max(e,f)));
+        if(hi-lo>max(.03,hi*.11)){vec2 v=vec2(-((a+d)-(e+f)),(a+e)-(d+f));v=clamp(v/(min(abs(v.x),abs(v.y))+max((a+d+e+f)*.03125,.0078)),-8.,8.)*px;
+          vec3 x=.5*(T(u-v*.16667)+T(u+v*.16667)),y=x*.5+.25*(T(u-v*.5)+T(u+v*.5));float k=lu(y);r=k<lo||k>hi?x:y;}
+        r=clamp(r+clamp((m-(A+B+C+E)*.25)*k_nitidez*.8,-.1,.1),0.,.9985);vec3 c=r/(1.-max(r.r,max(r.g,r.b)));float ex=k_exposure;
+        if(bloom>0.){c=mix(c,texture2D(b,u).rgb,k_bloom);ex*=mix(1.,clamp(.42/max(dot(texture2D(tiny,vec2(.5)).rgb,vec3(.2126,.7152,.0722)),.02),.45,2.4),k_adapt);}
+${FIM}
+        gl_FragColor=vec4(c,1.);}`);
   }
+  poeLeve(v) { if (this.leve === v) return; this.leve = v; if (this.w) this.resize(this.w, this.h); this.cutBlur(); }
   resize(w, h) { // tamanho real em pixels
-    if (this.w === w && this.h === h && this.made === this.samples) return;
-    Object.assign(this, { w, h, made: this.samples });
+    const leve = !!this.leve && this.onze; if (this.w === w && this.h === h && this.made === this.samples && this.feitaLeve === leve) return;
+    Object.assign(this, { w, h, made: this.samples, feitaLeve: leve });
     this.free();
-    this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    const f = leve ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType }; // sem alfa, metade da memória por ponto: na placa integrada é o que mais pesa
+    this.main = new THREE.WebGLRenderTarget(w, h, { ...f, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.luz.tamanho(w, h);
     this.mips = [];
     let a = w, b = h;
-    for (let i = 0; i < 7; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); }
+    for (let i = 0; i < 7; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.mips.push(new THREE.WebGLRenderTarget(a, b, { ...f, depthBuffer: false })); }
     this.ra = new THREE.WebGLRenderTarget(Math.max(2, Math.ceil(w / 4)), Math.max(2, Math.ceil(h / 4)), { type: THREE.HalfFloatType, depthBuffer: false });
   }
   free() { this.main?.depthTexture.dispose(); this.main?.dispose(); this.luz.livra(); for (const m of [...(this.mips || []), this.ra]) m?.dispose(); }
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   cutBlur() { this.skip = true; }
   /** Compila todos os passes de tela de uma vez. Antes, cada um travava o quadro em que aparecia pela primeira vez */
-  aquece() { for (const m of [...this.luz.passes, ...(this.volume?.passes || []), this.raios, this.down, this.up, this.final]) { this.quad.material = m; this.r.compile(this.scene, this.cam); } }
+  aquece() { for (const m of [...this.luz.passes, ...(this.volume?.passes || []), this.raios, this.down, this.up, this.leve ? this.finalLeve : this.final]) { this.quad.material = m; this.r.compile(this.scene, this.cam); } }
 
   /** Devolve a força dos raios neste quadro: some quando o sol fica fora do campo de visão */
   luzes(camera) {
@@ -164,7 +184,7 @@ export class Post {
     for (const k in this.look) F['k_' + k].value = this.look[k];
     F.k_raios.value = raios; F.fx.value = this.samples ? 0 : 1; F.ra.value = this.ra.texture; F.px.value.set(1 / this.w, 1 / this.h); F.rpx.value.set(1 / this.ra.width, 1 / this.ra.height);
     F.t.value = feita.texture; F.d.value = this.main.depthTexture; F.asp.value = this.w / this.h; F.time.value = time % 100;
-    this.draw(this.final, null);
+    this.draw(this.leve ? this.finalLeve : this.final, null);
     r.autoClear = true;
   }
 }

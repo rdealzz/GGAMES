@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { clamp } from '../../shared/util.js';
+import { clamp, damp } from '../../shared/util.js';
+import { MOV, acelera, aceleraNoAr, anda, freia, limita } from './movimento.js';
 import { WEAPONS, newGun } from './weapons.js';
 import { MIRA } from './models.js';
 
@@ -18,6 +19,7 @@ export class Fighter {
     this.yaw = this.pitch = 0;
     this.guns = {};
     this.punch = { x: 0, y: 0 };
+    this.rastro = { x: 0, z: 0 }; // a velocidade de instantes atrás: a diferença para a de agora é o tranco que câmera, arma e tronco sentem
     this.strip();
   }
   strip() {
@@ -29,8 +31,9 @@ export class Fighter {
     this.pos.copy(p); this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
     this.hp = 100; this.alive = true; this.ground = true;
-    this.crouch = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
-    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.step = 0; this.use = 0; this.slow = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.crouch = this.abaixa = 0; this.duck = false; this.cool = 0.4; this.reloading = 0; this.shots = 0; this.sinceShot = 9;
+    this.punch.x = this.punch.y = 0; this.scoped = this.mira = false; this.ads = 0; this.fall = 0; this.use = 0; this.slow = 0; this.cansaco = 0; this.air = 0; this.jumpAsk = 0; this.safe = 0;
+    this.passada = 0.5; this.pisou = this.landed = 0; this.hopped = false; this.sola = 'chao'; this.rastro.x = this.rastro.z = 0;
     for (const g of Object.values(this.guns)) if (g.ammo !== undefined) { g.ammo = WEAPONS[g.id].mag; g.reserve = WEAPONS[g.id].reserve; }
     if (this.guns[1]) this.slot = 1;
     this.lives = (this.lives || 0) + 1;
@@ -40,45 +43,58 @@ export class Fighter {
   get height() { return 1.8 - this.crouch * 0.52; }
   eye(out = eyeV) { return out.set(this.pos.x, this.pos.y + 1.64 - this.crouch * 0.5, this.pos.z); }
 
-  // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
-  askJump() { this.jumpAsk = 0.13; }
+  /** Corrida cheia com o que está na mão, sem agachar nem mirar */
+  get corrida() { return MOV.corrida * (this.folego || 1) * this.weapon.speed; }
+  /** Teto de velocidade agora. Agachar, mirar e cansaço mudam aos poucos, então ele também */
+  teto(walk) {
+    const mira = this.scoped ? 0.5 : 1 - this.ads * 0.36;
+    return this.corrida * mira * Math.min(walk ? MOV.manso : 1, 1 - (1 - MOV.agachado) * this.crouch) * (1 - this.slow * 0.55) * (1 - this.cansaco) ** 2;
+  }
 
-  // Movimento com inércia: acelera, freia por atrito e tem pouco controle no ar.
-  move(dt, wishX, wishZ, { walk = false, duck = false, } = {}) {
+  // O pedido de pulo vale por um instante: apertar pouco antes de tocar o chão também pula.
+  askJump() { this.jumpAsk = MOV.pedido; }
+
+  /** Um passo da física; os números estão em movimento.js. wish = para onde quer ir (qualquer tamanho) */
+  move(dt, wishX, wishZ, { walk = false, duck = false } = {}) {
     this.duck = duck;
-    this.crouch = clamp(this.crouch + (duck ? dt : -dt) * 7, 0, 1);
-    this.slow = Math.max(0, this.slow - dt * 2.2);
+    this.abaixa = clamp(this.abaixa + (duck ? dt : -dt) * MOV.agacha, 0, 1); this.crouch = this.abaixa * this.abaixa * (3 - 2 * this.abaixa);
+    this.slow = Math.max(0, this.slow - dt * 2.2); this.cansaco = Math.max(0, this.cansaco - dt * MOV.recupera);
     // Levanta a arma até o olho; recarregar, trocar e correr no ar baixam
     const M = MIRA[this.gun.id];
     if (this.isPlayer) { this.ads = clamp(this.ads + (this.mira && M && !this.reloading && this.pronta > 0.32 ? dt : -dt * 1.25) / (M?.t || 0.15), 0, 1); this.scoped = !!this.weapon.scope && this.ads > 0.92; this.pronta = (this.pronta || 0) + dt; }
-    const l = Math.hypot(wishX, wishZ), max = 5.4 * (this.folego || 1) * this.weapon.speed * (this.scoped ? 0.5 : 1 - this.ads * 0.36) * (duck ? 0.38 : walk ? 0.5 : 1) * (1 - this.slow * 0.55);
+    const l = Math.hypot(wishX, wishZ), vel = this.vel, corrida = this.corrida;
     if (l) { wishX /= l; wishZ /= l; }
-    const vel = this.vel;
     this.jumpAsk -= dt;
     this.air = this.ground ? 0 : this.air + dt;
-    if (this.jumpAsk > 0 && this.air < 0.09 && vel.y <= 0.01) { vel.y = 6.05; this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; }
+    // Pula antes do atrito: quem acerta o tempo leva o embalo, até o limite
+    if (this.jumpAsk > 0 && this.air < MOV.borda && vel.y <= 0.01) { vel.y = MOV.pulo; this.ground = false; this.air = 1; this.jumpAsk = 0; this.hopped = true; limita(vel, corrida * MOV.salto); }
     if (this.ground) {
-      const sp = Math.hypot(vel.x, vel.z);
-      if (sp > 0) { const k = Math.max(0, sp - Math.max(sp, 1.9) * 5.4 * dt) / sp; vel.x *= k; vel.z *= k; }
-    }
-    if (l) {
-      const cap = this.ground ? max : 0.75, add = cap - (vel.x * wishX + vel.z * wishZ);
-      if (add > 0) { const a = Math.min(add, (this.ground ? 6 : 14) * max * dt); vel.x += wishX * a; vel.z += wishZ * a; }
-    }
-    vel.y -= 15.5 * dt;
+      freia(vel, dt);
+      // A força é a da corrida cheia mesmo agachado: senão o atrito ganharia dela e ninguém sairia do lugar
+      if (l) acelera(vel, wishX, wishZ, this.teto(walk), MOV.empurra * corrida, dt);
+    } else if (l) aceleraNoAr(vel, wishX, wishZ, corrida, dt);
     this.slide('x', vel.x * dt); this.slide('z', vel.z * dt);
-    const fell = vel.y;
-    this.pos.y += vel.y * dt;
+    // Metade da gravidade antes, metade depois: o pulo tem a mesma altura em qualquer taxa de quadros
+    vel.y -= MOV.gravidade * dt * 0.5; this.pos.y += vel.y * dt; vel.y -= MOV.gravidade * dt * 0.5;
+    const fell = vel.y, voava = !this.ground;
     this.ground = false;
-    if (this.pos.y <= 0) { this.pos.y = 0; vel.y = 0; this.ground = true; }
+    if (this.pos.y <= 0) { this.pos.y = 0; vel.y = 0; this.ground = true; this.sola = 'chao'; }
     const s = this.map.overlaps(this.pos, RADIUS, this.height);
     if (s) {
-      if (fell <= 0) { this.pos.y = s.max.y; this.ground = true; } else this.pos.y = s.min.y - this.height;
+      if (fell <= 0) { this.pos.y = s.max.y; this.ground = true; this.sola = s.feito; } else this.pos.y = s.min.y - this.height;
       vel.y = 0;
     }
-    if (this.ground && fell < -3) { this.landed = -fell; this.slow = Math.max(this.slow, Math.min(0.5, -fell * 0.05)); }
-    if (this.ground) this.step += Math.hypot(vel.x, vel.z) * dt;
+    if (this.ground && voava && fell < -3) this.pousa(-fell);
+    anda(this, dt);
+    this.rastro.x = damp(this.rastro.x, vel.x, 10, dt); this.rastro.z = damp(this.rastro.z, vel.z, 10, dt);
   }
+  pousa(v) {
+    this.landed = v; this.passada = Math.round(this.passada) + 0.02; // os dois pés acabaram de bater
+    this.cansaco = Math.max(this.cansaco, Math.min(MOV.cansaMax, v * MOV.cansa));
+    if (v > 8) { const k = 1 - Math.min(0.35, (v - 8) / 12); this.vel.x *= k; this.vel.z *= k; } // queda alta também come o embalo
+  }
+  /** Tranco no corpo, em m/s, visto por quem olha: [para a direita, para a frente]. Positivo = acelerando para lá */
+  tranco() { const x = this.vel.x - this.rastro.x, z = this.vel.z - this.rastro.z, c = Math.cos(this.yaw), s = Math.sin(this.yaw); return [x * c - z * s, -x * s - z * c]; }
   slide(k, d) {
     this.pos[k] += d;
     const s = this.map.overlaps(this.pos, RADIUS, this.height);
@@ -88,9 +104,9 @@ export class Fighter {
   }
 
   inaccuracy() {
-    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / 5.4;
+    const w = this.weapon, sp = Math.hypot(this.vel.x, this.vel.z) / MOV.corrida;
     let s = w.scope && this.scoped ? w.scoped : w.spread;
-    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? 0 : 0.09);
+    s += w.move * clamp((sp - 0.3) / 0.6, 0, 1) + (this.ground ? this.cansaco * 0.06 : 0.09); // logo depois do pouso a mira ainda balança
     s += Math.min(this.shots, 12) * w.spread * 0.14;
     if (!w.scope) s *= 1 - 0.68 * this.ads; // pela mira o tiro sai bem mais junto
     return s * (1 - this.crouch * 0.25);

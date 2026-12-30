@@ -125,4 +125,6 @@ addEventListener('ggames:queda', async (e) => {
   const aviso = document.createElement('p'); aviso.className = 'aviso'; aviso.role = 'status'; aviso.textContent = video ? 'A placa de vídeo parou de responder. Reabri o jogo com a qualidade um pouco menor.' : 'O jogo travou com um erro e foi reaberto.';
   document.body.append(aviso); setTimeout(() => aviso.remove(), 7000);
 });
+// Saiu versão nova com a página aberta: as partes antigas somem do servidor. Recarrega uma vez, em vez de mostrar erro
+addEventListener('vite:preloadError', (e) => { const antes = +sessionStorage.getItem('ggames:recarregou') || 0; if (Date.now() - antes < 60000) return; sessionStorage.setItem('ggames:recarregou', Date.now()); e.preventDefault(); location.reload(); });
 route();

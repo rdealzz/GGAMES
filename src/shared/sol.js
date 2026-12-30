@@ -46,11 +46,20 @@ const troca = (nome, de, ate, novo) => {
   THREE.ShaderChunk[nome] = t.slice(0, a) + novo + t.slice(b);
 };
 // Cinco amostras deixavam a sombra em pontinhos; doze, com o mesmo giro por pixel, já saem lisas
-troca('shadowmap_pars_fragment', 'shadow = (\n', ';', `shadow=0.;for(int i=0;i<12;i++)shadow+=texture(shadowMap,vec3(shadowCoord.xy+vogelDiskSample(i,12,phi)*radius,shadowCoord.z));shadow/=12.`);
+troca('shadowmap_pars_fragment', 'shadow = (\n', ';', `if(shadowIntensity<=0.)return 1.;
+#ifdef LEVE
+vec2 q0=radius*vec2(.6,.25),q1=vec2(-q0.y,q0.x);shadow=.25*(texture(shadowMap,vec3(shadowCoord.xy+q0,shadowCoord.z))+texture(shadowMap,vec3(shadowCoord.xy-q0,shadowCoord.z))+texture(shadowMap,vec3(shadowCoord.xy+q1,shadowCoord.z))+texture(shadowMap,vec3(shadowCoord.xy-q1,shadowCoord.z)));
+#else
+shadow=0.;for(int i=0;i<12;i++)shadow+=texture(shadowMap,vec3(shadowCoord.xy+vogelDiskSample(i,12,phi)*radius,shadowCoord.z));shadow/=12.;
+#endif
+`);
 troca('shadowmap_pars_fragment', 'float getSunShadow(', /#endif\s+#if NUM_POINT_LIGHT_SHADOWS > 0\s+#if/, `
     #if defined( SHADOWMAP_TYPE_PCF )
     // Distância de quem faz a sombra: seis comparações recuadas, cada uma mais aberta. Dela sai o tamanho da penumbra
     float solMapa(sampler2DShadow m,vec3 q,vec4 C,float menor,float n,float phi){
+      #ifdef LEVE
+      q.z-=C.y; if(q.z>=1.)return 1.; vec2 o=vec2(C.w,C.w*2.)*menor*.7; return .5*(texture(m,vec3(q.xy+o,q.z))+texture(m,vec3(q.xy-o,q.z)));
+      #endif
       q.z-=C.y; if(q.z>=1.)return 1.; vec2 k=vec2(C.w,C.w*2.); float r=menor;
       if(n>5.5){ float d=0.,o=.25,ant=0.; for(int i=0;i<6;i++){ d+=(1.-texture(m,vec3(q.xy+vogelDiskSample(i,6,phi+1.)*k*(menor+o*.013),q.z-o*C.z)))*(o-ant)*1.5; ant=o;o*=2.3; } r=clamp(d*.018,menor,.55); }
       float s=0.,t=0.; for(int i=0;i<16;i++){ if(float(i)>=n)break; s+=texture(m,vec3(q.xy+vogelDiskSample(i,int(n),phi)*k*r,q.z)); t+=1.; }
@@ -59,6 +68,9 @@ troca('shadowmap_pars_fragment', 'float getSunShadow(', /#endif\s+#if NUM_POINT_
     float solLonge(float phi){
       #ifdef SOMBRA_LONGE
       vec3 q=vDirectionalShadowCoord[0].xyz;q.z+=directionalLightShadows[0].shadowBias; vec2 f=abs(q.xy*2.-1.); float d=max(f.x,f.y); if(d>=.995||q.z>=1.)return 1.;
+      #ifdef LEVE
+      return mix(texture(directionalShadowMap[0],q),1.,smoothstep(.9,.995,d));
+      #endif
       float s=0.;for(int i=0;i<4;i++)s+=texture(directionalShadowMap[0],vec3(q.xy+vogelDiskSample(i,4,phi)*1.3/directionalLightShadows[0].shadowMapSize,q.z)); return mix(s*.25,1.,smoothstep(.9,.995,d));
       #else
       return 1.;
