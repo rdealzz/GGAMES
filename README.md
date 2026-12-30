@@ -41,19 +41,20 @@ Rodadas 4 contra 4 ou mata-mata, em três mapas (Porto, Vila e Estação), e um 
 | --- | --- |
 | W A S D, Shift, C, Espaço | andar, silencioso, agachar, pular (Ctrl também agacha em tela cheia) |
 | Mouse | olhar e atirar; segure o botão direito para mirar pela arma |
-| R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar |
+| R / 1 2 3 / Q / F | recarregar / trocar de arma / última arma / inspecionar (de novo, no meio: conferir o carregador) |
 | 4 / 5 | granada / fumaça |
 | B e dois números | compra rápida: o primeiro escolhe a coluna da loja, o segundo o item |
 | B / E / Tab | loja / invadir ou desligar terminal / placar |
 | E / V (nos zumbis) | comprar, abrir, pegar e, segurando, consertar janela / facada rápida |
 
 #### Movimento
-No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida.
+No modelo do Counter-Strike: arrancar leva um instante, soltar a tecla ainda desliza, apertar a direção contrária freia na hora e a arma na mão decide a velocidade. Andar já é correr, e correr faz barulho; Shift anda em silêncio. Não há tecla de corrida: correndo de frente por um instante a arma baixa sozinha, só na imagem, e o primeiro tiro sai na hora.
 
 - **No ar** a tecla quase não empurra; A ou D junto com o mouse para o mesmo lado curva o pulo.
 - **Bunny hop**: um toque no Espaço por pulo, na hora de pousar. Ganha no máximo 22% sobre a corrida da arma. Segurar a tecla não emenda.
 - **Pouso**: cansa as pernas por um quarto de segundo, e a mira abre junto.
-- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira.
+- Em Ajustes, "Balanço da câmera" diminui ou desliga o movimento da cabeça. Ele não desvia a mira. "Suavizar o mouse" vem desligado, porque atrasa um pouco a resposta.
+- Em Ajustes, "Arma na tela" muda o campo de visão, a posição e o giro da arma. Na pausa, a mudança aparece na hora. Com a mira no olho os ajustes não valem.
 
 #### Modo zumbis
 Sobrevivência sozinho contra uma horda que não acaba, no mapa Quarentena. Escolha em Partida, no lobby.
@@ -121,7 +122,13 @@ As letras em 3D saem dos contornos da fonte com `tools/letras.py`.
 - `src/games/ultima-rodada/weapons.js`, `skins.js` e `pinturas.js`: armas, recuo, skins e o desenho de cada pintura
 - `src/games/ultima-rodada/silhueta.js`: silhuetas pretas das armas (loja, placar de abates e tela), tiradas do próprio modelo
 - `tools/armas/*.mjs`: forma de cada arma, esculpida em milímetros (`npm run armas`); `tools/pegada.mjs`: encaixa as mãos nela (`npm run pegada`)
-- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: balanço, inércia, inclinação e pouso da câmera
+- `src/games/ultima-rodada/movimento.js`: física de andar e pular, com todos os números em `MOV`; `olhos.js`: câmera (passo, respiração, inércia, pouso, tremor e campo de visão)
+- `src/games/ultima-rodada/visao.js`: cena da arma em primeira pessoa. O movimento fica em `vista/`, um arquivo por assunto:
+  - `sinais.js`: o que se sabe de quem joga (velocidade, giro, passo, fôlego). Só ele lê o combatente
+  - `perfil.js`: peso, posição, coice e atraso de cada arma, e os ajustes de quem joga
+  - `animacao.js` e `arvore.js`: ciclos, posturas e gestos, e como se misturam; os gestos em si estão em `gestos.js`
+  - `procedural.js` e `molas.js`: atraso, inércia, passo e coice
+  - `arma.js`, `bracos.js` e `manga.js`: peças que se mexem, dedos, punhos, cotovelos e manga
 - `src/games/ultima-rodada/bot.js` e `game.js`: bots e regras
 - `src/shared/tapado.js`: não desenha o que está atrás de prédio (Maré Alta e Última Rodada). Em Última Rodada, `tapa` em `map.js` diz quais prédios tapam e o que pode ser escondido
 - `src/games/ultima-rodada/zumbis.js`: regras do modo zumbis; preços, pontos, vida e ritmo da horda ficam no começo do arquivo

@@ -4,7 +4,7 @@ import './style.css';
 import { icone, silhuetas } from './silhueta.js';
 import { Shell } from '../../shared/shell.js';
 import { store } from '../../shared/store.js';
-import { clamp, damp, lerp, wrapAngle } from '../../shared/util.js';
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../../shared/util.js';
 import { LEVELS } from './bot.js';
 import { Tapado } from '../../shared/tapado.js';
 import { TEAM_COLOR } from './fighter.js';
@@ -34,6 +34,8 @@ import { Efeitos } from './efeitos.js';
 import { Fumaca } from './fumaca.js';
 import { MOV } from './movimento.js';
 import { Olhos } from './olhos.js';
+import { Sinais } from './vista/sinais.js';
+import { ligaPainel, painelArma } from './vista/perfil.js';
 
 const STEP = 1 / 128;
 const TEAM = { mare: 'Maré', brasa: 'Brasa' };
@@ -48,10 +50,10 @@ export async function start(root, exit) {
   const muzzle = new THREE.PointLight(0xffb060, 0, 9, 2);
   camera.near = 0.05; camera.far = 900; camera.rotation.order = 'YXZ';
 
-  let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1);
+  let game = null, mode = 'menu', acc = 0, buyOpen = false, level = store.get('rodada.nivel', 'normal'), mapId = MAPS[store.get('rodada.mapa', 'porto')] && !MAPS[store.get('rodada.mapa', 'porto')].horda ? store.get('rodada.mapa', 'porto') : 'porto', kind = store.get('rodada.modo', 'rodadas') in MODES ? store.get('rodada.modo', 'rodadas') : 'rodadas', sens = store.get('rodada.sens', 1), suave = store.get('rodada.suave', 0);
   let scoreHold = false, spect = 0, hitT = 0, msgT = 0, beep = 0, olhou = false, sunT = 0, sunlit = 1, hurtDirs = [], lastView = null, lunetaAntes = false, vinheta = 0;
 
-  const frente = new THREE.Vector3(), olhos = new Olhos();
+  const frente = new THREE.Vector3(), olhos = new Olhos(), sinais = new Sinais();
   // ── Arma em primeira pessoa ──
   const vm = new Visao();
   vm.prepare(); silhuetas(renderer);
@@ -97,8 +99,8 @@ export async function start(root, exit) {
   // Cápsula ejetada: gira, cai, quica e fica um tempo no chão
   const tine = () => audio.tone({ freq: 4200 + Math.random() * 900, to: 3600, dur: 0.05, gain: 0.03, type: 'triangle' });
   function shell1(id) {
-    const e = GUN_INFO[id].eject, v = new THREE.Vector3(1.5 + Math.random() * 0.7, 1.4 + Math.random() * 0.6, 0.25 + Math.random() * 0.3).applyQuaternion(camera.quaternion).add(viewed().vel);
-    ef.capsula(new THREE.Vector3(0.12, -0.09, -0.36 + e[2]).applyQuaternion(camera.quaternion).add(camera.position), v, tine);
+    if (!vm.root.visible) return; const e = GUN_INFO[id].eject, v = new THREE.Vector3(1.5 + Math.random() * 0.7, 1.4 + Math.random() * 0.6, 0.25 + Math.random() * 0.3).applyQuaternion(camera.quaternion).add(viewed().vel);
+    ef.capsula(vm.ponto(...e, camera, new THREE.Vector3()), v, tine);
   }
 
   // ── Som no espaço ──
@@ -157,12 +159,12 @@ export async function start(root, exit) {
     if (type === 'shot') {
       const [f, end, normal, feito] = a, w = f.weapon, own = f === viewed();
       gunSound(f);
-      if (own) { vm.fire(w, f.heavy); if (!w.melee && !w.orbe) w.bomba ? depois(0.3, () => shell1(f.gun.id)) : shell1(f.gun.id); }
+      if (own) { vm.fire(w, f.heavy, f.shots); if (!w.melee) olhos.atira(clamp(w.kick * 48, 0.3, 1.8)); if (!w.melee && !w.orbe) w.bomba ? depois(0.3, () => shell1(f.gun.id)) : shell1(f.gun.id); }
       if (w.bomba) { const s = own ? { gain: 0.5, pan: 0 } : at(f.pos, 18); for (const [t, k] of [[0.19, 1250], [0.42, 1750]]) audio.burst({ freq: k, type: 'bandpass', q: 1.8, gain: 0.8 * s.gain, pan: s.pan, dur: 0.07, delay: t }); }
       if (!w.melee) {
         const from = f.eye(new THREE.Vector3());
         tmp.set(Math.cos(f.yaw) * 0.12 - Math.sin(f.yaw) * 0.7, -0.14, -Math.sin(f.yaw) * 0.12 - Math.cos(f.yaw) * 0.7);
-        from.add(tmp);
+        if (own && vm.root.visible) vm.ponto(0, GUN_INFO[f.gun.id].eject[1] || 0.05, GUN_INFO[f.gun.id].muzzle, camera, from); else from.add(tmp); // na sua arma, o risco sai da boca do cano que está na tela
         if (own || camera.position.distanceTo(from) < 25) { muzzle.position.copy(from); muzzle.intensity = w.mudo ? 4 : 26; }
         if (!w.orbe) { ef.risco(from, end); fumo.tiro(from, end); }
         if (!own) ef.clarao(from, w.mudo ? 0.14 : 0.5);
@@ -176,7 +178,7 @@ export async function start(root, exit) {
       else if (t !== p || !game.horda) puff(onde, 0xf3e3c8, 0.4, 0.3);
       if (by === p && t !== p) { hitT = 0.16; ui.hit.className = 'u-hit ' + (part === 'head' ? 'head' : ''); audio.tone({ freq: part === 'head' ? 1900 : 900, to: part === 'head' ? 1500 : 600, dur: 0.07, gain: 0.22, type: 'triangle' }); }
       if (t === p) {
-        ui.hurt.style.opacity = clamp(0.35 + dmg / 90, 0, 1);
+        olhos.treme(clamp(0.2 + dmg / 130, 0, 0.7)); ui.hurt.style.opacity = clamp(0.35 + dmg / 90, 0, 1);
         audio.burst({ freq: 420, gain: 0.5, dur: 0.12 });
         if (by !== p) { const el = document.createElement('i'); ui.dirs.append(el); hurtDirs.push({ el, by, t: 1.1 }); }
       }
@@ -199,7 +201,10 @@ export async function start(root, exit) {
     else if (type === 'reload') { const s = a[0] === p ? { gain: 0.5, pan: 0 } : at(a[0].pos, 16), T = a[0].weapon.reload; for (const [k, f] of [[0.19, 1500], [0.6, 1100], ...(a[0].gun.ammo ? [] : [[0.815, 2100]])]) audio.burst({ freq: f, type: 'bandpass', q: 3, gain: s.gain, pan: s.pan, dur: 0.05, delay: T * k }); }
     if (type === 'equip') { vm.equip(); if (p.weapon.melee) [0, 0.12, 0.26, 0.42].forEach((t, i) => audio.burst({ freq: 3600 + i * 500, type: 'bandpass', q: 7, gain: 0.13, dur: 0.05, delay: 0.08 + t })); else for (const [t, k] of [[0, 1700], [0.3, 1300]]) audio.burst({ freq: k, type: 'bandpass', q: 2.5, gain: 0.24, dur: 0.045, delay: t }); }
     if (type === 'dry') audio.burst({ freq: 3200, type: 'bandpass', q: 4, gain: 0.3, dur: 0.03 });
-    if (type === 'throw') audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15 });
+    if (type === 'throw') {
+      const n = game.nades.at(-1); n.mao = a[0] === viewed() ? vm.lanca(n.type) : 0; // na sua mão ela só aparece no mundo quando os dedos abrem
+      audio.burst({ freq: 1200, type: 'bandpass', gain: 0.25 * at(a[0].pos, 20).gain, dur: 0.15, delay: n.mao });
+    }
     if (type === 'bounce') audio.tone({ freq: 1300, to: 800, dur: 0.05, gain: 0.25 * at(a[0].pos, 25).gain, type: 'triangle' });
     if (type === 'boom') {
       const s = at(a[0], 110);
@@ -208,6 +213,7 @@ export async function start(root, exit) {
       const baixo = map.ray(tmp.copy(a[0]), new THREE.Vector3(0, -1, 0), 3); if (baixo.normal) ef.marca(tmp.setY(a[0].y - baixo.dist), eixoN.set(0, 1, 0), feitoDe(baixo.feito), 3.4, 4);
       ef.lasca(tmp.copy(a[0]), eixoN.set(0, 1, 0), 'concreto', 5, 2.2); for (let i = 0; i < 26; i++) ef.faisca(tmp, eixoN, 1.5);
       ef.clarao(a[0], 3.2); if (camera.position.distanceTo(a[0]) < 30) { muzzle.position.copy(a[0]).setY(a[0].y + 0.6); muzzle.intensity = 90; }
+      olhos.treme(1 - smoothstep(3, 24, camera.position.distanceTo(a[0])));
     }
     if (type === 'smoke') {
       const sm = a[0], s = at(sm.pos, 45);
@@ -241,7 +247,7 @@ export async function start(root, exit) {
     if (type === 'z-pontos') painel.pontos(a[0]);
     if (type === 'z-pega') painel.pegou(a[0]);
     if (type === 'z-chumbo') { const [f, end, normal, feito] = a, de = f.eye(new THREE.Vector3()); de.y -= 0.14; if (Math.random() < 0.5) ef.risco(de, end); if (normal) bate(end, normal, feito, 0.4); }
-    if (type === 'z-facada') { vm.set('faca', vm.faca); vm.draw = 0.12; vm.since = 1; }
+    if (type === 'z-facada') vm.facada(vm.faca);
     if (type === 'z-guarda') vm.equip();
     if (type === 'z-porta') radarImg = map.radar(8);
     if (type === 'z-rodada') { if (a[0] > store.get('rodada.zumbis', 0)) store.set('rodada.zumbis', a[0]); say(`Rodada ${a[0]}`, a[1], 3.6); painel.rodada(a[1] && game.nevoa); for (const [f, t] of game.nevoa ? [[98, 0], [92, 0.9], [82, 1.8]] : [[110, 0], [82, 0.5]]) { audio.tone({ freq: f, to: f * 0.93, dur: 1.5, gain: 0.34, type: 'sawtooth', delay: t }); audio.tone({ freq: f * 1.5, to: f * 1.42, dur: 1.3, gain: 0.14, type: 'sawtooth', delay: t }); } }
@@ -266,12 +272,13 @@ export async function start(root, exit) {
     for (const el of ui.menu.querySelectorAll('[data-a]')) on(el, 'click', () => { audio.start(); handlers[el.dataset.a](el.dataset.v); });
     { const el = ui.menu.querySelector('[name=mira]'); if (el) on(el, 'change', () => (opt.mira = el.value)); }
     for (const k of ['ajuda', 'sozinho']) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'change', () => (optToque[k] = el.checked)); }
-    for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['balanco', (v) => { opt.balanco = v; }], ['sens', (v) => { if (input.toque) optToque.sens = v; else { sens = v; store.set('rodada.sens', v); } }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
+    for (const [k, fn] of [['vol', (v) => audio.setVolume(v)], ['balanco', (v) => { opt.balanco = v; }], ['suave', (v) => { suave = v; store.set('rodada.suave', v); }], ['sens', (v) => { if (input.toque) optToque.sens = v; else { sens = v; store.set('rodada.sens', v); } }]]) { const el = ui.menu.querySelector(`[name=${k}]`); if (el) on(el, 'input', () => fn(+el.value)); }
+    ligaPainel(ui.menu, on, () => { if (mode === 'pause') vm.update(0, viewed(), camera, sunlit, sinais); });
     bindDisplay(ui.menu, on);
     ui.menu.querySelector('.primary')?.focus({ preventScroll: true });
   }
-  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${input.toque ? optToque.sens : sens}"></label>${input.toque ? `<label>Ajuda na mira<input name="ajuda" type="checkbox" ${optToque.ajuda ? 'checked' : ''}></label><label>Atirar sozinho ao mirar no inimigo<input name="sozinho" type="checkbox" ${optToque.sozinho ? 'checked' : ''}></label>` : `<label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label>`}<label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label><label>Balanço da câmera<input name="balanco" type="range" min="0" max="1" step="0.1" value="${opt.balanco}"></label>${displaySettings()}</div>`;
-  const keys = () => input.toque ? `<dl><dt>Polegar esquerdo</dt><dd>andar; perto do meio anda em silêncio, até a borda corre</dd><dt>Resto da tela</dt><dd>arraste para olhar. Atirar e Mirar também giram a câmera enquanto você segura</dd><dt>Mirar</dt><dd>um toque levanta a mira, outro abaixa (na faca, golpe forte)</dd><dt>Agachar</dt><dd>um toque abaixa, outro levanta</dd><dt>Armas</dt><dd>toque para trocar; tocar na que está na mão inspeciona</dd><dt>Invadir, Desligar</dt><dd>aparece perto do terminal; segure até o fim</dd></dl>` : `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas. Tocar de novo ao pousar emenda o pulo; no ar, A ou D junto com o mouse faz a curva</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar; nos zumbis, comprar, abrir e consertar janelas</dd><dt>V</dt><dd>facada rápida (só nos zumbis)</dd><dt>Tab</dt><dd>placar</dd></dl>`;
+  const settings = () => `<div class="u-ops"><label>Sensibilidade<input name="sens" type="range" min="0.2" max="3" step="0.05" value="${input.toque ? optToque.sens : sens}"></label>${input.toque ? `<label>Ajuda na mira<input name="ajuda" type="checkbox" ${optToque.ajuda ? 'checked' : ''}></label><label>Atirar sozinho ao mirar no inimigo<input name="sozinho" type="checkbox" ${optToque.sozinho ? 'checked' : ''}></label>` : `<label>Mirar com o botão direito<select name="mira"><option value="segura">Segurando</option><option value="clique" ${opt.mira === 'clique' ? 'selected' : ''}>Com um clique</option></select></label><label>Suavizar o mouse<input name="suave" type="range" min="0" max="1" step="0.1" value="${suave}"></label>`}<label>Volume<input name="vol" type="range" min="0" max="1" step="0.05" value="${audio.volume}"></label><label>Balanço da câmera<input name="balanco" type="range" min="0" max="1" step="0.1" value="${opt.balanco}"></label>${displaySettings()}</div>${painelArma()}`;
+  const keys = () => input.toque ? `<dl><dt>Polegar esquerdo</dt><dd>andar; perto do meio anda em silêncio, até a borda corre</dd><dt>Resto da tela</dt><dd>arraste para olhar. Atirar e Mirar também giram a câmera enquanto você segura</dd><dt>Mirar</dt><dd>um toque levanta a mira, outro abaixa (na faca, golpe forte)</dd><dt>Agachar</dt><dd>um toque abaixa, outro levanta</dd><dt>Armas</dt><dd>toque para trocar; tocar na que está na mão inspeciona, e de novo confere o carregador</dd><dt>Invadir, Desligar</dt><dd>aparece perto do terminal; segure até o fim</dd></dl>` : `<dl><dt>W A S D</dt><dd>andar</dd><dt>Mouse</dt><dd>mirar, atirar; segure o botão direito para mirar pela arma (na faca, golpe forte)</dd><dt>Shift</dt><dd>andar em silêncio</dd><dt>C</dt><dd>agachar (Ctrl também serve em tela cheia)</dd><dt>Espaço</dt><dd>pular; dá para subir nas caixas. Tocar de novo ao pousar emenda o pulo; no ar, A ou D junto com o mouse faz a curva</dd><dt>R</dt><dd>recarregar</dd><dt>F</dt><dd>inspecionar a arma; de novo, no meio, confere o carregador</dd><dt>1 2 3, Q</dt><dd>trocar de arma</dd><dt>4, 5</dt><dd>lançar granada, fumaça</dd><dt>B</dt><dd>comprar ou trocar de arma</dd><dt>E (segurar)</dt><dd>invadir ou desligar; nos zumbis, comprar, abrir e consertar janelas</dd><dt>V</dt><dd>facada rápida (só nos zumbis)</dd><dt>Tab</dt><dd>placar</dd></dl>`;
   // ── Lobby em 3D ──
   const telaLobby = document.createElement('div'); telaLobby.className = 'l-tela'; telaLobby.innerHTML = '<div class="l-ficha" aria-live="polite"><b></b><span></span></div><div class="l-botoes"></div>'; hud.append(telaLobby);
   const lobby = new Lobby(renderer), ficha = telaLobby.firstChild;
@@ -443,12 +450,20 @@ export async function start(root, exit) {
     x.restore();
   }
 
-  let avisouCtrl = false;
+  /** F: olha a arma. De novo, no meio: tira o carregador, confere e devolve */
+  function olhaArma() {
+    const q = vm.inspect(); if (!q) return; audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 });
+    if (q === 'pente') for (const [i, t] of vm.anima.inspecao.estala.entries()) depois(t, () => { if (vm.olhando && vm.anima.exame === 'pente') audio.burst({ freq: i ? 1100 : 1500, type: 'bandpass', q: 3, gain: 0.4, dur: 0.05 }); });
+  }
+
+  let avisouCtrl = false, restoX = 0, restoY = 0;
   function playerInput(dt) {
     const p = game.player, w = p.weapon;
-    const s = 0.0022 * (input.toque ? optToque.sens : sens) * Math.pow(Math.tan((camera.fov * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
+    const s = 0.0022 * (input.toque ? optToque.sens : sens) * Math.pow(Math.tan(((camera.fov - olhos.fov) * Math.PI) / 360) / 0.7536, 0.85); // com zoom, o mouse fica proporcionalmente mais fino
     if (input.toque) toque.olha(dt, p, game, s);
-    p.yaw -= input.dx * s; p.pitch = clamp(p.pitch - input.dy * s, -1.53, 1.53);
+    // Mouse suave (0 = direto, o padrão): o movimento chega inteiro, só que espalhado em alguns milissegundos
+    const k = suave && !input.toque ? 1 - Math.exp(-dt / (suave * 0.045)) : 1; restoX += input.dx; restoY += input.dy; const gx = restoX * k, gy = restoY * k; restoX -= gx; restoY -= gy;
+    p.yaw -= gx * s; p.pitch = clamp(p.pitch - gy * s, -1.53, 1.53);
     if (input.freeLook) { p.yaw += (input.down('ArrowLeft') - input.down('ArrowRight')) * dt * 2.4; p.pitch = clamp(p.pitch + (input.down('ArrowUp') - input.down('ArrowDown')) * dt * 1.6, -1.53, 1.53); }
     if (input.pressed('ControlLeft') && !input.ctrlLivre && !avisouCtrl) { avisouCtrl = true; say('Agache com C', 'O Ctrl só funciona em tela cheia, senão Ctrl + W fecha a aba'); }
     if (input.pressed('KeyB')) toggleBuy(!buyOpen);
@@ -463,7 +478,7 @@ export async function start(root, exit) {
     if (input.wheel) { const l = [1, 2, 3].filter((n) => p.guns[n]), i = l.indexOf(p.slot); swap(l[(i + Math.sign(input.wheel) + l.length) % l.length]); }
     if (input.pressed('Digit4', 'KeyG')) game.throwNade(p, 'granada');
     if (input.pressed('Digit5')) game.throwNade(p, 'fumaca');
-    if (input.pressed('KeyF') && !p.reloading && !p.ads) { vm.inspect(); audio.burst({ freq: 900, type: 'bandpass', gain: 0.1, dur: 0.12 }); }
+    if (input.pressed('KeyF') && !p.reloading && !p.ads) olhaArma();
     if (w.melee && input.buttons.has(2) && p.use <= 0) game.fire(p, true);
     if (game.horda && input.pressed('KeyV')) { game.facada(p); return; }
     if (input.pressed('KeyR')) game.reload(p);
@@ -486,13 +501,13 @@ export async function start(root, exit) {
     const ads = own ? sua(v.ads) : 0, pn = lerp(0.55, 1, ads), M = MIRA[v.gun.id]; // mirando, a câmera segue o recuo inteiro: o ponto está sempre onde o tiro vai
     if (v.hopped) { vm.jump(); olhos.pula(); }
     if (v.landed) { vm.land(v.landed); olhos.pousa(v.landed); }
-    olhos.update(dt, v, ads, v.alive ? opt.balanco : 0);
+    sinais.le(dt, v); olhos.update(dt, sinais, v.punch, ads, v.alive ? opt.balanco : 0);
     const alto = 1.64 - v.crouch * 0.5; // a mesma altura de onde o tiro sai (Fighter.eye)
     camera.position.set(v.pos.x + olhos.x, v.pos.y + (v.alive ? alto + olhos.y : Math.max(0.28, alto - v.fall * 1.4)), v.pos.z + olhos.z);
-    camera.rotation.set(v.pitch + v.punch.y * pn + olhos.pitch, v.yaw + v.punch.x * pn, v.alive ? olhos.roll : v.fall * 0.5);
+    camera.rotation.set(v.pitch + olhos.cy * pn + olhos.pitch, v.yaw + olhos.cx * pn, v.alive ? olhos.roll : v.fall * 0.5);
     const luneta = v.scoped && own; if (luneta !== lunetaAntes) { lunetaAntes = luneta; shell.post.cutBlur(); }
     const largo = camera.aspect < 1 ? 92 : 74; // celular em pé: abre mais, senão os lados somem
-    camera.fov = luneta ? M.fov : v.weapon.scope ? largo - ads * 22 : lerp(largo, M?.fov || largo, ads); shell.post.look.vignette = vinheta + ads * 0.16;
+    camera.fov = luneta ? M.fov : v.weapon.scope ? largo - ads * 22 : lerp(largo, M?.fov || largo, ads); if (!luneta) camera.fov += olhos.fov; shell.post.look.vignette = vinheta + ads * 0.16;
     camera.updateProjectionMatrix();
     Boneco.zoom = shell.level > 1 ? Math.max(0.35, Math.tan((camera.fov * Math.PI) / 360) / 0.7536) : 1;
     camera.updateMatrixWorld(); quadroCam.setFromProjectionMatrix(olhar.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); tapado.passo(camera); olhou = true;
@@ -502,7 +517,7 @@ export async function start(root, exit) {
 
     if (v !== lastView) { lastView = v; shell.post.cutBlur(); }
     if ((sunT -= dt) <= 0) { sunT = 0.12; sunlit = map.ray(camera.position, vm.sunDir, 60).dist >= 60 ? 1 : 0; }
-    vm.update(dt, v, own ? input.dx : 0, own ? input.dy : 0, camera, sunlit);
+    vm.update(dt, v, camera, sunlit, sinais);
     vm.root.visible = v.alive && !(v.scoped && own);
     ui.scope.hidden = !(v.scoped && own);
 
@@ -595,7 +610,10 @@ export async function start(root, exit) {
     }
     if (game && mode !== 'menu') { ef.passo(fdt, camera); fumo.passo(fdt, game.smokes, shell.level); }
     if (game) {
-      for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } nadeMeshes.get(n).position.copy(n.pos); }
+      for (const n of game.nades) { if (!nadeMeshes.has(n)) { const m = new THREE.Mesh(nadeGeo, nadeMat[n.type]); m.castShadow = true; scene.add(m); nadeMeshes.set(n, m); } const m = nadeMeshes.get(n); m.position.copy(n.pos);
+        if (n.mao > 0) { m.visible = false; if ((n.mao -= fdt) <= 0) { m.visible = true; n.sai = 0; n.de = new THREE.Vector3(0.02, 0.03, -0.62).applyQuaternion(camera.quaternion).add(camera.position); } }
+        if (n.de) { const k = Math.min(1, (n.sai += fdt * 5)); m.position.lerpVectors(n.de, n.pos, sua(k)); m.scale.setScalar(0.6 + 0.4 * k); if (k === 1) n.de = null; } // da mão até o arco de verdade
+      }
       for (const [n, m] of nadeMeshes) if (!game.nades.includes(n)) { scene.remove(m); nadeMeshes.delete(n); }
     }
     if (scene && !shell.parado) troca.passo(leveza(), shell.post.main, dt); shell.post.poeLeve(LEVE.on); shell.trocando = LEVE.on !== leveza();
